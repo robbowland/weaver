@@ -852,6 +852,11 @@ that one (home's).
   when weaver made it (`$STATE_DIR/rex/sessions/<id>`), home's or a
   thread's; in another Rex session's terminal, or outside Rex, it
   is in none, and commands that act on a session act on weaver's.
+  The session it runs in is `$REX_SESSION` when set (weaver's keys and
+  its own commands set it), else the one Rex says holds `$REX_BLOCK`
+  (`target.resolve`): Rex gives its terminals no `$REX_SESSION` (since
+  0.1.0-preview.25), so home's board, agents and their hooks ask, and a
+  wvr passes the answer on as `$REX_SESSION` to what it runs.
   `Session` is the name weaver gave home, a thread's session's too (one it
   did not make is named by its id), `RexID` home's Rex id and `RexHere`
   the one weaver runs in, `SKey` is `rex-<session>` (a `/` as `_`), and `MyPane` the

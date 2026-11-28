@@ -136,6 +136,15 @@ connection that goes without a close message stays a client for 60 s
     would have sent it. `rex.block.call(terminal, "write", {block_id=…,
     data=…})` types bytes into a block from a key's function.
 
+21. **Rex gives its terminals no `$REX_SESSION`** (0.1.0-preview.25, API
+    revision 24): only `$REX_BLOCK` and `$REX_SERVER`. weaver asks which
+    session holds the block (`target.resolve`, kinds `session`, the block
+    id as the query; `rex.sessionHere`) and passes the answer on as
+    `$REX_SESSION` to what it runs. Without that, home's `wvr home` found
+    no session and every new weaver session died at once ("not inside a
+    weaver session"). The rex CLI's `-s` takes a block id for the session
+    holding it (`-s "$REX_BLOCK"`).
+
 ## Testing against Rex
 
 - Unit/integration: `rextest.Server(t, rex.Bin())` (a throwaway server),

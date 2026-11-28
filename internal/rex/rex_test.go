@@ -955,6 +955,43 @@ func TestFromEnv(t *testing.T) {
 	}
 }
 
+// Rex gives its terminals $REX_BLOCK but no $REX_SESSION: weaver's session
+// is then the one that holds the block, and what wvr runs is told it.
+func TestFromEnvBlock(t *testing.T) {
+	server(t)
+	dir := t.TempDir()
+	s, err := Start(dir, "weaver", "/", []string{"/bin/sleep", "600"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps, err := s.Panes()
+	if err != nil || len(ps) != 1 {
+		t.Fatalf("panes: %+v %v", ps, err)
+	}
+	block, ok := s.ids().id(string(ps[0].ID))
+	if !ok {
+		t.Fatalf("pane %s names no block", ps[0].ID)
+	}
+	t.Setenv("REX_SESSION", "")
+	os.Unsetenv("REX_SESSION")
+	t.Setenv("REX_BLOCK", block)
+	if !Chosen(dir) {
+		t.Error("the session weaver made, holding $REX_BLOCK, is not chosen")
+	}
+	if h := FromEnv(dir); !h.Inside || h.ID != s.ID || h.Name != "weaver" || h.Pane != ps[0].ID {
+		t.Errorf("%+v, want session %s, pane %s", h, s.ID, ps[0].ID)
+	}
+	if got := os.Getenv("REX_SESSION"); got != s.ID {
+		t.Errorf("$REX_SESSION %q for what wvr runs, want %s", got, s.ID)
+	}
+
+	os.Unsetenv("REX_SESSION")
+	t.Setenv("REX_BLOCK", "block:01a1f88c-0000-7000-8000-000000000000")
+	if h := FromEnv(dir); h.Inside || Chosen(dir) {
+		t.Errorf("a block Rex does not hold is in a session: %+v", h)
+	}
+}
+
 // Two weavers starting the same session at once make one, and both have
 // it; once it runs, Ensure makes no other.
 func TestEnsureOnce(t *testing.T) {
