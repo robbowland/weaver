@@ -277,6 +277,13 @@ ok "rename in place: the thread its prompt names takes the name, its window and 
 k=$(REX_SESSION=$T REX_BLOCK=$AGB wvr title "Something else" 2>&1)
 ok "title: a name you gave stays yours, whatever its agent calls it" \
 	"$(jq -r .title "$SD/rex-${S}_$AG.thread" 2>/dev/null)|$(windows "$T")|$(printf '%s' "$k" | grep -c 'keeps your name')" "Greeting|01 Greeting · repo/main/2|1"
+REX_SESSION=$T REX_BLOCK=$AGB wvr title --new-topic "Say goodbye" >/dev/null 2>&1
+waitfor '[ "$(windows "$T")" = "01 Say goodbye · repo/main/2" ]' 50
+ok "title --new-topic: its agent's name for a new topic replaces yours" \
+	"$(jq -r '.title // ""' "$SD/rex-${S}_$AG.thread" 2>/dev/null)|$(windows "$T")|$(label "$T")" "|01 Say goodbye · repo/main/2|01 Say goodbye"
+# Named again, as the checks below know it.
+REX_SESSION=$SID wvr _modedone "rename 01 › " "Greeting" >/dev/null 2>&1
+waitfor '[ "$(windows "$T")" = "01 Greeting · repo/main/2" ]' 50
 # Rex's labels are anyone's (Claude Code's agents rename their sessions:
 # Rex's SessionStart hook asks every agent to, a helper in a window of the
 # thread's session included): weaver finds the thread by id, and names its

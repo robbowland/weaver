@@ -696,7 +696,8 @@ can supersede an earlier one, and says so.
   starts Claude Code with `-n <branch>`, so the conversation's title, which
   the board took for the agent's, was the slug. Now the first prompt of a
   thread you did not name asks its agent for a 3 to 6 word name (`wvr
-  title`), once, which never replaces yours (Rob chose this over the agent
+  title`), once, which never replaces yours (superseded 2026-12-02, below:
+  a new topic's name does; Rob chose this over the agent
   renaming as the work pivots, and over Claude Code's own titles); the
   slug passed as `-n` is kept as `conv_name` and never shown, so until the
   agent names it the board shows the task. The session's label, set "for
@@ -725,6 +726,16 @@ can supersede an earlier one, and says so.
   look finds the session gone and keeps its threads as lost, as the next
   start would. The event names no one who changed a label, so a label
   you give in Rex's sidebar gives way too.
+- 2026-12-02: A thread's agent renames it when its conversation moves to a
+  new topic, in place of your name too, superseding 2026-11-19's "never
+  replaces yours" (Rob: "when I start a meaningfully different topic in a
+  conversation, I think the thread should be renamed so it's easier for me
+  to keep track of"). He chose that a name you give later (`wvr rename`,
+  the board's `r`) holds until the next topic change. The agent says so
+  with `wvr title --new-topic`, as the weaver skill asks it to, rather
+  than weaver telling topics apart: only the agent reads the conversation.
+  Plain `wvr title` still never replaces yours, so the first prompt's
+  request for a name (`titleNote`) leaves a name given in the form.
 
 ## Work items and views
 

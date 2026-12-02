@@ -99,6 +99,27 @@ func TestThreadCalled(t *testing.T) {
 	}
 }
 
+// The agent's name for its thread never replaces yours, unless it is for
+// a new topic; a name you give after that holds until the next one.
+func TestThreadAgentNames(t *testing.T) {
+	th := Thread{}
+	if !th.AgentNames("Flaky test fix") || th.Called("") != "Flaky test fix" {
+		t.Errorf("unnamed: %+v, want the agent's name", th)
+	}
+	th.Title = "Mine"
+	if th.AgentNames("Something else") || th.Called("") != "Mine" {
+		t.Errorf("named by you: %+v, want yours kept", th)
+	}
+	th.NewTopic("Release notes")
+	if th.Called("") != "Release notes" {
+		t.Errorf("a new topic: %+v, want the agent's name for it", th)
+	}
+	th.Title = "Mine again"
+	if th.AgentNames("Something else") || th.Called("") != "Mine again" {
+		t.Errorf("named by you after a new topic: %+v, want yours kept", th)
+	}
+}
+
 // A thread is shown as it is called, else by the first line of what it is
 // about: its task, else its item.
 func TestThreadShown(t *testing.T) {

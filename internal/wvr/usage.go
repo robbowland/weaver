@@ -71,7 +71,8 @@ const Usage = `usage: wvr [command]
   rename [pane-id] [name]      call a thread name on the board, its window and Rex's
                                sidebar, in place of its agent's title; with no name, ask;
                                an empty one gives the agent's title back
-  title title                  (a thread's agent) call its thread title, unless you named it
+  title [--new-topic] title    (a thread's agent) call its thread title, unless you named it;
+                               --new-topic, for the topic it moved to, in place of yours too
   branch [pane-id] name        rename a thread's branch (pane-id's, else this agent's)
                                before it is pushed; its worktree keeps its directory
   restart [--all] [--force] [pane-id]

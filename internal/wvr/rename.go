@@ -49,10 +49,12 @@ func (e *Env) Rename(args []string) error {
 	return e.retitle(p, oneline.Line(strings.TrimSpace(name)))
 }
 
-// AgentTitle is `wvr title TITLE...`, which a thread's agent runs in its
-// pane: its thread called TITLE on the board, its window and Rex's
-// sidebar, unless you named it, which it keeps. No pane argument: a title
-// may start with a number.
+// AgentTitle is `wvr title [--new-topic] TITLE...`, which a thread's agent
+// runs in its pane: its thread called TITLE on the board, its window and
+// Rex's sidebar, unless you named it, which it keeps; with --new-topic,
+// for the new topic its conversation moved to, in place of your name too
+// (store.Thread.NewTopic). No pane argument: a title may start with a
+// number.
 func (e *Env) AgentTitle(args []string) error {
 	if err := e.toWeaverSession(); err != nil {
 		return err
@@ -61,23 +63,34 @@ func (e *Env) AgentTitle(args []string) error {
 	if e.MyPane != "" {
 		p = e.agentOf(e.MyPane)
 	}
+	newTopic := len(args) > 0 && args[0] == "--new-topic"
+	if newTopic {
+		args = args[1:]
+	}
 	title := oneline.Line(strings.TrimSpace(strings.Join(args, " ")))
 	if title == "" {
-		return errors.New("usage: wvr title title (in a thread's agent)")
+		return errors.New("usage: wvr title [--new-topic] title (in a thread's agent)")
 	}
 	if p == "" {
 		return errors.New("wvr title names the thread of the agent it runs in: run it there")
 	}
-	th, err := store.ReadThread(e.ThreadFile(p))
-	if err != nil {
+	if _, err := store.ReadThread(e.ThreadFile(p)); err != nil {
 		return errNotThread
 	}
-	if th.Title != "" {
-		fmt.Printf("weaver: you named this thread %q: it keeps your name\n", th.Title)
-		return nil
-	}
-	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.AgentTitle = title }) {
+	yours := ""
+	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
+		switch {
+		case newTopic:
+			th.NewTopic(title)
+		case !th.AgentNames(title):
+			yours = th.Title
+		}
+	}) {
 		return errors.New("cannot write its thread record")
+	}
+	if yours != "" {
+		fmt.Printf("weaver: you named this thread %q: it keeps your name\n", yours)
+		return nil
 	}
 	e.PushStatusAndLabels()
 	fmt.Printf("weaver: this thread is now called %q\n", title)

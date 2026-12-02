@@ -64,6 +64,23 @@ func (t Thread) Called(conv string) string {
 	return cmp.Or(t.Title, t.AgentTitle, conv)
 }
 
+// AgentNames gives the thread its agent's name for it, title, unless you
+// named it: false then, and your name stays.
+func (t *Thread) AgentNames(title string) bool {
+	if t.Title != "" {
+		return false
+	}
+	t.AgentTitle = title
+	return true
+}
+
+// NewTopic gives the thread its agent's name for the new topic its
+// conversation moved to, title, in place of yours too: you named the work
+// before it.
+func (t *Thread) NewTopic(title string) {
+	t.Title, t.AgentTitle = "", title
+}
+
 // Shown is what the thread is shown as, everywhere it is (the board, its
 // card, its window's and its session's labels, rename's prompt), conv
 // being its conversation's title: what it is Called, else the first line
