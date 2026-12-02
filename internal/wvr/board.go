@@ -256,10 +256,11 @@ func cardRoom(items, cols, lines int) string {
 // The board's sections, each under its heading: what needs you, pinned on
 // top across every repository (needs you, then done and not yet looked at:
 // what alt+1 visits, in its order); then a section per repository, its
-// project, named for it; then read-only threads (reviews, investigations:
-// not ones you watch closely) at work or at rest, the threads lost with
-// their session, and those you put on hold. A section's key names its
-// items: its heading h<key>, the gap above it g<key>, its fold row m<key>.
+// project, named for it; then REVIEWS, threads at work or at rest that are
+// read-only or filed there (store.Thread.UnderReviews); then the threads
+// lost with their session, and those you put on hold. A section's key
+// names its items: its heading h<key>, the gap above it g<key>, its fold
+// row m<key>, and a project's stage sub-heading s<key>.<stage>.
 const (
 	secNeeds   = "needs"
 	secReviews = "reviews"
