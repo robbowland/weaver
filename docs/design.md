@@ -757,8 +757,8 @@ adopt (`wvr _popup adopt <pane>`: an agent row that is no thread is adopted
 from its pane into a thread's session, said in a message; anything else, the empty board
 included, opens the picker of conversations in the form's popup), `e`
 (`ctrl-e`) jump and open its review, `m` move it under REVIEWS or back
-under its project (`wvr move PANE`; why a read-only thread stays, as a
-message), `s` card or screen, `tab` / `shift-tab` the
+under its project (`wvr move PANE`; where it is filed now, or why a
+read-only thread stays, as a message), `s` card or screen, `tab` / `shift-tab` the
 next / previous view (`wvr go next|prev`, round home and the views as a
 tab bar; a view's the same), `?` keys,
 `ctrl-r` reload, `q` and `esc` close. `/` shows the input and unbinds the
