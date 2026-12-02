@@ -174,13 +174,16 @@ A thread is called by the name it started with: the form's `name` row (or
 (`#45 Add a flag`, or `review :: #45 Add a flag` read-only) unless you change
 it. With none, its agent names it: its first prompt asks it to, in 3 to 6
 words, once it knows what the work is (`wvr title NAME`, run in the agent's
-pane). Until then it is called by its task. A name you give always wins:
-the agent's `wvr title` leaves it as it is. `r` on the board gives it a name
+pane). Until then it is called by its task. A name you give holds until
+the conversation moves to a new topic: the agent's `wvr title` leaves it as
+it is. When you move the conversation on to another task, pull request or
+question, the agent names the thread for it with `wvr title --new-topic
+NAME`, which replaces your name too. `r` on the board gives it a name
 of your own, there and then: the board's search line becomes `rename 02 ›
 its name`, `enter` saves and `esc` leaves it as it was. The name shows on
 the board, its card, its window and its session in Rex's sidebar. An empty
-name gives the agent's name back, and saving the agent's name as it is
-leaves it the agent's. `wvr rename [PANE] [NAME]` does the same from a shell
+name gives the agent's latest name back, and saving the agent's name as it
+is leaves it the agent's. `wvr rename [PANE] [NAME]` does the same from a shell
 (with no name, it asks). The name stays with the thread when it is lost and
 resumed.
 
@@ -319,14 +322,26 @@ Agents are grouped under these headings:
   question, an error), then every one that has finished and you haven't
   looked at yet, from every repository, in the order `alt+1` visits them;
 - **one heading per repository**, its name in capitals (`WEAVER`): its
-  threads running a turn, longest first, then the rest (idle, interrupted,
-  or finished and seen), most recent first. The repository with the most
-  threads running comes first, then the one most recently active. A single
+  threads by stage, each stage under a dim sub-heading with its count
+  (`working · 2`). **working** threads run a turn, longest first; **pr
+  open** threads have a pull request open, a draft too, as the GITHUB view
+  last saw it; **idle** threads are the rest (idle, interrupted, or
+  finished and seen). Within pr open and idle, the most recent comes first.
+  A repository whose threads are all in one stage has no sub-headings. The
+  repository with the most threads running comes first, then the one most
+  recently active. A single
   repository has its heading too, and two of one name (`~/code/api`,
   `~/work/api`) have one each, saying where each is (`API · ~/work`);
-- **REVIEWS**: read-only threads (reviews and investigations) running a
-  turn or at rest, since you watch them less closely; one that needs you,
-  or has finished and you haven't looked yet, is under NEEDS YOU;
+- **REVIEWS**: reviews running a turn or at rest, since you watch them
+  less closely: read-only threads (reviews and investigations), and
+  threads filed there, which work as before. A thread's agent files its
+  thread there once it knows it reviews someone else's work (`wvr move
+  reviews`), and back under its repository when the conversation moves on
+  to other work (`wvr move project`). `m` on the board, or `wvr move [PANE]`
+  from a shell, moves a thread between REVIEWS and its repository and says
+  where it is filed now; a read-only thread stays under REVIEWS. One that
+  needs you, or has finished and you haven't looked yet, is under NEEDS
+  YOU;
 - **LOST**: threads whose session went, and that weaver hasn't brought back
   ([Keeping threads](#keeping-threads));
 - **HELD**: threads you put on hold, each with what's next
@@ -342,14 +357,16 @@ branch alone), and how long it has been in that state. Titles are bright
 only where a thread needs you. `×2` after a branch means two agents work in
 the same worktree.
 
-Under a repository's heading, threads idle for more than a day, when there
-are two or more, fold into one row, `+ N older`: `enter` on it shows them, and on it again folds them. A
+Under a repository's heading, idle threads that have rested for more than a
+day, when there are two or more, fold into one row under idle's
+sub-heading, `+ N older`: `enter` on it shows them, and on it again folds them. A
+thread whose pull request is open never folds, however long it has rested. A
 thread's number key still goes to it while it is folded away, and shows it.
 The board as text (`wvr ls | cat`) lists every thread.
 
 NEEDS YOU's count is the border's `[!]` and `[x]` together; every heading
 counts its threads, folded ones included. The cursor never rests on a
-heading, and stays on its agent as the board reloads itself.
+heading or a sub-heading, and stays on its agent as the board reloads itself.
 
 When a thread's agent exits (you quit it, or it fails as it starts), its
 pane stays with what it said last, and its row shows it exited: `R` starts
@@ -365,6 +382,7 @@ its agent again on its conversation, `x` closes the thread.
 | `h` | Hold the thread: say what's next, and it waits under HELD ([Putting a thread on hold](#putting-a-thread-on-hold)) |
 | `r` | Rename the thread ([Renaming a thread](#renaming-a-thread)) |
 | `R` | Restart its agent, resuming its conversation ([Restarting an agent](#restarting-an-agent)) |
+| `m` | File the thread under REVIEWS, or back under its repository; it says where the thread is filed now |
 | `a` | Adopt the agent, if you started it by hand; elsewhere, pick a conversation to resume as a thread ([Adopting](#adopting-a-conversation)) |
 | `v`, `e`, `ctrl+e` | Jump to the thread and open its review |
 | `s` | Swap the card for the agent's screen, and back |

@@ -172,7 +172,8 @@ Shift and V.
 | `ctrl+q` | Quit the session (asking first while an agent is mid-turn) |
 
 On the board, `enter` or `1`–`9` jumps to a thread, `n` starts one, `x`
-closes one, `r` renames one, `R` restarts its agent after an update, `a`
+closes one, `r` renames one, `m` files one under REVIEWS or back under its
+repository, `R` restarts its agent after an update, `a`
 adopts one (below), `v` opens its review, `s` swaps the card
 for the agent's screen, `/` searches, and `?` lists every key. Everything can
 be clicked too: the hints under a list are buttons.
