@@ -38,9 +38,9 @@ func (e *Env) Move(args []string) error {
 	}
 	e.PushStatus()
 	if reviews {
-		fmt.Println("weaver: this thread is under REVIEWS")
+		fmt.Println("weaver: this thread is filed under REVIEWS")
 	} else {
-		fmt.Println("weaver: this thread is under its project")
+		fmt.Println("weaver: this thread is filed under its project")
 	}
 	return nil
 }

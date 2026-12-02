@@ -189,9 +189,10 @@ func (e *Env) ls(peek, at string) (string, error) {
 	renameAct := "transform:case {1} in a*) " + q + " _mode rename {2} ;; esac"
 	holdAct := "transform:case {1} in a*) " + q + " _mode hold {2} ;; esac"
 	restartAct := "transform:case {1} in a*) echo 'execute-silent(" + q + " restart {2})' ;; esac"
-	// Under REVIEWS or back under its project, in the popover too; why
-	// not (a read-only thread) as a message (wvr _say).
-	moveAct := "transform:case {1} in a*) echo 'execute-silent(o=$(" + q + " move {2} 2>&1) || " + q + " _say \"$o\")' ;; esac"
+	// Under REVIEWS or back under its project, in the popover too. Where
+	// it is filed now, or why not (a read-only thread), as a message (wvr
+	// _say): a row under NEEDS YOU stays there either way.
+	moveAct := "transform:case {1} in a*) echo 'execute-silent(o=$(" + q + " move {2} 2>&1); " + q + " _say \"$o\")' ;; esac"
 	nextAct, prevAct := "execute-silent("+q+" go next)", "execute-silent("+q+" go prev)"
 	if peek != "" {
 		closeAct = "transform:case {1} in a*|l*) echo 'print(close)+accept' ;; esac"
