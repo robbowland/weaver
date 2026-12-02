@@ -949,7 +949,11 @@ that one (home's).
   the thread as every list of threads shows it, needing you when that
   helper does, saying which helper waits on what, though its own agent
   works, is done or has exited. The boards, the views' thread rows and the
-  counts (`wvr status`) read `Shown` and leave helpers out.
+  counts (`wvr status`) read `Shown` and leave helpers out. A thread's
+  command run in a helper's own pane (`wvr title`, `rename`, `move`,
+  `hold`, `branch`) says its thread belongs to the agent that started it,
+  where another agent with no thread is told to adopt it first
+  (`notThread`).
 - **Boards:** home's and alt+y's list threads as they show (`onBoard`).
   A jump to a thread (enter, a number, `_goto`) whose wait is its helper's
   goes to the helper's window (`Row.Waiter`).

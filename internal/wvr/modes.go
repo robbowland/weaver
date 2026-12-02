@@ -139,7 +139,7 @@ func (e *Env) Hold(args []string) error {
 		return errors.New("usage: wvr hold [pane-id] [note]")
 	}
 	if !files.Exists(e.ThreadFile(p)) {
-		return errNotThread
+		return e.notThread(p)
 	}
 	if !e.Env.Hold(e.StateFile(p), oneline.Line(strings.TrimSpace(strings.Join(args, " ")))) {
 		return errors.New("cannot write its record")

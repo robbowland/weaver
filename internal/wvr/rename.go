@@ -35,7 +35,7 @@ func (e *Env) Rename(args []string) error {
 	}
 	cur, ok := e.shownName(p)
 	if !ok {
-		return errNotThread
+		return e.notThread(p)
 	}
 	name := strings.Join(args, " ")
 	if len(args) == 0 {
@@ -75,7 +75,7 @@ func (e *Env) AgentTitle(args []string) error {
 		return errors.New("wvr title names the thread of the agent it runs in: run it there")
 	}
 	if _, err := store.ReadThread(e.ThreadFile(p)); err != nil {
-		return errNotThread
+		return e.notThread(p)
 	}
 	yours := ""
 	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
@@ -136,7 +136,7 @@ func (e *Env) RenameBranch(args []string) error {
 func (e *Env) renameBranch(p mux.PaneID, name string) (string, error) {
 	th, err := store.ReadThread(e.ThreadFile(p))
 	if err != nil {
-		return "", errNotThread
+		return "", e.notThread(p)
 	}
 	old := th.Branch
 	if rm := git.PreferredRemote(th.Repo); rm != "" && git.HasRemoteBranch(th.Repo, rm, old) {
@@ -157,6 +157,23 @@ func (e *Env) renameBranch(p mux.PaneID, name string) (string, error) {
 }
 
 var errNotThread = errors.New("its agent is no thread: adopt it first (wvr adopt)")
+
+// notThread is the error for the agent in pane p having no thread. Run in
+// a helper's own pane (session.Row.Helper), it says the thread is the
+// agent's that started it, since adopting the helper would take it out of
+// that thread; else, to adopt it (errNotThread).
+func (e *Env) notThread(p mux.PaneID) error {
+	if p != e.MyPane {
+		return errNotThread
+	}
+	rows, _ := e.AgentRows()
+	for _, r := range rows {
+		if r.Pane == p && r.Helper() {
+			return fmt.Errorf("this agent is a helper: thread %02d belongs to the agent that started it", r.Thread)
+		}
+	}
+	return errNotThread
+}
 
 // shownName is what the board calls the thread of the agent in pane p now
 // (store.Thread.Shown); false when the agent is no thread.

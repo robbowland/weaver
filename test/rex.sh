@@ -340,6 +340,12 @@ agent_focus
 REX_SESSION=$SID wvr next >/dev/null 2>&1
 sleep 0.5
 ok "alt+1: past a helper that is done" "$(focused)" "$AGB"
+# A helper's thread is the agent's that started it: a thread's command
+# run in the helper says so, not to adopt it, which would take it out.
+k=$(REX_SESSION=$T REX_BLOCK=$HB wvr move reviews 2>&1)
+ok "move run by a helper: refused, the thread the agent's that started it" \
+	"$k|$(jq -r '.in_reviews // false' "$SD/rex-${S}_$AG.thread" 2>/dev/null)" \
+	"weaver: this agent is a helper: thread 01 belongs to the agent that started it|false"
 # Adopted: its agent ends with its window, its conversation resumes as a
 # thread in a session of its own.
 REX_SESSION=$SID wvr adopt "$HP" >"$AT/adopt.out" 2>&1

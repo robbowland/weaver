@@ -51,7 +51,7 @@ func (e *Env) Move(args []string) error {
 // there (store.Thread.UnderReviews).
 func (e *Env) moveThread(p mux.PaneID, to string) (bool, error) {
 	if _, err := store.ReadThread(e.ThreadFile(p)); err != nil {
-		return false, errNotThread
+		return false, e.notThread(p)
 	}
 	var want, under bool
 	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
