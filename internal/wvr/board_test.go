@@ -450,6 +450,32 @@ func TestBoardStageFoldedAway(t *testing.T) {
 	}
 }
 
+// A thread whose pull request is open is waiting on its review, however
+// long it has been idle: it never folds, and leaves the fold to idle's old
+// threads, its recent ones shown.
+func TestBoardOldPROpenUnfolded(t *testing.T) {
+	d := t.TempDir()
+	t.Setenv("FZF_SOCK", d+"/b.sock")
+	t.Setenv("FZF_COLUMNS", "116")
+	t.Setenv("FZF_LINES", "60")
+	t.Setenv("COLOR", "1")
+	t.Setenv("LS_JUMP", "")
+	t.Setenv("LS_HOME", "")
+	e, agents, _, now := boardScene(t)
+	// weaver's two threads with a pull request open, idle for days; its
+	// idle thread of 40m and its two idle for days.
+	notes, docs := agents[10], agents[10]
+	notes.Since = now - 2*86400
+	docs.Pane, docs.Tnum, docs.Title, docs.Since = "22", 12, "Docs pass", now-3*86400
+	if err := store.Write(e.prsFile(), map[string]threadPR{"21": {Num: 45, State: prOpen}, "22": {Num: 46, State: prOpen}}); err != nil {
+		t.Fatal(err)
+	}
+	ids, folds := boardItems(t, e, []session.Row{notes, docs, agents[3], agents[4], agents[5]}, nil, now)
+	if want := "hpweaver spweaver.pr a21 a22 spweaver.idle a17 mpweaver gz"; strings.Join(ids, " ") != want || len(folds) != 1 {
+		t.Errorf("items %q, folds %q: want %q, idle's two old ones folded", strings.Join(ids, " "), folds, want)
+	}
+}
+
 // HELD shows its newest three and folds the rest, two or more, as a
 // project folds its old threads: one more shows as it is, since its fold
 // row would take its line.
