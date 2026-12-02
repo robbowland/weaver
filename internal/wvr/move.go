@@ -26,8 +26,11 @@ func (e *Env) Move(args []string) error {
 		p = e.agentOf(e.MyPane)
 	}
 	to := strings.Join(args, " ")
-	if p == "" || to != "" && to != "reviews" && to != "project" {
+	if to != "" && to != "reviews" && to != "project" {
 		return errors.New("usage: wvr move [pane-id] [reviews|project]")
+	}
+	if p == "" {
+		return errors.New("wvr move files the thread of the agent it runs in, or pane-id's: run it there")
 	}
 	reviews, err := e.moveThread(p, to)
 	if err != nil {

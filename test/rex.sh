@@ -284,6 +284,9 @@ ok "title --new-topic: its agent's name for a new topic replaces yours" \
 # Named again, as the checks below know it.
 REX_SESSION=$SID wvr _modedone "rename 01 › " "Greeting" >/dev/null 2>&1
 waitfor '[ "$(windows "$T")" = "01 Greeting · repo/main/2" ]' 50
+k=$(REX_SESSION=$SID wvr move reviews 2>&1)
+ok "move where no agent runs: says to run it in one, not its usage" \
+	"$k" "weaver: wvr move files the thread of the agent it runs in, or pane-id's: run it there"
 # Rex's labels are anyone's (Claude Code's agents rename their sessions:
 # Rex's SessionStart hook asks every agent to, a helper in a window of the
 # thread's session included): weaver finds the thread by id, and names its
