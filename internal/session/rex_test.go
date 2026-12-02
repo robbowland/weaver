@@ -540,3 +540,47 @@ func TestQuitKeepsAThreadThatNeverReported(t *testing.T) {
 		t.Errorf("quit and started again: %d lost records, record still there %v; want it kept as lost", len(ls), files.Exists(tf))
 	}
 }
+
+// A thread filed under REVIEWS (in_reviews), not read-only, is a row under
+// REVIEWS (Row.Review), whether its agent has reported (a state) or not
+// yet (its record alone).
+func TestRowsFiledUnderReviews(t *testing.T) {
+	rextest.Server(t, rex.Bin())
+	e := &Env{StateDir: t.TempDir() + "/state"}
+	if err := os.MkdirAll(e.StateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sleep := []string{"/bin/sleep", "600"}
+	home, err := rex.Start(e.RexDir(), "demo", "/", sleep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Session, e.SKey, e.RexID = "demo", rex.Key("demo"), home.ID
+	now := time.Now().Unix()
+	for num, reported := range map[int]bool{1: true, 2: false} {
+		_, p, _, err := e.Mux().OpenSession("demo/t"+strconv.Itoa(num), mux.NewWindow{Spawn: mux.Spawn{Argv: sleep, Dir: "/"}, Label: "main", Background: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, _ := strconv.Atoi(string(p))
+		pane := jsonx.Int(n)
+		if err := store.Write(e.PaneFile(p, "thread"), store.Thread{Num: num, Name: "t", Pane: &pane, Created: now, InReviews: true}); err != nil {
+			t.Fatal(err)
+		}
+		if reported {
+			if err := store.Write(e.StateFile(p), agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateIdle, TS: now}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	rows, _ := e.AgentRows()
+
+	review := map[int]bool{}
+	for _, r := range rows {
+		review[r.Tnum] = r.Review
+	}
+	if len(rows) != 2 || !review[1] || !review[2] {
+		t.Errorf("%d rows, under REVIEWS by thread %v; want 2, both (1 reported, 2 not yet)", len(rows), review)
+	}
+}
