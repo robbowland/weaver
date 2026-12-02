@@ -1,6 +1,6 @@
 ---
 name: weaver
-description: How to work in a weaver thread on Rex. Use before starting a helper agent or subagent, before committing, before reporting that work is done, and once a helper has reported.
+description: How to work in a weaver thread on Rex. Use before starting a helper agent or subagent, before committing, before reporting that work is done, once a helper has reported, when your user moves to a new topic, and when your task turns out to be reviewing someone else's work.
 # weaver: this file is weaver's, which keeps it up to date while this line stays. Remove the line, and the file is yours.
 ---
 For Rex commands, use the rex skill; this one says how weaver's workflow uses them.
