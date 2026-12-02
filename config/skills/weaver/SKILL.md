@@ -9,7 +9,7 @@ For Rex commands, use the rex skill; this one says how weaver's workflow uses th
 2. As the thread's own agent, the one weaver started for it, you name the thread and file it on the board; a helper leaves both to that agent.
    - Name it with `wvr title <name>`, and rename it when your user asks with `wvr rename <name>` (their name, which `wvr title` keeps). Each names its board row, its window and its Rex session. Not `rex session rename`: weaver sets the session's label back to the thread's name.
    - When your user moves the conversation to a new topic (another task, pull request or question, not the next step of this one), name the thread for it with `wvr title --new-topic <name>`, which replaces their name too.
-   - Once you know your task is reviewing someone else's work (a pull request, a design, a document), file the thread under the board's REVIEWS with `wvr move reviews`.
+   - Once you know your task is reviewing someone else's work (a pull request, a design, a document), file the thread under the board's REVIEWS with `wvr move reviews`; when a new topic is not a review, file it back under its project with `wvr move project`.
 3. Start each helper as its own agent in a new window of your thread's session, named for its job, without taking focus, and keep the window id the command prints:
    `rex window new -s "$REX_BLOCK" <name> --focus=false -c <its worktree> --json -- claude "<task>"`.
    Your own window stays the agent's and its review's alone, and a helper in another session is outside your thread: so no `rex split` and no `rex new` for helpers. Use helpers, not built-in in-process subagents, for work that changes files.
