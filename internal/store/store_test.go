@@ -100,7 +100,8 @@ func TestThreadCalled(t *testing.T) {
 }
 
 // The agent's name for its thread never replaces yours, unless it is for
-// a new topic; a name you give after that holds until the next one.
+// a new topic; a name you give after that holds until the next one. Its
+// latest name is kept under yours, which clearing yours gives back.
 func TestThreadAgentNames(t *testing.T) {
 	th := Thread{}
 	if !th.AgentNames("Flaky test fix") || th.Called("") != "Flaky test fix" {
@@ -117,6 +118,10 @@ func TestThreadAgentNames(t *testing.T) {
 	th.Title = "Mine again"
 	if th.AgentNames("Something else") || th.Called("") != "Mine again" {
 		t.Errorf("named by you after a new topic: %+v, want yours kept", th)
+	}
+	th.Title = ""
+	if th.Called("") != "Something else" {
+		t.Errorf("yours cleared: %+v, want the agent's latest name", th)
 	}
 }
 

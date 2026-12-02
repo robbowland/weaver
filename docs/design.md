@@ -218,7 +218,7 @@ the agent's other files. Readers ignore fields they don't know.
 | `item` | object | the work item it started from: `kind` (`pr`, `issue`, `linear`), `ref` (`owner/name#45`, `ENG-42`), `url`, `title`; absent without one |
 | `mode` | string | `review`: read-only, whenever its agent starts (new, resumed, restarted): `agent.Command` takes from `cmd` what would loosen it and adds Claude Code's `--permission-mode auto`, the prompt (or with no task its context, [Work items](#work-items)) telling it to change no files and make no commits, and that reading, read-only commands and comments on the item are expected; absent otherwise |
 | `title` | string | its name (the form's `name` row or `wvr new --name`; for one from an item, by default the item's, `#45 Add a flag`, read-only `review :: #45 Add a flag`; later `wvr rename`, the board's `r`), which rows, cards, window labels and lost rows show in place of its agent's `title`; absent for none |
-| `agent_title` | string | the name its agent gave it (`wvr title`), shown when it has no `title`; `wvr title --new-topic` sets it and clears `title`; absent for none |
+| `agent_title` | string | the name its agent gave it last (`wvr title`), shown when it has no `title`; `wvr title --new-topic` sets it and clears `title`; absent for none |
 | `in_reviews` | bool | filed under REVIEWS on the board (`wvr move`, the board's `m`), its `mode` as it is; absent for not |
 | `conv_name` | string | the name weaver started its conversation with (`claude -n`, its `name` then), which Claude Code reports as the conversation's `title`: not a name of its agent's, so never shown; absent in a record from before it was kept |
 
@@ -316,8 +316,9 @@ taken for yours) and prints the actions back to browsing; `esc` goes back
 without it.
 
 `wvr title NAME` is the agent's own: run in a thread's agent pane, it sets
-the record's `agent_title` and relabels as rename does, unless the thread
-has a `title` (yours), which it keeps, saying so. A thread's first prompt
+the record's `agent_title` and relabels as rename does; a thread with a
+`title` (yours) keeps showing it, saying so, and clearing yours shows the
+agent's latest. A thread's first prompt
 asks for it when it has no `title` (`titleNote`). `wvr title --new-topic
 NAME`, for a new topic its conversation moved to (the weaver skill says
 when), sets `agent_title` and clears `title`: a name you give after it

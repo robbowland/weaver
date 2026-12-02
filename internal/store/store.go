@@ -71,14 +71,12 @@ func (t Thread) Called(conv string) string {
 	return cmp.Or(t.Title, t.AgentTitle, conv)
 }
 
-// AgentNames gives the thread its agent's name for it, title, unless you
-// named it: false then, and your name stays.
+// AgentNames records title, its agent's name for the thread: whether it
+// shows. A name you gave shows instead (false), and clearing yours gives
+// the agent's back.
 func (t *Thread) AgentNames(title string) bool {
-	if t.Title != "" {
-		return false
-	}
 	t.AgentTitle = title
-	return true
+	return t.Title == ""
 }
 
 // NewTopic gives the thread its agent's name for the new topic its
