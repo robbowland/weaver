@@ -569,6 +569,14 @@ can supersede an earlier one, and says so.
   key unfolds it, and the next load puts the cursor on it and jumps; going
   home from it and alt+y over it unfold it too. The board as text lists
   every row.
+- 2026-12-02: A repository's threads go by stage, each under a dim
+  sub-heading with its count: working (its agent at work), pr open (a
+  pull request of its open), then idle, the rest (Rob chose the layout
+  from a mockup), refining 2026-11-19's "working first". A section whose
+  threads are all in one stage has none. The fold of threads idle past a
+  day stays, as idle's last rows, so a thread with its pull request open
+  never folds (weaver's default, Rob may veto). NEEDS YOU, REVIEWS, LOST
+  and HELD are as they were.
 - 2026-12-02: REVIEWS holds review requests however they started (Rob:
   review requests started any other way should be grouped there too), not
   only threads started read-only. Rob chose that the agent files its

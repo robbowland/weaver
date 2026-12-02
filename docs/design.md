@@ -653,7 +653,7 @@ to start one, with nothing to select.
 | Section | Who | Order |
 | --- | --- | --- |
 | NEEDS YOU | needs you (`[!]` red), then done and not yet seen (`[x]` green), from every repository, read-only threads too | longest waiting first, finished longest ago first |
-| a repository's, its name in capitals (two of one name, a section each, its folder's parent after the name: `API · ~/work`) | its threads that work (`[/]` grey; a thread whose agent has not reported, for its first 2 minutes), then the rest: done and seen (`[x]` faint), idle (`[ ]` faint), interrupted (`[-]` grey), exited (its pane kept: R, x), not reporting | longest working first, then most recent first |
+| a repository's, its name in capitals (two of one name, a section each, its folder's parent after the name: `API · ~/work`) | its threads by stage, each under a dim sub-heading `  <stage> · <n>` (none when they are all in one): `working` (`session.NeedWait`: `[/]` grey; a thread whose agent has not reported, for its first 2 minutes), `pr open` (its pull request open, Pull requests on the board), then `idle`, the rest: done and seen (`[x]` faint), idle (`[ ]` faint), interrupted (`[-]` grey), exited (its pane kept: R, x), not reporting | longest working first, then most recent first, within each stage |
 | REVIEWS | a thread's agent under REVIEWS (`Thread.UnderReviews`: read-only, `mode` `review`, or filed there, `in_reviews`), at work or at rest | as a repository's |
 | LOST, HELD | lost and held threads (Lost threads) | newest first |
 
@@ -673,9 +673,10 @@ border's `[!]` and `[x]` together, and its order is the one alt+1 visits.
 Repositories go busiest first: the most threads working, then the latest
 `since` among their rows, then by name; a single one has its heading too.
 Under a repository's heading its rows' repo/branch is the branch alone.
-Past a day unchanged (`idleOld`), a repository's threads at rest, two or
+Past a day unchanged (`idleOld`), a repository's `idle` threads, two or
 more (one shows as it is: its fold row would save no line), fold into
-one row (id `m<section>`), `+ N older`, whose `enter` (`wvr _fold ID`)
+one row under `idle`'s rows (id `m<section>`; `idle`'s sub-heading above
+it even when every `idle` thread is folded), `+ N older`, whose `enter` (`wvr _fold ID`)
 shows them and then folds them again, as HELD's does: the sections
 unfolded are kept in `<base>.unfolded`, one key a line, and the panes
 folded away in `<base>.folded`. A 1-9 key whose thread is folded away runs
@@ -683,7 +684,8 @@ folded away in `<base>.folded`. A 1-9 key whose thread is folded away runs
 `wvr _chrome` to put the cursor on its row and jump; `wvr _pos` of a pane
 folded away (going home from it) does the same without the jump, and
 alt+y's popover over such a thread opens with its section unfolded. The
-board as text (`wvr ls | cat`) lists every row. A row: its number (1-9), glyph, name (`Row.Called`, as everything that
+board as text (`wvr ls | cat`) lists every row, under the same headings
+and sub-headings. A row: its number (1-9), glyph, name (`Row.Called`, as everything that
 names it: the name you gave the thread, else Claude Code's title, else the
 thread's task or item, else the last prompt; at most 40 columns), one fact (what it
 waits on; for a finished turn, its last reply;
@@ -731,10 +733,11 @@ is behind an update, then its fact.
 
 `wvr _rows` prints one item per line, TAB-separated: `id pane tab prev next label display`. `id` is `a<pane>` for an
 agent, `l<session id>` a lost thread, `m<section>` a fold row, `h<section>` a
-heading and `g<section>` the gap above it, where a section is `needs`,
+heading, `s<section>.<stage>` a project's stage sub-heading (`working`,
+`pr`, `idle`) and `g<section>` the gap above it, where a section is `needs`,
 `p<repository>` (its name, any character but letters, digits, `.`, `-` and
-`_` as `_`), `reviews`, `lost` or `held` (an empty board has no items: its message is fzf's header); fzf tracks the selection by it (`--track --id-nth 1`). A heading
-or gap has the list positions of the agents before and after it in `prev` and
+`_` as `_`), `reviews`, `lost` or `held` (an empty board has no items: its message is fzf's header); fzf tracks the selection by it (`--track --id-nth 1`). A heading,
+sub-heading or gap has the list positions of the agents before and after it in `prev` and
 `next`. `label` (`name · repo/branch · turn N`) heads the card. `display` has
 a TAB after the glyph; fzf shows it with `--tabstop 1` and searches only what
 follows (`--nth 2`), which headings and gaps leave empty. The first nine

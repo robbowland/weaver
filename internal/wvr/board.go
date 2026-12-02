@@ -318,8 +318,27 @@ type boardRow struct {
 	key, pane, tab, glyph, name, fact, where string
 	age, label, root, num                    string
 	since                                    int64
+	stage                                    stage
 	lost, stale, working, old                bool
 }
+
+// stage is where a thread is in its work, which orders a project's
+// section under a sub-heading each: its agent at work, a pull request of
+// its open, or neither.
+type stage int
+
+const (
+	stageWorking stage = iota
+	stagePR
+	stageIdle
+	stageCount
+)
+
+// stageNames are the stages' sub-headings; stageKeys, their items' ids'.
+var (
+	stageNames = [stageCount]string{"working", "pr open", "idle"}
+	stageKeys  = [stageCount]string{"working", "pr", "idle"}
+)
 
 // section is one of the board's sections: its key, heading and rows (as
 // indexes, in order), and its fold, how many of them show before the rest
@@ -331,6 +350,7 @@ type section struct {
 	fold                   int
 	working                int
 	latest                 int64
+	stages                 [stageCount]int // a project's rows in each stage
 }
 
 // Where a section goes among the board's (section.rank): what needs you,
@@ -361,6 +381,27 @@ func (s *section) rank() int {
 // project: is s a repository's section?
 func (s *section) project() bool { return s.rank() == rankProject }
 
+// subheads is how many stage sub-headings section s shows: one for each
+// stage its rows are in, none when they are all in one.
+func (s *section) subheads() int {
+	n := 0
+	for _, c := range s.stages {
+		if c > 0 {
+			n++
+		}
+	}
+	if n < 2 {
+		return 0
+	}
+	return n
+}
+
+// subhead is section s's sub-heading of stage st, an item of the board's
+// list (Rows): its id, and its text painted with p.
+func (s *section) subhead(st stage, p palette) (id, text string) {
+	return "s" + s.key + "." + stageKeys[st], "  " + p.dim + stageNames[st] + " · " + strconv.Itoa(s.stages[st]) + p.off
+}
+
 // sections are rows rs (in order) in their sections, in the board's order:
 // what needs you, the projects busiest first (the most at work, then the
 // latest to change), then reviews, lost and held. With fold (the board,
@@ -390,6 +431,16 @@ func sections(rs []boardRow, order []int, fold bool) []*section {
 		}
 		s.latest = max(s.latest, r.since)
 	}
+	// A project's rows by stage, each stage's in the order they came.
+	for _, s := range ss {
+		if !s.project() {
+			continue
+		}
+		slices.SortStableFunc(s.rows, func(i, j int) int { return cmp.Compare(rs[i].stage, rs[j].stage) })
+		for _, i := range s.rows {
+			s.stages[rs[i].stage]++
+		}
+	}
 	sort.SliceStable(ss, func(i, j int) bool {
 		a, b := ss[i], ss[j]
 		switch {
@@ -411,7 +462,7 @@ func sections(rs []boardRow, order []int, fold bool) []*section {
 		case s.key == secHeld:
 			keep = min(keep, heldFold)
 		case s.project():
-			// Its old threads are its last: latest first.
+			// Its old threads are its last, idle's: latest first.
 			for _, i := range s.rows {
 				if rs[i].old {
 					keep--
@@ -651,7 +702,8 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 		// Its section is what it asks of you (session.Need), as the status
 		// line counts it, else its project; the glyph and fact say how.
 		need := a.Need(now)
-		glyph, fact := stateCell(a, now, p), rowSignals(rowFact(a, now), a, now, prs[string(a.Pane)], outdated(a, installed))
+		pr := prs[string(a.Pane)]
+		glyph, fact := stateCell(a, now, p), rowSignals(rowFact(a, now), a, now, pr, outdated(a, installed))
 		w := git.WhereOf(a.Root)
 		// Needs you, done and working: longest first; the rest: latest
 		// first.
@@ -670,10 +722,17 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 		case a.Review:
 			sec, where = secReviews, w.Name()
 		}
+		st := stageIdle
+		switch {
+		case need == session.NeedWait:
+			st = stageWorking
+		case pr.State == prOpen:
+			st = stagePR
+		}
 		pn, _ := strconv.Atoi(string(a.Pane))
 		r := boardRow{sec: sec, repo: w.Repo, home: w.Home, key: fmt.Sprintf("%d%011d%08d", need, k, pn), pane: string(a.Pane), tab: string(a.Window), glyph: glyph,
-			name: name, fact: fact, where: where, age: age(now - since), root: a.Root, since: since,
-			working: need == session.NeedWait, old: need == session.NeedNothing && now-since > idleOld}
+			name: name, fact: fact, where: where, age: age(now - since), root: a.Root, since: since, stage: st,
+			working: need == session.NeedWait, old: need == session.NeedNothing && st == stageIdle && now-since > idleOld}
 		r.label = name + " · " + w.Name() + " · turn " + strconv.Itoa(a.Turn)
 		if a.Tnum > 0 {
 			r.num = strconv.Itoa(a.Tnum)
@@ -918,7 +977,7 @@ func (e *Env) board(plain bool, agents []session.Row, lost []session.LostRow, no
 	listed := 0
 	for _, s := range secs {
 		rows, foldRow := s.shown(open[s.key])
-		listed += len(rows)
+		listed += len(rows) + s.subheads()
 		if foldRow {
 			listed++
 		}
@@ -990,8 +1049,19 @@ func (e *Env) board(plain bool, agents []session.Row, lost []session.LostRow, no
 				keyl[c[0]-'0'] = foldTo(q, s.key, rs[i].pane, true)
 			}
 		}
+		// A project's rows under a sub-heading per stage, when there are two
+		// or more; its fold row is idle's.
+		staged, last := s.subheads() > 0, stage(-1)
+		addSubhead := func(st stage) {
+			id, t := s.subhead(st, p)
+			ls = append(ls, item{id: id, text: t})
+			last = st
+		}
 		for _, i := range rows {
 			r := rs[i]
+			if staged && r.stage != last {
+				addSubhead(r.stage)
+			}
 			lead := ""
 			if r.lost {
 				// A lost thread: no number, no 1-9 key.
@@ -1046,6 +1116,9 @@ func (e *Env) board(plain bool, agents []session.Row, lost []session.LostRow, no
 		// The rows folded away, or unfolded: one row, whose enter folds or
 		// unfolds them (wvr _fold).
 		if foldRow {
+			if staged && last != stageIdle {
+				addSubhead(stageIdle)
+			}
 			mark, t, label := s.foldRow(open[s.key], p)
 			ls = append(ls, item{id: "m" + s.key, text: strings.Repeat(" ", numw) + " " + dim + mark + off + sep + t, label: label, isAgent: true})
 		}

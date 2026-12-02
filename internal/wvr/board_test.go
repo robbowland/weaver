@@ -15,6 +15,7 @@ import (
 	"github.com/robbowland/weaver/internal/git"
 	"github.com/robbowland/weaver/internal/oneline"
 	"github.com/robbowland/weaver/internal/session"
+	"github.com/robbowland/weaver/internal/store"
 )
 
 func TestCardRoom(t *testing.T) {
@@ -228,9 +229,9 @@ func checkout(t *testing.T, d, repo, branch string) string {
 
 // boardScene is a board of threads in four repositories: two that need
 // you (one a review) and one done and not yet looked at, each in another
-// repository; weaver's working, idle, and idle for days (thread 03 among
-// them, whose key then unfolds it); morrowind-modding's working and idle;
-// a review at rest; a held thread.
+// repository; weaver's working, with a pull request open, idle, and idle
+// for days (thread 03 among them, whose key then unfolds it);
+// morrowind-modding's working and idle; a review at rest; a held thread.
 func boardScene(t *testing.T) (*Env, []session.Row, []session.LostRow, int64) {
 	t.Helper()
 	d := t.TempDir()
@@ -247,10 +248,14 @@ func boardScene(t *testing.T) (*Env, []session.Row, []session.LostRow, int64) {
 		{Pane: "16", Tnum: 6, Title: "Combat AI tuning", State: agent.StateIdle, Since: now - 3*3600, Root: at("morrowind-modding", "ai"), Turn: 1},
 		{Pane: "19", Tnum: 9, Title: "Review the docs", State: agent.StateNeedsYou, Since: now - 60, Waiting: "a question", Root: at("app", "docs"), Review: true, Turn: 1},
 		{Pane: "20", Tnum: 10, Title: "Review the API", State: agent.StateIdle, Since: now - 600, Root: at("app", "api"), Review: true, Turn: 1},
+		{Pane: "21", Tnum: 11, Title: "Release notes", State: agent.StateIdle, Since: now - 5400, Root: at("weaver", "notes"), Turn: 1},
 	}
 	lost := []session.LostRow{{Sid: "sid-held", Title: "Held one", Dir: at("weaver", "held"), Held: strconv.FormatInt(now-7200, 10), Note: "next: the docs"}}
 	sd := t.TempDir()
 	e := &Env{&session.Env{StateDir: sd + "/state", SKey: "rex-w", Self: "/bin/wvr", Session: "w"}}
+	if err := store.Write(e.prsFile(), map[string]threadPR{"21": {Num: 45, State: prOpen}}); err != nil {
+		t.Fatal(err)
+	}
 	return e, agents, lost, now
 }
 
@@ -263,8 +268,9 @@ func spaced(s string) string {
 // The board as text lists what needs you first, from every repository
 // (needs you, then done and not yet looked at, each with its repository
 // and branch); then a section per repository, the busiest first, under its
-// name, its rows by branch alone, working first and every idle one
-// (folding is the board's); then reviews at rest, and what is held.
+// name, its rows by branch alone, under a sub-heading per stage (working,
+// pull request open, idle: every idle one, folding is the board's); then
+// reviews at rest, and what is held.
 func TestBoardByProjectText(t *testing.T) {
 	t.Setenv("COLUMNS", "120")
 	t.Setenv("COLOR", "")
@@ -280,14 +286,20 @@ func TestBoardByProjectText(t *testing.T) {
 [!] | Review the docs | a question | app/docs | 1m
 [x] | Tidy fish config | Tidied. | dotfiles/main | 8m
 
-WEAVER · 4
+WEAVER · 5
+working · 1
 [/] | Background start | running tests | main | 2m
+pr open · 1
+[ ] | Release notes | notes | 1h
+idle · 3
 [ ] | Board sections | board | 40m
 [x] | Older | Done long ago. | older | 2d
 [ ] | Oldest | oldest | 3d
 
 MORROWIND-MODDING · 2
+working · 1
 [/] | Wildlife spawns | 2 subagents | main | 9m
+idle · 1
 [ ] | Combat AI tuning | ai | 3h
 
 REVIEWS · 1
@@ -317,9 +329,10 @@ func boardItems(t *testing.T, e *Env, agents []session.Row, lost []session.LostR
 }
 
 // On the board, a project's threads idle for more than a day fold into one
-// row, whose enter (wvr _fold) shows them and folds them again; HELD's
-// fold is that one. A 1-9 key whose thread is folded away unfolds it, and
-// the reload that shows it puts the cursor there and jumps (Chrome).
+// row under its idle ones, whose enter (wvr _fold) shows them and folds
+// them again; HELD's fold is that one. A 1-9 key whose thread is folded
+// away unfolds it, and the reload that shows it puts the cursor there and
+// jumps (Chrome). A project's stage sub-headings take a line each.
 func TestBoardByProjectFolds(t *testing.T) {
 	d := t.TempDir()
 	t.Setenv("FZF_SOCK", d+"/b.sock")
@@ -330,7 +343,8 @@ func TestBoardByProjectFolds(t *testing.T) {
 	t.Setenv("LS_HOME", "")
 	e, agents, lost, now := boardScene(t)
 	ids, folds := boardItems(t, e, agents, lost, now)
-	want := "hneeds a11 a19 a14 gpweaver hpweaver a15 a17 mpweaver gpmorrowind-modding hpmorrowind-modding a12 a16 " +
+	want := "hneeds a11 a19 a14 gpweaver hpweaver spweaver.working a15 spweaver.pr a21 spweaver.idle a17 mpweaver " +
+		"gpmorrowind-modding hpmorrowind-modding spmorrowind-modding.working a12 spmorrowind-modding.idle a16 " +
 		"greviews hreviews a20 gheld hheld lsid-held gz"
 	if g := strings.Join(ids, " "); g != want {
 		t.Errorf("items:\n%s\nwant\n%s", g, want)
@@ -340,17 +354,17 @@ func TestBoardByProjectFolds(t *testing.T) {
 	}
 	keys, _ := os.ReadFile(d + "/b.keys")
 	kl := strings.Split(string(keys), "\n")
-	if len(kl) < 9 || kl[4] != "pos(7)+print(jump)+accept" || kl[2] != "execute-silent(/bin/wvr _fold mpweaver 13 jump)+reload-sync(/bin/wvr _rows)" {
+	if len(kl) < 9 || kl[4] != "pos(8)+print(jump)+accept" || kl[2] != "execute-silent(/bin/wvr _fold mpweaver 13 jump)+reload-sync(/bin/wvr _rows)" {
 		t.Errorf("keys:\n%s\nwant 5 on its row, 3 (folded) unfolding it", keys)
 	}
 
 	Fold([]string{"mpweaver"})
 	ids, folds = boardItems(t, e, agents, lost, now)
-	if g := strings.Join(ids[5:11], " "); g != "hpweaver a15 a17 a13 a18 mpweaver" || len(folds) != 1 || folds[0] != "- 2 older · ⏎ folds them again" {
+	if g := strings.Join(ids[5:15], " "); g != "hpweaver spweaver.working a15 spweaver.pr a21 spweaver.idle a17 a13 a18 mpweaver" || len(folds) != 1 || folds[0] != "- 2 older · ⏎ folds them again" {
 		t.Errorf("unfolded: %s %q", g, folds)
 	}
 	Fold([]string{"mpweaver"})
-	if ids, _ = boardItems(t, e, agents, lost, now); strings.Join(ids[5:9], " ") != "hpweaver a15 a17 mpweaver" {
+	if ids, _ = boardItems(t, e, agents, lost, now); strings.Join(ids[5:13], " ") != "hpweaver spweaver.working a15 spweaver.pr a21 spweaver.idle a17 mpweaver" {
 		t.Errorf("folded again: %v", ids)
 	}
 
@@ -411,8 +425,28 @@ func TestBoardOneOldThreadUnfolded(t *testing.T) {
 	e, agents, _, now := boardScene(t)
 	// weaver's working and idle threads, and one of its two idle for days.
 	ids, folds := boardItems(t, e, []session.Row{agents[2], agents[3], agents[5]}, nil, now)
-	if want := "hpweaver a15 a17 a18 gz"; strings.Join(ids, " ") != want || len(folds) != 0 {
+	if want := "hpweaver spweaver.working a15 spweaver.idle a17 a18 gz"; strings.Join(ids, " ") != want || len(folds) != 0 {
 		t.Errorf("items %q, folds %q: want %q, no fold", strings.Join(ids, " "), folds, want)
+	}
+}
+
+// A project's idle threads all folded away: its fold row is still under
+// idle's sub-heading, and a project in one stage has none.
+func TestBoardStageFoldedAway(t *testing.T) {
+	d := t.TempDir()
+	t.Setenv("FZF_SOCK", d+"/b.sock")
+	t.Setenv("FZF_COLUMNS", "116")
+	t.Setenv("FZF_LINES", "60")
+	t.Setenv("COLOR", "1")
+	t.Setenv("LS_JUMP", "")
+	t.Setenv("LS_HOME", "")
+	e, agents, _, now := boardScene(t)
+	// weaver's working thread and its two idle for days; morrowind-modding's
+	// working one.
+	ids, _ := boardItems(t, e, []session.Row{agents[2], agents[4], agents[5], agents[6]}, nil, now)
+	want := "hpweaver spweaver.working a15 spweaver.idle mpweaver gpmorrowind-modding hpmorrowind-modding a12 gz"
+	if g := strings.Join(ids, " "); g != want {
+		t.Errorf("items %q, want %q", g, want)
 	}
 }
 
