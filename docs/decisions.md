@@ -561,7 +561,7 @@ can supersede an earlier one, and says so.
   read-only threads too), so DONE is no longer a heading of its own; then
   each repository's threads under its name in capitals, working first, the
   busiest repository first; then REVIEWS (read-only threads at work or at
-  rest), LOST and HELD as before. Under a repository's heading the
+  rest; 2026-12-02: and threads filed there, below), LOST and HELD as before. Under a repository's heading the
   repo/branch column shows the branch alone; NEEDS YOU keeps both, since it
   mixes repositories. A repository's threads idle for more than a day fold
   into `+ N older`, so its section shows what is live: HELD's fold, made
@@ -569,6 +569,16 @@ can supersede an earlier one, and says so.
   key unfolds it, and the next load puts the cursor on it and jumps; going
   home from it and alt+y over it unfold it too. The board as text lists
   every row.
+- 2026-12-02: REVIEWS holds review requests however they started (Rob:
+  review requests started any other way should be grouped there too), not
+  only threads started read-only. Rob chose that the agent files its
+  thread there and he can move it back from the board, over weaver
+  guessing from the task or item: the agent knows once it reads the work
+  that it reviews someone else's. `wvr move reviews` (as the weaver skill
+  asks of an agent reviewing a pull request, a design or a document) and
+  the board's `m` set the record's `in_reviews`, never its `mode`, so a
+  thread filed there keeps working as it did; a read-only thread stays
+  under REVIEWS, since nothing but its mode would say it was a review.
 
 ## Threads
 

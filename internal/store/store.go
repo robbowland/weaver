@@ -50,7 +50,14 @@ type Thread struct {
 	// -n, its branch then), which Claude Code keeps as the conversation's
 	// title: no name of its agent's.
 	ConvName string `json:"conv_name,omitempty"`
+	// InReviews is whether its agent (wvr move), or you on the board (m),
+	// filed it under REVIEWS, its mode left as it is.
+	InReviews bool `json:"in_reviews,omitempty"`
 }
+
+// UnderReviews is whether the board lists it under REVIEWS: read-only
+// (Mode review), or filed there (InReviews).
+func (t Thread) UnderReviews() bool { return t.Mode == agent.ModeReview || t.InReviews }
 
 // Called is what the thread is called, conv being its conversation's
 // title (Claude Code's session_title): the name you gave it, else the one

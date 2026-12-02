@@ -58,7 +58,7 @@ type Row struct {
 	Tnum                                                              int    // its thread's number; 0 for none
 	Thread                                                            int    // the thread it is of: its own, or a helper's (rollUp); 0 for none
 	Via                                                               *Row   // on a thread's agent: its helper that has needed you longest, nil for none (rollUp)
-	Review                                                            bool   // its thread is read-only: a review, an investigation
+	Review                                                            bool   // its thread is under REVIEWS (store.Thread.UnderReviews)
 	Exited                                                            bool   // its agent has exited and left its pane (kept: R starts it again, x closes it)
 	Doing                                                             string // the command it runs now
 }
@@ -181,7 +181,7 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		// What its thread is shown as (store.Thread.Shown), its
 		// conversation's title among its names.
 		r.Title = oneline.Line(t.Shown(s.Title))
-		r.Review = t.Mode == agent.ModeReview
+		r.Review = t.UnderReviews()
 		r.Nsub = len(s.Subagents)
 		r.Pid = oneline.Line(string(s.Pid))
 		r.Pstart = oneline.Line(s.ProcStart)
@@ -235,7 +235,7 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		rows = append(rows, Row{Pane: pane, Window: p.Window, Session: p.Session, State: agent.StateStarting,
 			Root: oneline.Line(t.Worktree), Since: since, Prompt: oneline.Line(t.Task), Sfile: f,
 			WindowName: oneline.Line(p.WindowName), SessionName: oneline.Line(p.SessionName), Agent: agent.Claude,
-			Tname: oneline.Line(t.Name), Tnum: t.Num, Title: oneline.Line(t.Shown("")), Review: t.Mode == agent.ModeReview,
+			Tname: oneline.Line(t.Name), Tnum: t.Num, Title: oneline.Line(t.Shown("")), Review: t.UnderReviews(),
 			Exited: p.Exited})
 	}
 	starts := process.Starts(pids)

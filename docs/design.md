@@ -219,6 +219,7 @@ the agent's other files. Readers ignore fields they don't know.
 | `mode` | string | `review`: read-only, whenever its agent starts (new, resumed, restarted): `agent.Command` takes from `cmd` what would loosen it and adds Claude Code's `--permission-mode auto`, the prompt (or with no task its context, [Work items](#work-items)) telling it to change no files and make no commits, and that reading, read-only commands and comments on the item are expected; absent otherwise |
 | `title` | string | its name (the form's `name` row or `wvr new --name`; for one from an item, by default the item's, `#45 Add a flag`, read-only `review :: #45 Add a flag`; later `wvr rename`, the board's `r`), which rows, cards, window labels and lost rows show in place of its agent's `title`; absent for none |
 | `agent_title` | string | the name its agent gave it (`wvr title`), shown when it has no `title`; `wvr title --new-topic` sets it and clears `title`; absent for none |
+| `in_reviews` | bool | filed under REVIEWS on the board (`wvr move`, the board's `m`), its `mode` as it is; absent for not |
 | `conv_name` | string | the name weaver started its conversation with (`claude -n`, its `name` then), which Claude Code reports as the conversation's `title`: not a name of its agent's, so never shown; absent in a record from before it was kept |
 
 A thread is a Rex session of its own, labelled `NN name`
@@ -653,14 +654,18 @@ to start one, with nothing to select.
 | --- | --- | --- |
 | NEEDS YOU | needs you (`[!]` red), then done and not yet seen (`[x]` green), from every repository, read-only threads too | longest waiting first, finished longest ago first |
 | a repository's, its name in capitals (two of one name, a section each, its folder's parent after the name: `API · ~/work`) | its threads that work (`[/]` grey; a thread whose agent has not reported, for its first 2 minutes), then the rest: done and seen (`[x]` faint), idle (`[ ]` faint), interrupted (`[-]` grey), exited (its pane kept: R, x), not reporting | longest working first, then most recent first |
-| REVIEWS | a read-only thread's agent (`mode` `review`) at work or at rest | as a repository's |
+| REVIEWS | a thread's agent under REVIEWS (`Thread.UnderReviews`: read-only, `mode` `review`, or filed there, `in_reviews`), at work or at rest | as a repository's |
 | LOST, HELD | lost and held threads (Lost threads) | newest first |
 
 A thread is in NEEDS YOU by what its agent asks of you (`session.Need`:
 needs you, done and unseen, working or starting, nothing), from its row
 (`AgentRows`: its hooks' state refined by Claude Code's own session file);
-else in its repository's section, by the repository part of `git.WhereOf`
-(the name its row's repo/branch shows before the `/`). The border's
+else under REVIEWS when it is under them; else in its repository's
+section, by the repository part of `git.WhereOf` (the name its row's
+repo/branch shows before the `/`). `wvr move [PANE] [reviews|project]`
+(PANE as for rename; else the agent this pane belongs to) files a thread
+under REVIEWS or back under its project, and with neither under the one
+it is not; a read-only thread stays under REVIEWS, which it says. The border's
 counts, ctrl+q's question (needs you or working: mid-turn), alt+1,
 the card, close's card, quit's card and `wvr restart`'s mid-turn guard all
 take it from there, so none says otherwise. So NEEDS YOU's count is the
@@ -747,7 +752,9 @@ Browsing hides fzf's input (`--no-input`), so letters are keys: `enter` and
 adopt (`wvr _popup adopt <pane>`: an agent row that is no thread is adopted
 from its pane into a thread's session, said in a message; anything else, the empty board
 included, opens the picker of conversations in the form's popup), `e`
-(`ctrl-e`) jump and open its review, `s` card or screen, `tab` / `shift-tab` the
+(`ctrl-e`) jump and open its review, `m` move it under REVIEWS or back
+under its project (`wvr move PANE`; why a read-only thread stays, as a
+message), `s` card or screen, `tab` / `shift-tab` the
 next / previous view (`wvr go next|prev`, round home and the views as a
 tab bar; a view's the same), `?` keys,
 `ctrl-r` reload, `q` and `esc` close. `/` shows the input and unbinds the

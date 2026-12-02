@@ -73,6 +73,9 @@ const Usage = `usage: wvr [command]
                                an empty one gives the agent's title back
   title [--new-topic] title    (a thread's agent) call its thread title, unless you named it;
                                --new-topic, for the topic it moved to, in place of yours too
+  move [pane-id] [reviews|project]
+                               file a thread under REVIEWS on the board, or back under
+                               its project; neither, the other one (the board's m)
   branch [pane-id] name        rename a thread's branch (pane-id's, else this agent's)
                                before it is pushed; its worktree keeps its directory
   restart [--all] [--force] [pane-id]
