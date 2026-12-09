@@ -49,7 +49,7 @@ func defaultBase(dir string) string {
 		return ""
 	}
 	have := map[string]string{} // a ref: what it resolves to (itself, or a symref's target)
-	for _, l := range strings.Split(out, "\n") {
+	for l := range strings.SplitSeq(out, "\n") {
 		if ref, target, ok := strings.Cut(l, "\x00"); ok {
 			have[ref] = cmp.Or(target, ref)
 		}

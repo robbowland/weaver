@@ -219,7 +219,7 @@ func unread(cs []Comment, given string) []Comment {
 	}
 	had := map[string]bool{}
 	if b, err := os.ReadFile(given); err == nil {
-		for _, id := range strings.Split(string(b), "\n") {
+		for id := range strings.SplitSeq(string(b), "\n") {
 			had[id] = true
 		}
 	}

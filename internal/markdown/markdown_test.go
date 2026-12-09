@@ -73,7 +73,7 @@ func TestRender(t *testing.T) {
 func TestRenderWraps(t *testing.T) {
 	st := Style{Text: "\x1b[38;2;153;153;153m", Strong: "\x1b[1m", Faint: "\x1b[2m", Good: "\x1b[32m", Off: "\x1b[0m"}
 	got := Render("a **bold** word and supercalifragilisticexpialidocious, then 漢字漢字漢字漢字漢字漢字漢字 to wrap", 12, st)
-	for _, l := range strings.Split(got, "\n") {
+	for l := range strings.SplitSeq(got, "\n") {
 		if n := ansi.StringWidth(l); n > 12 {
 			t.Errorf("%q is %d wide", l, n)
 		}

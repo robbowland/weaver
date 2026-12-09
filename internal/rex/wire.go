@@ -150,8 +150,7 @@ func wireBatch(reqs []wireReq) ([]json.RawMessage, []error, error) {
 	wireMu.Lock()
 	defer wireMu.Unlock()
 	res, errs, err := wireBatchOn(reqs)
-	var gone *wireGone
-	if errors.As(err, &gone) {
+	if _, ok := errors.AsType[*wireGone](err); ok {
 		// A connection kept from before, found closed as this batch was
 		// sent (its server gone or restarted, or it dropped the idle
 		// connection): nothing of the batch reached it. Once more, on a
@@ -257,8 +256,7 @@ func rexError(method string, e *wireError) error {
 func wireBroken(w *wire, err error) error {
 	w.close()
 	wireNow = nil
-	var gone *wireGone
-	if errors.As(err, &gone) {
+	if gone, ok := errors.AsType[*wireGone](err); ok {
 		return gone
 	}
 	return fmt.Errorf("rex: %w", err)
@@ -284,8 +282,7 @@ func wireGet() (*wire, error) {
 	}
 	w, err := wireDial(ep)
 	if err != nil {
-		var refused *wireRefused
-		if errors.As(err, &refused) {
+		if _, ok := errors.AsType[*wireRefused](err); ok {
 			wireOff[ep] = true
 		}
 		return nil, errNoWire
@@ -357,8 +354,7 @@ func wireDialAs(path, kind string) (*wire, error) {
 		_ = c.Close()
 		// The server answered, but not as weaver's calls need: the rex
 		// command, for the rest of this process.
-		var refused *wireRefused
-		if !errors.As(err, &refused) {
+		if _, ok := errors.AsType[*wireRefused](err); !ok {
 			err = &wireRefused{err.Error()}
 		}
 		return nil, err

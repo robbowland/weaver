@@ -142,11 +142,9 @@ func each[T any](ss []Session, of func(Session) ([]T, error)) ([]T, error) {
 	errs := make([]error, len(ss))
 	var wg sync.WaitGroup
 	for i, s := range ss {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			got[i], errs[i] = of(s)
-		}()
+		})
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {

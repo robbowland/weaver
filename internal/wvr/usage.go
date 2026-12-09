@@ -16,7 +16,7 @@ func UsageHelp() string {
 		return Usage
 	}
 	var b strings.Builder
-	for _, l := range strings.Split(strings.TrimSuffix(Usage, "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimSuffix(Usage, "\n"), "\n") {
 		switch {
 		case strings.HasPrefix(l, "usage:"):
 			b.WriteString(CBold + l + COff)

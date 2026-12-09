@@ -147,7 +147,7 @@ var reRequireWeaver = regexp.MustCompile(`\brequire[\s(,]*["']weaver["']`)
 
 // loadsWeaver: does init.lua (its text) load weaver.lua? Not in a comment.
 func loadsWeaver(init string) bool {
-	for _, l := range strings.Split(init, "\n") {
+	for l := range strings.SplitSeq(init, "\n") {
 		if code, _, _ := strings.Cut(l, "--"); reRequireWeaver.MatchString(code) {
 			return true
 		}

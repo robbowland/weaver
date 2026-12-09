@@ -146,7 +146,7 @@ func (e *Env) peek(cur mux.Window, local string) bool {
 		return false
 	}
 	b, _ := os.ReadFile(f)
-	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+	for l := range strings.SplitSeq(strings.TrimSpace(string(b)), "\n") {
 		if l != "" {
 			bestEffort(exec.Command(e.Self, strings.Split(l, "\t")...).Run())
 		}

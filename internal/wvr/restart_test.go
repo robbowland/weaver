@@ -219,7 +219,7 @@ func TestBoardUpdateMarker(t *testing.T) {
 		"Background start": "[/] | Background start | running tests | main | 2m",
 		"Oldest":           "[ ] | Oldest | oldest | 3d",
 	} {
-		for _, l := range strings.Split(got, "\n") {
+		for l := range strings.SplitSeq(got, "\n") {
 			if strings.Contains(l, title) {
 				if l = spaced(l); l != want {
 					t.Errorf("%s's row: %q, want %q", title, l, want)

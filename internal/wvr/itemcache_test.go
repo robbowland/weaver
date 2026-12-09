@@ -114,7 +114,7 @@ func TestRowsKeyed(t *testing.T) {
 		}}
 	})
 	seen := map[string]bool{}
-	for _, l := range strings.Split(strings.TrimSuffix(e.itemRows(githubSource{}), "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimSuffix(e.itemRows(githubSource{}), "\n"), "\n") {
 		f := strings.Split(l, "\t")
 		if f[1] == "" || seen[f[1]] {
 			t.Errorf("line %q: no key of its own", l)
@@ -138,7 +138,7 @@ func TestMoreLine(t *testing.T) {
 		}}
 	})
 	var ids, more string
-	for _, l := range strings.Split(strings.TrimSuffix(e.itemRows(githubSource{}), "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimSuffix(e.itemRows(githubSource{}), "\n"), "\n") {
 		f := strings.Split(l, "\t")
 		ids += f[0] + "/" + f[2] + "/" + f[3] + " "
 		if f[0] == "m1" {

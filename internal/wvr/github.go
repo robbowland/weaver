@@ -323,7 +323,7 @@ func (e *Env) knownRepos(c ghCache) []string {
 		}
 	}
 	if b, err := os.ReadFile(e.StateDir + "/repos"); err == nil {
-		for _, d := range strings.Split(string(b), "\n") {
+		for d := range strings.SplitSeq(string(b), "\n") {
 			if d != "" {
 				add(items.GitHubRepo(d))
 			}

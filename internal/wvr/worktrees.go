@@ -36,7 +36,7 @@ type madeWorktree struct {
 func (e *Env) worktreesMade() []madeWorktree {
 	b, _ := os.ReadFile(e.worktreesFile())
 	var ws []madeWorktree
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		f := strings.Split(l, "\t")
 		if len(f) != 3 || f[0] == "" {
 			continue
@@ -133,7 +133,7 @@ func (e *Env) keepIgnored(dir string) (string, error) {
 		return "", err
 	}
 	var fs []string
-	for _, l := range strings.Split(string(out), "\x00") {
+	for l := range strings.SplitSeq(string(out), "\x00") {
 		if p, ok := strings.CutPrefix(l, "!! "); ok && !strings.HasSuffix(p, "/") && filepath.Base(p) != ".DS_Store" {
 			fs = append(fs, p)
 		}

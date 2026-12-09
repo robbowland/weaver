@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -286,7 +287,7 @@ func (e *Env) Preview(args []string) string {
 		c := exec.Command("git", "-C", root, "status", "--porcelain=v2", "--branch")
 		c.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 		b, _ := c.Output()
-		for _, l := range strings.Split(string(b), "\n") {
+		for l := range strings.SplitSeq(string(b), "\n") {
 			switch {
 			case strings.HasPrefix(l, "# branch.head "):
 				head = strings.TrimPrefix(l, "# branch.head ")
@@ -459,8 +460,8 @@ func card(s agent.Record, r session.Row, from string, w int, head, ab string, ch
 			last = last[len(last)-6:]
 		}
 		var ps []string
-		for i := len(last) - 1; i >= 0; i-- {
-			ps = append(ps, strings.ReplaceAll(filepath.Base(last[i]), " ", nbsp))
+		for _, f := range slices.Backward(last) {
+			ps = append(ps, strings.ReplaceAll(filepath.Base(f), " ", nbsp))
 		}
 		t := strings.Join(ps, nbsp+" ")
 		if len(fs) > 6 {

@@ -42,8 +42,8 @@ func RepoOf(d string) (repo, checkout string, ok bool) {
 	}
 	checkout, common := ls[0], ls[1]
 	repo = checkout
-	if strings.HasSuffix(common, "/.git") {
-		repo = strings.TrimSuffix(common, "/.git")
+	if parent, found := strings.CutSuffix(common, "/.git"); found {
+		repo = parent
 	}
 	if st, err := os.Stat(repo); err != nil || !st.IsDir() {
 		repo = checkout
@@ -67,7 +67,7 @@ func PreferredRemote(repo string) string {
 func remoteOf(repo string) string {
 	out, _ := exec.Command("git", "-C", repo, "remote").Output()
 	first := ""
-	for _, r := range strings.Fields(string(out)) {
+	for r := range strings.FieldsSeq(string(out)) {
 		if first == "" {
 			first = r
 		}
@@ -107,7 +107,7 @@ func RefFacts(repo, br string) Refs {
 	}
 	out, _ := exec.Command("git", append([]string{"-C", repo, "for-each-ref", "--format=%(refname)%09%(symref)"}, pats...)...).Output()
 	m := Refs{}
-	for _, l := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {
 		if r, sym, ok := strings.Cut(l, "\t"); ok {
 			m[r] = sym
 		}

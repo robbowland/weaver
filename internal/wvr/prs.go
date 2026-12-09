@@ -188,7 +188,7 @@ func committed(root, branch string) bool {
 	if err != nil {
 		return false
 	}
-	for _, l := range strings.Split(string(out), "\n") {
+	for l := range strings.SplitSeq(string(out), "\n") {
 		if strings.HasPrefix(l, "commit") || strings.HasPrefix(l, "cherry-pick") {
 			return true
 		}

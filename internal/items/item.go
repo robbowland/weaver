@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -362,8 +363,8 @@ func about(it Item, m Mode, base string) string {
 	var cs []string
 	size := body.Len()
 	left := 0
-	for i := len(t.Comments) - 1; i >= 0; i-- {
-		c := fmt.Sprintf("%s: %s\n\n", t.Comments[i].Author, strings.TrimSpace(t.Comments[i].Body))
+	for i, n := range slices.Backward(t.Comments) {
+		c := fmt.Sprintf("%s: %s\n\n", n.Author, strings.TrimSpace(n.Body))
 		if size+len(c) > promptMax {
 			left = i + 1
 			break

@@ -20,7 +20,7 @@ import (
 func (e *Env) checkoutFor(repo, first string) string {
 	name := strings.ToLower(repo[strings.IndexByte(repo, '/')+1:])
 	var named, rest []string
-	for _, l := range strings.Split(e.recentRepos(first), "\n") {
+	for l := range strings.SplitSeq(e.recentRepos(first), "\n") {
 		d, _, _ := strings.Cut(l, "\t")
 		if d == "" {
 			continue

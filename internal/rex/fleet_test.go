@@ -126,7 +126,7 @@ func TestFleetQuit(t *testing.T) {
 	}
 	b, _ := os.ReadFile(log)
 	var ended []string
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		if strings.Contains(l, "session.destroy") {
 			for _, id := range append([]string{home.ID}, ids...) {
 				if strings.Contains(l, id) {

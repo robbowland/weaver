@@ -550,7 +550,7 @@ func foldTo(q, sec, pane string, jump bool) string {
 // base, as it last made its rows; "" when none does.
 func foldedIn(base, pane string) string {
 	b, _ := os.ReadFile(base + ".folded")
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		if p, sec, ok := strings.Cut(l, " "); ok && p == pane {
 			return sec
 		}
@@ -566,7 +566,7 @@ func unfolded(base string) map[string]bool {
 		return open
 	}
 	b, _ := os.ReadFile(base + ".unfolded")
-	for _, k := range strings.Fields(string(b)) {
+	for k := range strings.FieldsSeq(string(b)) {
 		open[k] = true
 	}
 	return open

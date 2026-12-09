@@ -35,7 +35,7 @@ func GitHubRepo(dir string) string {
 	}
 	pref := git.PreferredRemote(dir)
 	first := ""
-	for _, l := range strings.Split(string(out), "\n") {
+	for l := range strings.SplitSeq(string(out), "\n") {
 		k, u, ok := strings.Cut(l, " ")
 		if !ok {
 			continue

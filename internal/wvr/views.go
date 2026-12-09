@@ -47,7 +47,7 @@ func (e *Env) viewNames() []string {
 // those (in allViews' order).
 func (e *Env) views() (shown, hidden []string) {
 	if want, set := os.LookupEnv("WEAVER_VIEWS"); set {
-		for _, n := range strings.Fields(strings.ReplaceAll(want, ",", " ")) {
+		for n := range strings.FieldsSeq(strings.ReplaceAll(want, ",", " ")) {
 			if slices.Contains(allViews, n) {
 				shown = append(shown, n)
 			}
@@ -74,7 +74,7 @@ var allViews = []string{"github", "linear"}
 func (e *Env) hiddenViews() map[string]bool {
 	m := map[string]bool{}
 	b, _ := os.ReadFile(e.StateDir + "/hidden-views")
-	for _, n := range strings.Fields(string(b)) {
+	for n := range strings.FieldsSeq(string(b)) {
 		m[n] = true
 	}
 	return m

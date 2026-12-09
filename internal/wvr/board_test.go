@@ -278,7 +278,7 @@ func TestBoardByProjectText(t *testing.T) {
 	got := e.board(true, agents, lost, now)
 	_, body, _ := strings.Cut(got, "\n\n")
 	var lines []string
-	for _, l := range strings.Split(strings.TrimRight(body, "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimRight(body, "\n"), "\n") {
 		lines = append(lines, spaced(l))
 	}
 	want := `NEEDS YOU · 3
@@ -318,7 +318,7 @@ func boardItems(t *testing.T, e *Env, agents []session.Row, lost []session.LostR
 	t.Helper()
 	rows := e.board(false, agents, lost, now)
 	keepRows(sockBase(), rows)
-	for _, l := range strings.Split(strings.TrimRight(rows, "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimRight(rows, "\n"), "\n") {
 		f := strings.Split(l, "\t")
 		ids = append(ids, f[0])
 		if strings.HasPrefix(f[0], "m") {
@@ -616,7 +616,7 @@ func TestBoardSameNameRepos(t *testing.T) {
 	e := &Env{&session.Env{StateDir: t.TempDir(), SKey: "rex-w", Self: "/bin/wvr", Session: "w"}}
 	_, body, _ := strings.Cut(e.board(true, agents, nil, now), "\n\n")
 	var heads []string
-	for _, l := range strings.Split(body, "\n") {
+	for l := range strings.SplitSeq(body, "\n") {
 		if strings.Contains(l, " · ") && !strings.HasPrefix(l, "[") {
 			heads = append(heads, l)
 		}

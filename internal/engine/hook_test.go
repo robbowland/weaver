@@ -58,7 +58,7 @@ func TestBackgroundRunGetsWhatItNeeds(t *testing.T) {
 		t.Errorf("the stored state's lists went too: %q", got.Old.Files)
 	}
 	want := map[string]bool{"sf": true, "rc": true}
-	rt := reflect.TypeOf(hk{})
+	rt := reflect.TypeFor[hk]()
 	gv, hv := reflect.ValueOf(got).Elem(), reflect.ValueOf(h).Elem()
 	for i := 0; i < rt.NumField(); i++ {
 		f := rt.Field(i)

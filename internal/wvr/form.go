@@ -1240,7 +1240,7 @@ func (e *Env) Form(op, sf, q string) {
 func (e *Env) pick(items, label, prompt, ghost, cur string) string {
 	var b strings.Builder
 	at, n := 0, 0
-	for _, l := range strings.Split(strings.TrimRight(items, "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimRight(items, "\n"), "\n") {
 		v, d, _ := strings.Cut(l, "\t")
 		n++
 		if at == 0 && cur != "" && (v == cur || strings.HasPrefix(v, "~/") && os.Getenv("HOME")+v[1:] == cur) {
@@ -1344,7 +1344,7 @@ func (e *Env) formWheres(fm form) string {
 		}
 		path, br = "", ""
 	}
-	for _, l := range strings.Split(string(out), "\n") {
+	for l := range strings.SplitSeq(string(out), "\n") {
 		switch {
 		case strings.HasPrefix(l, "worktree "):
 			flush()
@@ -1384,7 +1384,7 @@ func (e *Env) formBases(fm form) string {
 	b.WriteString("@\t@  " + CGrey + "the HEAD of " + cur + COff + "\n")
 	out, _ := exec.Command("git", "-C", fm.Repo, "for-each-ref", "--format=%(refname:short)", "--sort=-committerdate", "refs/heads", "refs/remotes").Output()
 	n := 0
-	for _, r := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+	for r := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {
 		if r == "" || strings.HasSuffix(r, "/HEAD") {
 			continue
 		}

@@ -433,7 +433,7 @@ func (e *Env) teamReposFile() string { return e.StateDir + "/linear-repos" }
 func (e *Env) teamRepos() map[string]string {
 	m := map[string]string{}
 	b, _ := os.ReadFile(e.teamReposFile())
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		if k, r, ok := strings.Cut(l, "\t"); ok && k != "" && r != "" {
 			if _, seen := m[k]; !seen {
 				m[k] = r
@@ -456,7 +456,7 @@ func (e *Env) rememberTeamRepo(ti *store.ThreadItem, repo string) {
 	}
 	ls := []string{team + "\t" + repo}
 	b, _ := os.ReadFile(e.teamReposFile())
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		if k, _, ok := strings.Cut(l, "\t"); ok && k != team && len(ls) < 50 {
 			ls = append(ls, l)
 		}

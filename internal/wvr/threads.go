@@ -165,7 +165,7 @@ func (e *Env) rememberRepo(r string) {
 	f := e.StateDir + "/repos"
 	ls := []string{r}
 	if b, err := os.ReadFile(f); err == nil {
-		for _, l := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
+		for l := range strings.SplitSeq(strings.TrimRight(string(b), "\n"), "\n") {
 			if l != r && l != "" {
 				ls = append(ls, l)
 			}
@@ -365,7 +365,7 @@ func (e *Env) fetchRefs(repo, rm string, specs ...string) bool {
 func checkedOut(repo, branch string) string {
 	out, _ := exec.Command("git", "-C", repo, "worktree", "list", "--porcelain").Output()
 	dir := ""
-	for _, l := range strings.Split(string(out), "\n") {
+	for l := range strings.SplitSeq(string(out), "\n") {
 		if d, ok := strings.CutPrefix(l, "worktree "); ok {
 			dir = d
 		}

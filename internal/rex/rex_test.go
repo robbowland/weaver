@@ -773,11 +773,9 @@ func TestOnScreen(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	for _, m := range []string{"the third message", "the fourth message"} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			s.Say(5000, m)
-		}()
+		})
 	}
 	wg.Wait()
 	if n := floating(t, s); n != 1 {
@@ -1009,15 +1007,13 @@ func TestEnsureOnce(t *testing.T) {
 	got := make([]Session, 2)
 	var wg sync.WaitGroup
 	for i := range got {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			s, _, err := Ensure(dir, "demo", "/", sleep, prepare)
 			if err != nil {
 				t.Error(err)
 			}
 			got[i] = s
-		}()
+		})
 	}
 	wg.Wait()
 	t.Cleanup(func() { _ = got[0].Quit() })
