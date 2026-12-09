@@ -78,11 +78,15 @@ func TestWire(t *testing.T) {
 	if err := wireCall("server.status", map[string]any{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(300 * time.Millisecond)
-	wireMu.Lock()
-	idle := wireNow
-	wireMu.Unlock()
-	if idle != nil {
+	closed := func() bool {
+		wireMu.Lock()
+		defer wireMu.Unlock()
+		return wireNow == nil
+	}
+	for end := time.Now().Add(wireTimeout); !closed() && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !closed() {
 		t.Error("an idle connection kept open")
 	}
 	if err := wireCall("server.status", map[string]any{}, nil); err != nil {
@@ -108,6 +112,7 @@ func fakeApp(t *testing.T, path, sid string, refuse bool, asked chan<- map[strin
 	if err := w.send(map[string]any{"type": "request", "id": "a", "method": "session.attach", "payload": map[string]any{"session_id": sid}}); err != nil {
 		t.Fatal(err)
 	}
+	attached := make(chan struct{})
 	go func() {
 		for i := 0; ; i++ {
 			b, err := w.message()
@@ -116,12 +121,20 @@ func fakeApp(t *testing.T, path, sid string, refuse bool, asked chan<- map[strin
 			}
 			var m struct {
 				Type    string `json:"type"`
+				ID      string `json:"id"`
 				Payload struct {
 					Type    string         `json:"type"`
 					Payload map[string]any `json:"payload"`
 				} `json:"payload"`
 			}
-			if json.Unmarshal(b, &m) != nil || m.Type != "event" || m.Payload.Type != "client_perform_requested" {
+			if json.Unmarshal(b, &m) != nil {
+				continue
+			}
+			if m.Type == "response" && m.ID == "a" {
+				close(attached)
+				continue
+			}
+			if m.Type != "event" || m.Payload.Type != "client_perform_requested" {
 				continue
 			}
 			p := m.Payload.Payload
@@ -134,8 +147,12 @@ func fakeApp(t *testing.T, path, sid string, refuse bool, asked chan<- map[strin
 			_ = w.send(map[string]any{"type": "request", "id": "r" + strconv.Itoa(i), "method": "client.reply", "payload": reply})
 		}
 	}()
-	// Attached, before the test asks it anything.
-	time.Sleep(100 * time.Millisecond)
+	// Attached (the server has answered), before the test asks it anything.
+	select {
+	case <-attached:
+	case <-time.After(wireTimeout):
+		t.Fatal("the fake app's attach went unanswered")
+	}
 }
 
 // A window is shown in the app over the control connection as rex do asks

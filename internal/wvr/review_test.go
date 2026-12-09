@@ -271,7 +271,6 @@ func TestRewriteCheckLooksWhenRefsMove(t *testing.T) {
 		}
 	}
 	t.Setenv("PATH", path)
-	time.Sleep(15 * time.Millisecond)
 	run("commit", "-q", "--amend", "--allow-empty", "-m", "mine, amended")
 	if !moved() {
 		t.Error("an amend: not seen at the next look")

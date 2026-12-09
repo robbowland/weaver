@@ -525,8 +525,12 @@ func TestQuitKeepsAThreadThatNeverReported(t *testing.T) {
 	if err := store.Write(tf, store.Thread{Num: 1, Name: "t", Pane: &pane, Created: time.Now().Unix()}); err != nil {
 		t.Fatal(err)
 	}
-	// (Written after its session was made, as wvr new writes it.)
-	time.Sleep(1100 * time.Millisecond)
+	// Its record is older than the home made next, by more than the second
+	// the two times are compared to.
+	before := time.Now().Add(-2 * time.Second)
+	if err := os.Chtimes(tf, before, before); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.Mux().Quit(); err != nil {
 		t.Fatal(err)
 	}
