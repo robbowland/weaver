@@ -1259,7 +1259,7 @@ func (e *Env) Close(args []string) error {
 	var last []string
 	for _, c := range cs {
 		tail := c.tail(takes && c.removable)
-		if e.closesThisPane(c, panes) {
+		if e.closesWhereThisRuns(c, panes) {
 			last = tail
 			continue
 		}
@@ -1312,10 +1312,10 @@ type closePlan struct {
 	session string
 	rest    int
 	others  bool
-	// name, called and what: its name, the board's name for it and its
+	// name, called and state: its name, the board's name for it and its
 	// state, as its row says them.
-	name, called, what string
-	editing            bool
+	name, called, state string
+	editing             bool
 	// removable: weaver made its worktree and nothing in it would be lost;
 	// else keep says why a worktree weaver made stays.
 	removable bool
@@ -1359,9 +1359,9 @@ func (e *Env) planClose(target mux.PaneID, panes []mux.Pane) (closePlan, error) 
 		}
 	}
 	c.name = cmp.Or(oneline.Line(c.thread.Name), title, "the agent in pane "+string(agentPane))
-	c.what = stateWord(session.Row{State: cmp.Or(st, agent.StateStarting)}, time.Now().Unix())
+	c.state = stateWord(session.Row{State: cmp.Or(st, agent.StateStarting)}, time.Now().Unix())
 	if r, now, ok := e.RowOf(agentPane); ok {
-		c.called, c.what = r.Called(), stateWord(r, now)
+		c.called, c.state = r.Called(), stateWord(r, now)
 	}
 	c.editing = c.panel != "" && e.editing(agentPane)
 	// Its worktree may go only if weaver made it and nothing would be lost.
@@ -1386,12 +1386,12 @@ func closeCard(pad string, cs []closePlan, takes bool) string {
 	if len(cs) == 1 {
 		return closeOneCard(pad, cs[0], takes)
 	}
-	what, reviews, sessions, rest, worktrees := "threads", false, false, 0, 0
+	noun, reviews, sessions, rest, worktrees := "threads", false, false, 0, 0
 	card := ""
 	for _, c := range cs {
-		card += cardRow(pad, "", c.head()+" "+CDim+"·"+COff+" "+c.what)
+		card += cardRow(pad, "", c.boardName()+" "+CDim+"·"+COff+" "+c.state)
 		if c.thread.Name == "" {
-			what = "agents"
+			noun = "agents"
 		}
 		reviews = reviews || c.panel != ""
 		sessions = sessions || c.session != ""
@@ -1400,7 +1400,7 @@ func closeCard(pad string, cs []closePlan, takes bool) string {
 			worktrees++
 		}
 	}
-	card = cardRow(pad, "close", CBold+fmt.Sprintf("%d %s", len(cs), what)+COff) + card
+	card = cardRow(pad, "close", CBold+fmt.Sprintf("%d %s", len(cs), noun)+COff) + card
 	goes := "their agents"
 	switch {
 	case reviews && sessions:
@@ -1419,7 +1419,7 @@ func closeCard(pad string, cs []closePlan, takes bool) string {
 	}
 	for _, c := range cs {
 		if c.editing {
-			card += cardRow(pad, "", CRed+"nvim is open in the review of "+c.ref()+": unsaved edits go"+COff)
+			card += cardRow(pad, "", CRed+"nvim is open in the review of "+c.shortName()+": unsaved edits go"+COff)
 		}
 	}
 	label := "stays"
@@ -1452,7 +1452,7 @@ func closeOneCard(pad string, c closePlan, takes bool) string {
 	if t := oneline.Line(c.called); t != "" && c.name != t {
 		sub = " " + CDim + "·" + COff + " " + CGrey + c.name + COff
 	}
-	card := cardRow(pad, "close", c.head()) + cardRow(pad, "", c.what+sub) + cardRow(pad, "goes", goes)
+	card := cardRow(pad, "close", c.boardName()) + cardRow(pad, "", c.state+sub) + cardRow(pad, "goes", goes)
 	if takes {
 		card += cardRow(pad, "", "and its worktree "+formPath(c.thread.Worktree)+" "+CGrey+"· branch "+cmp.Or(c.thread.Branch, "?")+" stays"+COff)
 	}
@@ -1465,8 +1465,8 @@ func closeOneCard(pad string, c closePlan, takes bool) string {
 	return card
 }
 
-// head is c named as the board names it: its number and name.
-func (c closePlan) head() string {
+// boardName is c named as the board names it: its number and name.
+func (c closePlan) boardName() string {
 	t := oneline.Line(c.called)
 	if t == "" {
 		return CBold + c.name + COff
@@ -1478,8 +1478,8 @@ func (c closePlan) head() string {
 	return head
 }
 
-// ref is c in a sentence: its thread's number, else its name.
-func (c closePlan) ref() string {
+// shortName is c in a sentence: its thread's number, else its name.
+func (c closePlan) shortName() string {
 	if c.thread.Num > 0 {
 		return fmt.Sprintf("%02d", c.thread.Num)
 	}
@@ -1497,9 +1497,9 @@ func (c closePlan) tail(remove bool) []string {
 	return []string{string(c.agent), string(c.panel), c.pid, c.start, rm, th.Worktree, th.Repo, c.pending, c.session}
 }
 
-// closesThisPane: does closing c close this pane, or the popup it runs in
-// (c's session, or the last panes of its window)?
-func (e *Env) closesThisPane(c closePlan, panes []mux.Pane) bool {
+// closesWhereThisRuns: does closing c close the pane or popup this runs
+// in (c's session, or the last panes of its window)?
+func (e *Env) closesWhereThisRuns(c closePlan, panes []mux.Pane) bool {
 	if c.session != "" {
 		return e.RexHere == c.session
 	}
