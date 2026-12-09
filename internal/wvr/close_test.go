@@ -299,3 +299,53 @@ func TestCloseCard(t *testing.T) {
 		})
 	}
 }
+
+// anotherThread adds thread num beside closeCase's thread in pane first: a
+// session of its own, its agent idle with no pid. Its pane.
+func anotherThread(t *testing.T, e *Env, first mux.PaneID, num int) mux.PaneID {
+	t.Helper()
+	name := fmt.Sprintf("t%d", num)
+	_, p, _, err := e.Mux().OpenSession("demo/"+name, mux.NewWindow{Spawn: mux.Spawn{Argv: []string{"/bin/sleep", "600"}, Dir: "/"}, Label: "main", Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps, _ := e.Mux().Panes()
+	q, _ := session.PaneIn(ps, p)
+	st, _ := store.ReadState(e.StateFile(first))
+	n, _ := strconv.Atoi(string(p))
+	pane := jsonx.Int(n)
+	if err := store.Write(e.ThreadFile(p), store.Thread{Num: num, Name: name, Pane: &pane, Created: 78}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(e.StateFile(p), agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateIdle, TS: time.Now().Unix(),
+		Where: agent.Where{Server: st.Where.Server, Session: q.Session}}); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// One card closes several threads: y closes every one and removes the
+// worktree that may go; n closes none.
+func TestCloseSeveral(t *testing.T) {
+	for _, c := range []struct {
+		key, returned string
+		closed        bool
+	}{
+		{"y", "<nil>", true},
+		{"n", cli.ErrCancelled.Error(), false},
+	} {
+		t.Run(c.key, func(t *testing.T) {
+			e, p, wt := closeCase(t)
+			q := anotherThread(t, e, p, 2)
+			got := closeInTerminal(t, e, c.key, string(p), string(q))
+			for _, x := range []mux.PaneID{p, q} {
+				if closed := !files.Exists(e.ThreadFile(x)); closed != c.closed {
+					t.Errorf("thread in pane %s closed %v, want %v", x, closed, c.closed)
+				}
+			}
+			if removed := !files.Exists(wt); got != c.returned || removed != c.closed {
+				t.Errorf("returned %q, worktree removed %v; want %q, %v", got, removed, c.returned, c.closed)
+			}
+		})
+	}
+}

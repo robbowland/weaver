@@ -50,10 +50,10 @@ const Usage = `usage: wvr [command]
                                --pr REF / --issue REF: from a pull request or issue
                                (a number, owner/name#N, its URL, or a Linear ENG-42),
                                --review: read-only
-  close [--yes] [--remove-worktree] [pane-id]
-                               close an agent (the focused one) with its review, and its
-                               thread's session; offers to remove a thread's worktree when it
-                               is clean and merged or pushed
+  close [--yes] [--remove-worktree] [pane-id...]
+                               close agents (the focused one) with their reviews and their
+                               threads' sessions, after one card; offers to remove a
+                               thread's worktree when it is clean and merged or pushed
   hold [pane-id] [note]        put a thread on hold (the focused one): note what's next;
                                its agent and review close, its worktree stays, and it waits
                                under HELD until you resume it

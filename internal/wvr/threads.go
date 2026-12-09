@@ -1160,13 +1160,15 @@ func threadPanel(panes []mux.Pane, agent mux.Pane) (mux.PaneID, string) {
 	return "", ""
 }
 
-// Close is `wvr close [--yes] [--remove-worktree] [PANE]`: close an
-// agent (the focused one) with its review panel, and a thread's session
-// with every pane in it (its helpers'), after one card. A worktree weaver
-// made, clean and merged or pushed, goes with it unless you keep it there
-// (k); --yes leaves it to the sweep, unless --remove-worktree.
+// Close is `wvr close [--yes] [--remove-worktree] [PANE...]`: close agents
+// (the focused one) with their review panels, and a thread's session with
+// every pane in it (its helpers'), after one card for them all. A worktree
+// weaver made, clean and merged or pushed, goes with its thread unless you
+// keep it there (k); --yes leaves it to the sweep, unless
+// --remove-worktree.
 func (e *Env) Close(args []string) error {
-	yes, rmwt, hold, target := false, false, false, mux.PaneID("")
+	yes, rmwt, hold := false, false, false
+	var targets []mux.PaneID
 	for _, a := range args {
 		switch {
 		case a == "--yes" || a == "-y":
@@ -1177,25 +1179,29 @@ func (e *Env) Close(args []string) error {
 		case a == "--remove-worktree":
 			rmwt = true
 		case strings.HasPrefix(a, "-"):
-			return errors.New("usage: wvr close [--yes] [--remove-worktree] [pane-id]")
+			return errors.New("usage: wvr close [--yes] [--remove-worktree] [pane-id...]")
 		default:
 			p, ok := e.parsePane(a)
 			if !ok {
 				return errNoPane(a)
 			}
-			target = p
+			targets = append(targets, p)
 		}
 	}
 	panes, ok := e.Panes()
 	if !ok {
 		return errors.New("could not list the panes: Rex did not answer")
 	}
-	if target == "" {
-		target = e.closeTargetHere(panes)
+	if len(targets) == 0 {
+		targets = []mux.PaneID{e.closeTargetHere(panes)}
 	}
-	c, err := e.planClose(target, panes)
-	if err != nil {
-		return err
+	var cs []closePlan
+	for _, t := range targets {
+		c, err := e.planClose(t, panes)
+		if err != nil {
+			return err
+		}
+		cs = append(cs, c)
 	}
 	var out io.Writer = os.Stdout
 	if hold {
@@ -1210,39 +1216,59 @@ func (e *Env) Close(args []string) error {
 		tty, out = t, t
 		defer func() { _ = t.Close() }()
 	}
+	// Worktrees that may go go with the rest when the card asks (k keeps
+	// them), or with --remove-worktree; --yes alone leaves them to the
+	// sweep.
+	worktrees := 0
+	for _, c := range cs {
+		if c.removable {
+			worktrees++
+		}
+	}
+	offer := worktrees > 0 && !yes && !rmwt
+	takes := worktrees > 0 && !hold && (rmwt || offer)
 	pad := "  "
 	if tty != nil {
-		pad = cardPlace(tty, 8)
+		pad = cardPlace(tty, max(8, strings.Count(closeCard("", cs, takes), "\n")+2))
 	}
-	// A worktree that may go goes with the rest when the card asks (k keeps
-	// it), or with --remove-worktree; --yes alone leaves it to the sweep.
-	offer := c.removable && !yes && !rmwt
-	takes := c.removable && !hold && (rmwt || offer)
-	fmt.Fprint(out, closeCard(pad, c, takes))
+	fmt.Fprint(out, closeCard(pad, cs, takes))
 	if !yes {
 		fmt.Fprint(out, "\n")
-		cs := []choice{{"y", "close"}, {"n", "keep"}}
+		ch := []choice{{"y", "close"}, {"n", "keep"}}
 		if offer {
-			cs = []choice{{"y", "close"}, {"k", "close, keep the worktree"}, {"n", "cancel"}}
+			ch = []choice{{"y", "close"}, {"k", "close, keep the worktree" + plural(worktrees)}, {"n", "cancel"}}
 		}
 		// Enter takes the last: the one that closes nothing.
-		switch k := choose(tty, pad, cs, len(cs)-1); {
-		case k < 0 || cs[k].key == "n":
+		switch k := choose(tty, pad, ch, len(ch)-1); {
+		case k < 0 || ch[k].key == "n":
 			return cli.ErrCancelled
-		case cs[k].key == "k":
+		case ch[k].key == "k":
 			// Kept on purpose: yours now, never swept.
 			takes = false
-			e.forgetWorktree(c.thread.Worktree)
+			for _, c := range cs {
+				if c.removable {
+					e.forgetWorktree(c.thread.Worktree)
+				}
+			}
 		}
 	}
-	tail := c.tail(takes)
 	// Closing a thread's session, or the last panes of a window, closes
-	// any popup in it: when this runs in one, finish from outside it.
-	if e.closesThisPane(c, panes) {
-		e.outside(append([]string{"_close"}, tail...)...)
-		return nil
+	// any popup in it: the one that runs in it finishes from outside it,
+	// last.
+	var errs []error
+	var last []string
+	for _, c := range cs {
+		tail := c.tail(takes && c.removable)
+		if e.closesThisPane(c, panes) {
+			last = tail
+			continue
+		}
+		errs = append(errs, e.CloseTail(tail))
 	}
-	return e.CloseTail(tail)
+	if last != nil {
+		e.outside(append([]string{"_close"}, last...)...)
+	}
+	return errors.Join(errs...)
 }
 
 // closeTargetHere is the agent `wvr close` with no pane closes: the
@@ -1354,9 +1380,60 @@ func (e *Env) planClose(target mux.PaneID, panes []mux.Pane) (closePlan, error) 
 	return c, nil
 }
 
-// closeCard is c's card: what closes, what goes with it (its worktree
-// when takes), and what stays.
-func closeCard(pad string, c closePlan, takes bool) string {
+// closeCard is the card for closing cs: what closes, what goes with it
+// (the worktrees that may go, when takes), and what stays.
+func closeCard(pad string, cs []closePlan, takes bool) string {
+	if len(cs) == 1 {
+		return closeOneCard(pad, cs[0], takes)
+	}
+	what, reviews, sessions, rest, worktrees := "threads", false, false, 0, 0
+	card := ""
+	for _, c := range cs {
+		card += cardRow(pad, "", c.head()+" "+CDim+"·"+COff+" "+c.what)
+		if c.thread.Name == "" {
+			what = "agents"
+		}
+		reviews = reviews || c.panel != ""
+		sessions = sessions || c.session != ""
+		rest += c.rest
+		if c.removable {
+			worktrees++
+		}
+	}
+	card = cardRow(pad, "close", CBold+fmt.Sprintf("%d %s", len(cs), what)+COff) + card
+	goes := "their agents"
+	switch {
+	case reviews && sessions:
+		goes += ", reviews and sessions"
+	case reviews:
+		goes += " and reviews"
+	case sessions:
+		goes += " and sessions"
+	}
+	if rest > 0 {
+		goes += fmt.Sprintf(", with the %d other pane%s in them", rest, plural(rest))
+	}
+	card += cardRow(pad, "goes", goes)
+	if takes {
+		card += cardRow(pad, "", fmt.Sprintf("and %d worktree%s ", worktrees, plural(worktrees))+CGrey+"· branches stay"+COff)
+	}
+	for _, c := range cs {
+		if c.editing {
+			card += cardRow(pad, "", CRed+"nvim is open in the review of "+c.ref()+": unsaved edits go"+COff)
+		}
+	}
+	label := "stays"
+	for _, c := range cs {
+		if c.keep != "" {
+			card += cardRow(pad, label, CGrey+c.keep+COff)
+			label = ""
+		}
+	}
+	return card
+}
+
+// closeOneCard is closeCard for one agent, c.
+func closeOneCard(pad string, c closePlan, takes bool) string {
 	goes := "the agent"
 	if c.panel != "" {
 		goes = "the agent and its review"
@@ -1371,18 +1448,11 @@ func closeCard(pad string, c closePlan, takes bool) string {
 			goes += fmt.Sprintf(", with the %d other pane%s in it", c.rest, plural(c.rest))
 		}
 	}
-	// Named as the board names it: its number and name, then its branch.
-	head, sub := CBold+c.name+COff, ""
-	if t := oneline.Line(c.called); t != "" {
-		head = CBold + oneline.Cut(t, 56) + COff
-		if c.thread.Num > 0 {
-			head = CDim + fmt.Sprintf("%02d", c.thread.Num) + COff + " " + head
-		}
-		if c.name != t {
-			sub = " " + CDim + "·" + COff + " " + CGrey + c.name + COff
-		}
+	sub := ""
+	if t := oneline.Line(c.called); t != "" && c.name != t {
+		sub = " " + CDim + "·" + COff + " " + CGrey + c.name + COff
 	}
-	card := cardRow(pad, "close", head) + cardRow(pad, "", c.what+sub) + cardRow(pad, "goes", goes)
+	card := cardRow(pad, "close", c.head()) + cardRow(pad, "", c.what+sub) + cardRow(pad, "goes", goes)
 	if takes {
 		card += cardRow(pad, "", "and its worktree "+formPath(c.thread.Worktree)+" "+CGrey+"· branch "+cmp.Or(c.thread.Branch, "?")+" stays"+COff)
 	}
@@ -1393,6 +1463,27 @@ func closeCard(pad string, c closePlan, takes bool) string {
 		card += cardRow(pad, "stays", CGrey+c.keep+COff)
 	}
 	return card
+}
+
+// head is c named as the board names it: its number and name.
+func (c closePlan) head() string {
+	t := oneline.Line(c.called)
+	if t == "" {
+		return CBold + c.name + COff
+	}
+	head := CBold + oneline.Cut(t, 56) + COff
+	if c.thread.Num > 0 {
+		head = CDim + fmt.Sprintf("%02d", c.thread.Num) + COff + " " + head
+	}
+	return head
+}
+
+// ref is c in a sentence: its thread's number, else its name.
+func (c closePlan) ref() string {
+	if c.thread.Num > 0 {
+		return fmt.Sprintf("%02d", c.thread.Num)
+	}
+	return c.name
 }
 
 // tail is the closing of c as `wvr _close` takes it (CloseTail), its

@@ -80,7 +80,14 @@ func (e *Env) Popup(args []string) error {
 		dir, _ := os.Getwd()
 		return e.formPopup(dir, args...)
 	case "close":
-		return e.cardPopup(args...)
+		// A card for several is taller: a row for each, and one for each
+		// worktree that stays.
+		z := cardSize
+		if n := len(args) - 1; n > 1 {
+			z.minH += 2 * (n - 1)
+			z.maxH = z.minH
+		}
+		return e.popup("the card", z, "", args)
 	case "forget":
 		return e.cardPopup(append([]string{"resume", "--forget"}, args[1:]...)...)
 	case "quit":
@@ -120,5 +127,5 @@ func (e *Env) Popup(args []string) error {
 		}
 		return e.popup("the prompt", nameSize, "", []string{"rename", string(p)})
 	}
-	return errors.New("usage: wvr _popup new [--from PANE] | close PANE | forget THREAD | adopt [PANE] | rename PANE | quit")
+	return errors.New("usage: wvr _popup new [--from PANE] | close PANE... | forget THREAD | adopt [PANE] | rename PANE | quit")
 }
