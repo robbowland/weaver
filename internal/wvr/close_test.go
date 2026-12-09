@@ -325,7 +325,7 @@ func anotherThread(t *testing.T, e *Env, first mux.PaneID, num int) (mux.PaneID,
 		t.Fatal(err)
 	}
 	if err := store.Write(e.StateFile(p), agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateIdle, TS: time.Now().Unix(),
-		Where: agent.Where{Server: st.Where.Server, Session: q.Session}}); err != nil {
+		Where: agent.Where{Server: st.Server, Session: q.Session}}); err != nil {
 		t.Fatal(err)
 	}
 	e.noteWorktree(wt, th.Repo)
