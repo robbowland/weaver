@@ -204,15 +204,15 @@ and for a worktree weaver created the card says why it stays (uncommitted
 files, commits not pushed, another thread in it). The branch always stays.
 
 To close several threads at once, mark them on the board with `space`,
-which marks the thread and moves to the next (a right-click marks the row
-clicked, and `space` again unmarks). A dot shows beside each one marked, and
+which marks the thread and moves to the next (a right-click or a
+shift-click marks the row clicked, and `space` again unmarks). A dot shows beside each one marked, and
 the footer says how many `x` closes (`x CLOSE 3`). `x` then closes every
 thread marked after one card, which lists each with its state, says what
 goes with them, and names each worktree that stays and why: `y` closes them
 all, `k` closes them and keeps their worktrees, `n` closes none. Without
 marks, `x` closes the thread the cursor is on. Marks last as long as the
-board: in `alt+y`'s popover, until it closes. A lost or held thread can't
-be marked: `x` forgets them one at a time.
+board: in `alt+y`'s popover, until it closes or `tab` steps to a view. A
+lost or held thread can't be marked: `x` forgets them one at a time.
 
 From a shell, `wvr close PANE...` closes the agents in those panes after
 one card; `wvr close --yes` closes without the card and leaves the

@@ -188,9 +188,10 @@ func (e *Env) ls(peek, at string) (string, error) {
 	closeAct := "transform:if [ \"$FZF_SELECT_COUNT\" -gt 0 ]; then echo 'execute-silent(" + q + " _popup close {+2})'; " +
 		"else case {1} in a*) echo 'execute-silent(" + q + " _popup close {2})' ;; l*) echo 'execute-silent(" + q + " _popup forget {2})' ;; esac; fi"
 	// space marks the row's agent for x to close with the others marked,
-	// and moves on; a right-click marks the row clicked. Only an agent's
-	// row is marked: a heading has nothing to close, and a lost thread is
-	// forgotten one at a time.
+	// and moves on; a right-click or a shift-click (fzf's other ways to
+	// mark) marks the row clicked. Only an agent's row is marked: a
+	// heading has nothing to close, and a lost thread is forgotten one at
+	// a time.
 	mark := func(then string) string {
 		return "transform:case {1} in a*) echo 'toggle" + then + "+transform(" + q + " _hf)' ;; esac"
 	}
@@ -325,7 +326,7 @@ func (e *Env) ls(peek, at string) (string, error) {
 			"--bind", "n:"+newAct,
 			// Its card in a popup over the board.
 			"--bind", "x:"+closeAct,
-			"--bind", "space:"+mark("+down"), "--bind", "right-click:"+mark(""),
+			"--bind", "space:"+mark("+down"), "--bind", "right-click,shift-left-click,shift-right-click:"+mark(""),
 			"--bind", "a:"+adoptAct,
 			"--bind", "r:"+renameAct,
 			"--bind", "h:"+holdAct,

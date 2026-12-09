@@ -768,15 +768,15 @@ read-only thread stays, as a message), `s` card or screen, `tab` / `shift-tab` t
 next / previous view (`wvr go next|prev`, round home and the views as a
 tab bar; a view's the same), `?` keys,
 `ctrl-r` reload, `q` and `esc` close. `space` marks an agent's row and moves
-down (`toggle+down`; `right-click` marks the row clicked), fzf's `--multi`,
-whose marks `--id-nth 1` keeps across `reload-sync`; on any other row it
-does nothing. With marks, `x` is `_popup close {+2}`, their panes, and the
-footer's `x CLOSE` carries `$FZF_SELECT_COUNT`. fzf's `accept` prints the
-rows marked instead of the cursor's, so outside home every key that
-accepts but `x` clears the marks first (`clear-multi`, `pick` in `ls.go`).
-The marker is `#999999`: fzf has no colour for a marker on the current
-line, and the list's white would hide it there. `/` shows the input and unbinds the
-letters; `esc` clears the query, hides it and binds them again. The footer is
+down (`toggle+down`; `right-click` and fzf's shift-clicks mark the row
+clicked), fzf's `--multi`, whose marks `--id-nth 1` keeps across
+`reload-sync`; on any other row they do nothing. With marks, `x` is
+`_popup close {+2}`, their panes, and the footer's `x CLOSE` carries
+`$FZF_SELECT_COUNT`. fzf's `accept` prints the rows marked instead of the
+cursor's, so outside home every key that accepts but `x` clears the marks
+first (`clear-multi`, `pick` in `ls.go`). The marker is `#999999`: fzf has
+no colour for a marker on the current line, and the list's white would
+hide it there. `/` shows the input and unbinds the letters; `esc` clears the query, hides it and binds them again. The footer is
 recomputed (`wvr _footer`) on every load and mode change, from the width
 and the mode, `?` always last. Browsing, it holds the few keys most used
 (`⏎ OPEN`, `n`, `x`, `h`, `/`, `v`, `tab`, `ctrl+q`), the rest in `?`'s help;
