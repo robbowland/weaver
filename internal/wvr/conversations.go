@@ -55,7 +55,10 @@ func (l transcriptLine) prompt() string {
 	}
 	var s string
 	if json.Unmarshal(l.Message.Content, &s) != nil {
-		var blocks []struct{ Type, Text string }
+		var blocks []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
 		if json.Unmarshal(l.Message.Content, &blocks) != nil || len(blocks) == 0 || blocks[0].Type != "text" {
 			return ""
 		}

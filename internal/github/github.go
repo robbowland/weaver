@@ -215,8 +215,13 @@ func refsQuery(refs string) string {
 // other error, the answer's.
 func parseRefs(k Kind, s Section, b []byte) (Result, error) {
 	var resp struct {
-		Data   map[string]*struct{ IssueOrPullRequest json.RawMessage }
-		Errors []struct{ Type, Message string }
+		Data map[string]*struct {
+			IssueOrPullRequest json.RawMessage `json:"issueOrPullRequest"`
+		} `json:"data"`
+		Errors []struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"errors"`
 	}
 	if err := json.Unmarshal(b, &resp); err != nil {
 		return Result{}, fmt.Errorf("gh: %v", err)
@@ -283,15 +288,17 @@ type login struct {
 }
 
 type node struct {
-	Number            int       `json:"number"`
-	Title             string    `json:"title"`
-	Body              string    `json:"body"`
-	URL               string    `json:"url"`
-	State             string    `json:"state"`
-	IsDraft           bool      `json:"isDraft"`
-	Author            *login    `json:"author"`
-	UpdatedAt         time.Time `json:"updatedAt"`
-	Repository        struct{ NameWithOwner string }
+	Number     int       `json:"number"`
+	Title      string    `json:"title"`
+	Body       string    `json:"body"`
+	URL        string    `json:"url"`
+	State      string    `json:"state"`
+	IsDraft    bool      `json:"isDraft"`
+	Author     *login    `json:"author"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+	Repository struct {
+		NameWithOwner string `json:"nameWithOwner"`
+	} `json:"repository"`
 	HeadRefName       string `json:"headRefName"`
 	BaseRefName       string `json:"baseRefName"`
 	IsCrossRepository bool   `json:"isCrossRepository"`
@@ -299,17 +306,27 @@ type node struct {
 	Additions         int    `json:"additions"`
 	Deletions         int    `json:"deletions"`
 	ChangedFiles      int    `json:"changedFiles"`
-	Commits           struct{ TotalCount int }
-	Comments          struct{ TotalCount int }
-	Labels            struct{ Nodes []struct{ Name string } }
-	Assignees         struct{ Nodes []login }
-	ReviewRequests    struct {
+	Commits           struct {
+		TotalCount int `json:"totalCount"`
+	} `json:"commits"`
+	Comments struct {
+		TotalCount int `json:"totalCount"`
+	} `json:"comments"`
+	Labels struct {
+		Nodes []struct {
+			Name string `json:"name"`
+		} `json:"nodes"`
+	} `json:"labels"`
+	Assignees struct {
+		Nodes []login `json:"nodes"`
+	} `json:"assignees"`
+	ReviewRequests struct {
 		Nodes []struct {
 			RequestedReviewer struct {
 				Login string `json:"login"`
 				Slug  string `json:"slug"`
 			} `json:"requestedReviewer"`
-		}
+		} `json:"nodes"`
 	} `json:"reviewRequests"`
 	Last struct {
 		Nodes []struct {
@@ -323,11 +340,11 @@ type node struct {
 							Conclusion string `json:"conclusion"`
 							Context    string `json:"context"`
 							State      string `json:"state"`
-						}
-					}
+						} `json:"nodes"`
+					} `json:"contexts"`
 				} `json:"statusCheckRollup"`
-			}
-		}
+			} `json:"commit"`
+		} `json:"nodes"`
 	} `json:"last"`
 }
 

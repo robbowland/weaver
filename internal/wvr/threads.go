@@ -415,7 +415,10 @@ func threadWorktree(repo, branch, base, from, note string) (string, bool, string
 	if err != nil {
 		return "", false, base, false
 	}
-	var r struct{ Path, Action string }
+	var r struct {
+		Path   string `json:"path"`
+		Action string `json:"action"`
+	}
 	_ = json.Unmarshal(out, &r) // not JSON: no path, which is said next
 	if st, err := os.Stat(r.Path); r.Path == "" || err != nil || !st.IsDir() {
 		fmt.Fprintln(os.Stderr, "weaver: Worktrunk did not say where the worktree is")

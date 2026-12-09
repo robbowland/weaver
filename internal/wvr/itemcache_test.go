@@ -278,7 +278,9 @@ func TestRefreshKeepsDepth(t *testing.T) {
 func TestLinearRefreshKeepsDepth(t *testing.T) {
 	reFirst := regexp.MustCompile(`first: (\d+)`)
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req struct{ Query string }
+		var req struct {
+			Query string `json:"query"`
+		}
 		bestEffort(json.NewDecoder(r.Body).Decode(&req))
 		n, _ := strconv.Atoi(reFirst.FindStringSubmatch(req.Query)[1])
 		var ns []string

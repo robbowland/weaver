@@ -98,11 +98,17 @@ func fetchPR(r GitHubRef) (Item, error) {
 		return nil, err
 	}
 	var p struct {
-		Title, Body, URL, State  string
-		HeadRefName, BaseRefName string
-		IsCrossRepository        bool
-		Author                   struct{ Login string }
-		Comments                 []ghComment
+		Title             string `json:"title"`
+		Body              string `json:"body"`
+		URL               string `json:"url"`
+		State             string `json:"state"`
+		HeadRefName       string `json:"headRefName"`
+		BaseRefName       string `json:"baseRefName"`
+		IsCrossRepository bool   `json:"isCrossRepository"`
+		Author            struct {
+			Login string `json:"login"`
+		} `json:"author"`
+		Comments []ghComment `json:"comments"`
 	}
 	if err := json.Unmarshal(out, &p); err != nil {
 		return nil, fmt.Errorf("gh: %v", err)
@@ -132,16 +138,21 @@ func reviewThreads(owner, name string, n int) ([]Note, error) {
 				PullRequest struct {
 					ReviewThreads struct {
 						Nodes []struct {
-							IsResolved, IsOutdated bool
-							Path                   string
-							Line                   int
-							Comments               struct{ Nodes []ghComment }
-						}
-					}
-				}
-			}
-		}
-		Errors []struct{ Message string }
+							IsResolved bool   `json:"isResolved"`
+							IsOutdated bool   `json:"isOutdated"`
+							Path       string `json:"path"`
+							Line       int    `json:"line"`
+							Comments   struct {
+								Nodes []ghComment `json:"nodes"`
+							} `json:"comments"`
+						} `json:"nodes"`
+					} `json:"reviewThreads"`
+				} `json:"pullRequest"`
+			} `json:"repository"`
+		} `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
 	}
 	if err := json.Unmarshal(out, &g); err != nil {
 		return nil, fmt.Errorf("gh: %v", err)
@@ -176,9 +187,14 @@ func fetchIssue(r GitHubRef) (Item, error) {
 		return nil, err
 	}
 	var p struct {
-		Title, Body, URL, State string
-		Author                  struct{ Login string }
-		Comments                []ghComment
+		Title  string `json:"title"`
+		Body   string `json:"body"`
+		URL    string `json:"url"`
+		State  string `json:"state"`
+		Author struct {
+			Login string `json:"login"`
+		} `json:"author"`
+		Comments []ghComment `json:"comments"`
 	}
 	if err := json.Unmarshal(out, &p); err != nil {
 		return nil, fmt.Errorf("gh: %v", err)
