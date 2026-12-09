@@ -638,6 +638,8 @@ func (s Session) show(id string) {
 	if remoteOff(err) {
 		s.sayRemoteOff()
 	}
+	// The last way to show it: this failing too (the window gone, Rex not
+	// answering), nothing else can.
 	_ = s.callS("session.focus_window", map[string]any{"window_id": id}, nil)
 }
 
