@@ -60,7 +60,7 @@ func TestBackgroundRunGetsWhatItNeeds(t *testing.T) {
 	want := map[string]bool{"sf": true, "rc": true}
 	rt := reflect.TypeFor[hk]()
 	gv, hv := reflect.ValueOf(got).Elem(), reflect.ValueOf(h).Elem()
-	for i := 0; i < rt.NumField(); i++ {
+	for i := range rt.NumField() {
 		f := rt.Field(i)
 		switch {
 		case !f.IsExported():

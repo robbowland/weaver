@@ -797,7 +797,7 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 	for i := range rs {
 		if i < bs.live {
 			c := 0
-			for j := 0; j < bs.live; j++ {
+			for j := range bs.live {
 				if rs[j].root == rs[i].root {
 					c++
 				}
@@ -922,7 +922,7 @@ func boardTitle(live int, states [3]int, p palette, bold string, plain bool, roo
 		tl += " " + grey + strconv.Itoa(live) + over + off
 	}
 	titleR, tc := "", ""
-	for g := 0; g < 3; g++ {
+	for g := range 3 {
 		if states[g] == 0 {
 			continue
 		}

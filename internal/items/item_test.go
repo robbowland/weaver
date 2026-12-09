@@ -80,7 +80,7 @@ func TestItemPrompt(t *testing.T) {
 	}
 	// Too many comments: the latest are kept.
 	big := GitHubIssue{Repo: "o/r", Num: 1, Text: Text{Title: "T"}}
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		big.Comments = append(big.Comments, Note{Author: "a", Body: strings.Repeat("x", 1000) + strconv.Itoa(i)})
 	}
 	if p := Prompt(big, "t", ModeWork, ""); !strings.Contains(p, "x99") || strings.Contains(p, "x0\n") || !strings.Contains(p, "earlier comments left out") {

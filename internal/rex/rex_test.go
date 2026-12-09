@@ -376,7 +376,7 @@ func TestKeysRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	var env string
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		if b, _ := os.ReadFile(out); strings.Contains(string(b), "REX_SESSION") {
 			env = string(b)
 			break
@@ -558,7 +558,7 @@ func TestKeysShiftEnter(t *testing.T) {
 	// reads waits for block's newest foreground process to be name.
 	reads := func(block, name string) {
 		got := ""
-		for i := 0; i < 50; i++ {
+		for range 50 {
 			var p struct {
 				Foreground struct {
 					Pid int `json:"pid"`

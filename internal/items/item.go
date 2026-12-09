@@ -443,7 +443,7 @@ func Slugify(t string) string {
 	}
 	var b strings.Builder
 	dash := false
-	for i := 0; i < len(t); i++ {
+	for i := range len(t) {
 		c := t[i]
 		if c >= 'A' && c <= 'Z' {
 			c += 'a' - 'A'

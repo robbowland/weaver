@@ -26,7 +26,7 @@ func TestResumed(t *testing.T) {
 	w := Where{Server: 7, Session: "session:b"}
 	got := full.Resumed(100, w)
 	rt, gv, fv := reflect.TypeOf(got), reflect.ValueOf(got), reflect.ValueOf(full)
-	for i := 0; i < rt.NumField(); i++ {
+	for i := range rt.NumField() {
 		name := rt.Field(i).Name
 		switch {
 		case carried[name]:

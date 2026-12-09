@@ -170,7 +170,7 @@ func (e *Env) Boot(sock string) {
 			}
 		}
 	}
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		if st, err := os.Stat(sock); err == nil && st.Mode()&os.ModeSocket != 0 {
 			break
 		}

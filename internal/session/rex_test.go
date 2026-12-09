@@ -40,7 +40,7 @@ func TestRexLostAndGC(t *testing.T) {
 		t.Fatal(err)
 	}
 	var shown []mux.PaneID
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if _, p, _, err := s.OpenWindow(mux.NewWindow{Spawn: mux.Spawn{Argv: sleep}, Label: "t", At: 1 + i, Background: true}); err != nil {
 			t.Fatal(err)
 		} else {

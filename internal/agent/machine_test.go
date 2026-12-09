@@ -147,7 +147,7 @@ func TestTransitionDoing(t *testing.T) {
 	if idle := pre(Record{State: StateIdle}, "t2"); idle.Doing != "" {
 		t.Errorf("an idle agent: doing %q", idle.Doing)
 	}
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		n = Transition(n, n, Event{Name: "PostToolUse", ToolUseID: "x" + string(rune('a'+i)), Now: 1002}).Next
 	}
 	if ids := strings.Fields(n.DoneIDs); len(ids) != 8 || ids[7] != "xj" {

@@ -177,7 +177,7 @@ func (f *frame) screen() ([]string, int) {
 	}
 	edge := CDim + "│" + COff
 	rows := []string{CDim + "┌─" + COff + label + CDim + strings.Repeat("─", max(f.w-3-ansi.StringWidth(label), 0)) + "┐" + COff}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		l := ""
 		if i < len(body) {
 			l = body[i]

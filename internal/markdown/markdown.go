@@ -187,7 +187,7 @@ func (r *renderer) block(n ast.Node, w int) []string {
 		// Its text, without its tags: a <details>'s summary, say.
 		var b strings.Builder
 		lines := n.Lines()
-		for i := 0; i < lines.Len(); i++ {
+		for i := range lines.Len() {
 			s := lines.At(i)
 			b.Write(s.Value(r.src))
 		}
@@ -252,7 +252,7 @@ func (r *renderer) code(n ast.Node, w int) []string {
 	}
 	out := []string{top}
 	lines := n.Lines()
-	for i := 0; i < lines.Len(); i++ {
+	for i := range lines.Len() {
 		s := lines.At(i)
 		l := strings.TrimRight(strings.ReplaceAll(string(s.Value(r.src)), "\t", "  "), "\n")
 		out = append(out, "  "+st.Strong+ansi.Truncate(l, w-4, "…")+st.Off)
@@ -513,7 +513,7 @@ func (r *renderer) inline(n ast.Node, style string) []span {
 				span{text: nbsp + "]", style: st.Faint, url: u})
 		case *ast.RawHTML:
 			var b strings.Builder
-			for i := 0; i < c.Segments.Len(); i++ {
+			for i := range c.Segments.Len() {
 				s := c.Segments.At(i)
 				b.Write(s.Value(r.src))
 			}
