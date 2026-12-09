@@ -113,8 +113,9 @@ func shownChange(line []byte) (string, bool) {
 
 // threads are the sessions of the threads that run, as Rex lists them.
 func (f Fleet) threads() ([]Session, error) {
-	live, err := f.live, error(nil)
+	live := f.live
 	if live == nil {
+		var err error
 		if live, err = sessions(); err != nil {
 			return nil, err
 		}

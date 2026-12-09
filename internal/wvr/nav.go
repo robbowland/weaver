@@ -179,7 +179,8 @@ func (e *Env) Peek(args []string) error {
 	os.Setenv("LS_TABS", strconv.Itoa(len(pages)-1))
 	i := 0
 	for {
-		step, err := "", error(nil)
+		var step string
+		var err error
 		if src, ok := itemSourceOf(pages[i]); ok {
 			step, err = e.itemsView(src, file)
 		} else {
