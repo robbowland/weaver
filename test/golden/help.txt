@@ -5,6 +5,7 @@ KEYS
   n               new thread (wvr new)
   x               close the thread, its review and its session
                   (and offers to remove a merged worktree)
+  space           mark the thread: x closes every one marked (one card)
   h               hold it: say what's next; its agent and review close,
                   its worktree stays, and it waits under HELD
   a               adopt: an agent you started by hand becomes a thread;
