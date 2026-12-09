@@ -205,8 +205,8 @@ files, commits not pushed, another thread in it). The branch always stays.
 
 To close several threads at once, mark them on the board with `space`,
 which marks the thread and moves to the next (a right-click or a
-shift-click marks the row clicked, and `space` again unmarks). A dot shows beside each one marked, and
-the footer says how many `x` closes (`x CLOSE 3`). `x` then closes every
+shift-click marks the row clicked, and `space` again unmarks). A dot shows
+beside each one marked, and the footer says how many `x` closes (`x CLOSE 3`). `x` then closes every
 thread marked after one card, which lists each with its state, says what
 goes with them, and names each worktree that stays and why: `y` closes them
 all, `k` closes them and keeps their worktrees, `n` closes none. Without

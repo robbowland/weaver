@@ -776,9 +776,10 @@ clicked), fzf's `--multi`, whose marks `--id-nth 1` keeps across
 cursor's, so outside home every key that accepts but `x` clears the marks
 first (`clear-multi`, `pick` in `ls.go`). The marker is `#999999`: fzf has
 no colour for a marker on the current line, and the list's white would
-hide it there. `/` shows the input and unbinds the letters; `esc` clears the query, hides it and binds them again. The footer is
-recomputed (`wvr _footer`) on every load and mode change, from the width
-and the mode, `?` always last. Browsing, it holds the few keys most used
+hide it there. `/` shows the input and unbinds the letters; `esc` clears
+the query, hides it and binds them again. The footer is recomputed
+(`wvr _footer`) on every load and mode change, from the width and the
+mode, `?` always last. Browsing, it holds the few keys most used
 (`⏎ OPEN`, `n`, `x`, `h`, `/`, `v`, `tab`, `ctrl+q`), the rest in `?`'s help;
 `tab` only where it goes somewhere (`tabGoes`): not on Alt Y's board of one
 session nor in Alt y's popover with no view set up (`Peek` sets
