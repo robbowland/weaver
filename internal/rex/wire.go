@@ -150,7 +150,7 @@ func wireBatch(reqs []wireReq) ([]json.RawMessage, []error, error) {
 	wireMu.Lock()
 	defer wireMu.Unlock()
 	res, errs, err := wireBatchOn(reqs)
-	if _, ok := errors.AsType[*wireGone](err); ok {
+	if _, ok := errors.AsType[*wireGoneError](err); ok {
 		// A connection kept from before, found closed as this batch was
 		// sent (its server gone or restarted, or it dropped the idle
 		// connection): nothing of the batch reached it. Once more, on a
@@ -174,11 +174,11 @@ func wireArm() {
 	}
 }
 
-// wireGone: a kept connection was found closed as a batch was first sent
-// on it; nothing reached the server.
-type wireGone struct{ err error }
+// wireGoneError: a kept connection was found closed as a batch was first
+// sent on it; nothing reached the server.
+type wireGoneError struct{ err error }
 
-func (e *wireGone) Error() string { return "rex: " + e.err.Error() }
+func (e *wireGoneError) Error() string { return "rex: " + e.err.Error() }
 
 func wireBatchOn(reqs []wireReq) ([]json.RawMessage, []error, error) {
 	w, err := wireGet()
@@ -256,7 +256,7 @@ func rexError(method string, e *wireError) error {
 func wireBroken(w *wire, err error) error {
 	w.close()
 	wireNow = nil
-	if gone, ok := errors.AsType[*wireGone](err); ok {
+	if gone, ok := errors.AsType[*wireGoneError](err); ok {
 		return gone
 	}
 	return fmt.Errorf("rex: %w", err)
@@ -282,7 +282,7 @@ func wireGet() (*wire, error) {
 	}
 	w, err := wireDial(ep)
 	if err != nil {
-		if _, ok := errors.AsType[*wireRefused](err); ok {
+		if _, ok := errors.AsType[*wireRefusedError](err); ok {
 			wireOff[ep] = true
 		}
 		return nil, errNoWire
@@ -291,10 +291,10 @@ func wireGet() (*wire, error) {
 	return w, nil
 }
 
-// wireRefused: a server answered, but not as the control connection.
-type wireRefused struct{ why string }
+// wireRefusedError: a server answered, but not as the control connection.
+type wireRefusedError struct{ why string }
 
-func (e *wireRefused) Error() string { return "rex: " + e.why }
+func (e *wireRefusedError) Error() string { return "rex: " + e.why }
 
 // Close ends wvr's control connection, if it has one, with a close
 // message: the server forgets its client at once (one that goes without
@@ -354,8 +354,8 @@ func wireDialAs(path, kind string) (*wire, error) {
 		_ = c.Close()
 		// The server answered, but not as weaver's calls need: the rex
 		// command, for the rest of this process.
-		if _, ok := errors.AsType[*wireRefused](err); !ok {
-			err = &wireRefused{err.Error()}
+		if _, ok := errors.AsType[*wireRefusedError](err); !ok {
+			err = &wireRefusedError{err.Error()}
 		}
 		return nil, err
 	}
@@ -381,7 +381,7 @@ func (w *wire) handshake() error {
 		return err
 	}
 	if f := strings.Fields(status); len(f) < 2 || f[1] != "101" {
-		return &wireRefused{"no WebSocket: " + strings.TrimSpace(status)}
+		return &wireRefusedError{"no WebSocket: " + strings.TrimSpace(status)}
 	}
 	sum := sha1.Sum([]byte(key + wsGUID))
 	accept, proto := "", ""
@@ -403,7 +403,7 @@ func (w *wire) handshake() error {
 		}
 	}
 	if accept != base64.StdEncoding.EncodeToString(sum[:]) || proto != "rex.control.v1" {
-		return &wireRefused{"not a rex.control.v1 connection"}
+		return &wireRefusedError{"not a rex.control.v1 connection"}
 	}
 	hello := map[string]any{"type": "hello", "api_revision": wireRevision, "api_min_revision": wireMinRevision,
 		"client": map[string]any{"kind": w.kind, "name": "weaver"}}
@@ -420,12 +420,12 @@ func (w *wire) handshake() error {
 		Revision int    `json:"api_revision"`
 	}
 	if json.Unmarshal(b, &wel) != nil || wel.Type != "welcome" || wel.Protocol != "rex.control.v1" {
-		return &wireRefused{"no welcome"}
+		return &wireRefusedError{"no welcome"}
 	}
 	// A server older than api_min_revision picks its own newest, which may
 	// be older than the shapes weaver reads.
 	if wel.Revision < wireMinRevision {
-		return &wireRefused{"control API revision " + strconv.Itoa(wel.Revision) + ", older than weaver reads"}
+		return &wireRefusedError{"control API revision " + strconv.Itoa(wel.Revision) + ", older than weaver reads"}
 	}
 	return nil
 }
@@ -454,7 +454,7 @@ func (w *wire) roundTrip(reqs []wireReq) ([]json.RawMessage, []*wireError, error
 		}
 		if err := w.send(map[string]any{"type": "request", "id": id, "method": q.method, "payload": in}); err != nil {
 			if i == 0 && !w.fresh && !w.sent {
-				return nil, nil, &wireGone{err}
+				return nil, nil, &wireGoneError{err}
 			}
 			return nil, nil, err
 		}

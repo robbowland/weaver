@@ -39,12 +39,12 @@ func Run(args []string, self string, out io.Writer) error {
 			dry = true
 		case "--bin":
 			if i+1 >= len(args) {
-				return &cli.Exit{Code: 2, Err: errors.New("--bin needs a path")}
+				return &cli.ExitError{Code: 2, Err: errors.New("--bin needs a path")}
 			}
 			i++
 			bin = args[i]
 		default:
-			return &cli.Exit{Code: 2, Err: errors.New("usage: wvr setup [--dry-run] [--bin PATH]")}
+			return &cli.ExitError{Code: 2, Err: errors.New("usage: wvr setup [--dry-run] [--bin PATH]")}
 		}
 	}
 	if !dry {

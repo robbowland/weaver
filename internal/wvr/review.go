@@ -222,7 +222,7 @@ func (e *Env) Panel(args []string) error {
 	if err != nil {
 		fmt.Println("weaver: tuicr is not installed (wvr doctor --fix installs it)")
 		_, _ = os.Stdin.Read(make([]byte, 1))
-		return &cli.Exit{Code: 1}
+		return &cli.ExitError{Code: 1}
 	}
 	here, _ := os.Getwd()
 	// tuicr's e opens $EDITOR: nvim, whatever the pane's environment says

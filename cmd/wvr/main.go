@@ -53,7 +53,7 @@ func main() {
 // log, says it as a message too, in e's session.
 func exit(e *wvr.Env, err error) {
 	code, msg := 0, ""
-	var x *cli.Exit
+	var x *cli.ExitError
 	switch {
 	case err == nil:
 	case errors.Is(err, cli.ErrHelp):
@@ -215,14 +215,14 @@ var commands = map[string]command{
 	"_behind": {session: true, run: (*wvr.Env).Behind},
 	"_form": {run: func(e *wvr.Env, args []string) error {
 		if len(args) < 2 {
-			return &cli.Exit{Code: 1}
+			return &cli.ExitError{Code: 1}
 		}
 		e.Form(args[0], args[1], arg(args, 2))
 		return nil
 	}},
 	"_fetch": {run: func(e *wvr.Env, args []string) error {
 		if len(args) < 3 {
-			return &cli.Exit{Code: 1}
+			return &cli.ExitError{Code: 1}
 		}
 		e.Fetch(args[0], args[1], args[2], arg(args, 3))
 		return nil

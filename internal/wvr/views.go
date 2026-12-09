@@ -298,7 +298,7 @@ func (e *Env) From(args []string) error {
 			nw = append(nw, "--repo", r)
 		}
 	default:
-		return &cli.Exit{Code: 2, Err: errors.New("usage: wvr _from github pr|issue REPO NUM [--review] | linear ID [--review]")}
+		return &cli.ExitError{Code: 2, Err: errors.New("usage: wvr _from github pr|issue REPO NUM [--review] | linear ID [--review]")}
 	}
 	if review {
 		nw = append(nw, "--review")

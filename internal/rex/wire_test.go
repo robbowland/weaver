@@ -302,7 +302,7 @@ func TestWireRefusesAnOldRevision(t *testing.T) {
 	t.Setenv("REX_SERVER", "unix://"+sock)
 	if _, err := wireDial(sock); err == nil {
 		t.Fatal("a server at revision 3: dialled")
-	} else if _, ok := err.(*wireRefused); !ok {
+	} else if _, ok := err.(*wireRefusedError); !ok {
 		t.Errorf("a server at revision 3: %v, want refused", err)
 	}
 	for range 3 {

@@ -637,7 +637,7 @@ func (e *Env) AgentPane(tok string) error {
 		}
 		p, err := exec.LookPath(w[0])
 		if err != nil {
-			return &cli.Exit{Code: 127, Err: errors.New(w[0] + " is not installed")}
+			return &cli.ExitError{Code: 127, Err: errors.New(w[0] + " is not installed")}
 		}
 		rex.Close()
 		return fmt.Errorf("%s: %w", w[0], syscall.Exec(p, w, os.Environ()))
