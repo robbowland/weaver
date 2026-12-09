@@ -379,3 +379,37 @@ func TestCloseCardSeveral(t *testing.T) {
 		}
 	}
 }
+
+// A closing that fails among several is said as it fails, and the rest
+// still close: here the first thread's worktree took a file after the card
+// read it clean, so it stays, and the second's goes.
+func TestCloseEachSaysAFailure(t *testing.T) {
+	e, p, wt := closeCase(t)
+	q, wt2 := anotherThread(t, e, p, 2)
+	panes, _ := e.Panes()
+	var cs []closePlan
+	for _, x := range []mux.PaneID{p, q} {
+		c, err := e.planClose(x, panes)
+		if err != nil || !c.removable {
+			t.Fatalf("plan for pane %s: %+v, %v; want its worktree removable", x, c, err)
+		}
+		cs = append(cs, c)
+	}
+	if err := os.WriteFile(wt+"/new.txt", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, w, _ := os.Pipe()
+	stderr := os.Stderr
+	os.Stderr = w
+	err := e.closeEach(cs, true, panes)
+	os.Stderr = stderr
+	_ = w.Close()
+	said, _ := io.ReadAll(r)
+	if err != cli.ErrSaid || !strings.Contains(string(said), "weaver: kept ") {
+		t.Errorf("returned %v, said %q; want cli.ErrSaid, having said the worktree kept", err, said)
+	}
+	if !files.Exists(wt) || files.Exists(wt2) || files.Exists(e.ThreadFile(q)) {
+		t.Errorf("first worktree kept %v, second removed %v, second thread closed %v; want all true",
+			files.Exists(wt), !files.Exists(wt2), !files.Exists(e.ThreadFile(q)))
+	}
+}

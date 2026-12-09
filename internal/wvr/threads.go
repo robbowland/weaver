@@ -1056,6 +1056,10 @@ func placeCard(t *os.File, rows int) string {
 	return "  "
 }
 
+// cardText is how wide a card's text may be: the 64 columns placeCard
+// centres, less the label's.
+const cardText = 56
+
 // cardRow is a card's row: label (grey, right-aligned like the form's), text.
 func cardRow(pad, label, text string) string {
 	return fmt.Sprintf("%s%s%6s%s  %s\n", pad, CGrey, label, COff, text)
@@ -1331,8 +1335,8 @@ type closePlan struct {
 	session string
 	rest    int
 	others  bool
-	// name, called and state: its name, the board's name for it and its
-	// state, as its row says them.
+	// name, called and state: its name, its row's title and its state,
+	// as its row says them.
 	name, called, state string
 	editing             bool
 	// removable: weaver made its worktree and nothing in it would be lost;
@@ -1408,8 +1412,9 @@ func closeCard(pad string, cs []closePlan, takes bool) string {
 	noun, reviews, sessions, rest, worktrees := "threads", false, false, 0, 0
 	card := ""
 	for _, c := range cs {
-		// One row each, within the card's width.
-		card += cardRow(pad, "", ansi.Truncate(c.boardName()+" "+CDim+"·"+COff+" "+c.state, 56, "…"))
+		// One row each, within the card's width, its state whole.
+		name := ansi.Truncate(c.boardName(), max(cardText-3-ansi.StringWidth(c.state), 12), "…")
+		card += cardRow(pad, "", name+" "+CDim+"·"+COff+" "+c.state)
 		if c.thread.Name == "" {
 			noun = "agents"
 		}
@@ -1485,17 +1490,17 @@ func closeOneCard(pad string, c closePlan, takes bool) string {
 	return card
 }
 
-// boardName is c named as the board names it: its number and name.
+// boardName is c as its row names it: its number and title.
 func (c closePlan) boardName() string {
 	t := oneline.Line(c.called)
 	if t == "" {
 		return CBold + c.name + COff
 	}
-	head := CBold + oneline.Cut(t, 56) + COff
+	name := CBold + oneline.Cut(t, cardText) + COff
 	if c.thread.Num > 0 {
-		head = CDim + fmt.Sprintf("%02d", c.thread.Num) + COff + " " + head
+		name = CDim + fmt.Sprintf("%02d", c.thread.Num) + COff + " " + name
 	}
-	return head
+	return name
 }
 
 // shortName is c in a sentence: its thread's number, else its name.
