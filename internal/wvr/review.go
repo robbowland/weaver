@@ -313,7 +313,7 @@ func waitForChange(dir string, base func() string, state string) {
 	stamp, b, at := git.Stamp(dir), base(), modTime(state)
 	for range 5 {
 		time.Sleep(2 * time.Second)
-		if git.Stamp(dir) != stamp || base() != b || modTime(state) != at {
+		if git.Stamp(dir) != stamp || base() != b || !modTime(state).Equal(at) {
 			return
 		}
 	}
