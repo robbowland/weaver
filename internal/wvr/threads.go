@@ -12,12 +12,14 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/files"
@@ -1201,7 +1203,10 @@ func (e *Env) Close(args []string) error {
 		if err != nil {
 			return err
 		}
-		cs = append(cs, c)
+		// A pane given twice, or an agent and its review panel: one agent.
+		if !slices.ContainsFunc(cs, func(d closePlan) bool { return d.agent == c.agent }) {
+			cs = append(cs, c)
+		}
 	}
 	var out io.Writer = os.Stdout
 	if hold {
@@ -1229,7 +1234,7 @@ func (e *Env) Close(args []string) error {
 	takes := worktrees > 0 && !hold && (rmwt || offer)
 	pad := "  "
 	if tty != nil {
-		pad = cardPlace(tty, max(8, strings.Count(closeCard("", cs, takes), "\n")+2))
+		pad = cardPlace(tty, 8)
 	}
 	fmt.Fprint(out, closeCard(pad, cs, takes))
 	if !yes {
@@ -1252,23 +1257,37 @@ func (e *Env) Close(args []string) error {
 			}
 		}
 	}
-	// Closing a thread's session, or the last panes of a window, closes
-	// any popup in it: the one that runs in it finishes from outside it,
-	// last.
-	var errs []error
+	return e.closeEach(cs, takes, panes)
+}
+
+// closeEach closes cs in turn, with the worktrees that may go when takes,
+// and says each closing that fails.
+func (e *Env) closeEach(cs []closePlan, takes bool, panes []mux.Pane) error {
+	failed := false
 	var last []string
 	for _, c := range cs {
 		tail := c.tail(takes && c.removable)
+		// Closing a thread's session, or the last panes of a window,
+		// closes any popup in it: the one that runs in it finishes from
+		// outside it, last.
 		if e.closesWhereThisRuns(c, panes) {
 			last = tail
 			continue
 		}
-		errs = append(errs, e.CloseTail(tail))
+		if err := e.CloseTail(tail); err != nil {
+			failed = true
+			if !errors.Is(err, cli.ErrSaid) {
+				fmt.Fprintln(os.Stderr, "weaver: "+err.Error())
+			}
+		}
 	}
 	if last != nil {
 		e.outside(append([]string{"_close"}, last...)...)
 	}
-	return errors.Join(errs...)
+	if failed {
+		return cli.ErrSaid
+	}
+	return nil
 }
 
 // closeTargetHere is the agent `wvr close` with no pane closes: the
@@ -1389,7 +1408,8 @@ func closeCard(pad string, cs []closePlan, takes bool) string {
 	noun, reviews, sessions, rest, worktrees := "threads", false, false, 0, 0
 	card := ""
 	for _, c := range cs {
-		card += cardRow(pad, "", c.boardName()+" "+CDim+"·"+COff+" "+c.state)
+		// One row each, within the card's width.
+		card += cardRow(pad, "", ansi.Truncate(c.boardName()+" "+CDim+"·"+COff+" "+c.state, 56, "…"))
 		if c.thread.Name == "" {
 			noun = "agents"
 		}

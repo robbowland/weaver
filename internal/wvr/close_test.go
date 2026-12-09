@@ -301,8 +301,9 @@ func TestCloseCard(t *testing.T) {
 }
 
 // anotherThread adds thread num beside closeCase's thread in pane first: a
-// session of its own, its agent idle with no pid. Its pane.
-func anotherThread(t *testing.T, e *Env, first mux.PaneID, num int) mux.PaneID {
+// session of its own, its agent idle with no pid, and a worktree weaver
+// made in the same repository, clean and merged. Its pane and worktree.
+func anotherThread(t *testing.T, e *Env, first mux.PaneID, num int) (mux.PaneID, string) {
 	t.Helper()
 	name := fmt.Sprintf("t%d", num)
 	_, p, _, err := e.Mux().OpenSession("demo/"+name, mux.NewWindow{Spawn: mux.Spawn{Argv: []string{"/bin/sleep", "600"}, Dir: "/"}, Label: "main", Background: true})
@@ -312,40 +313,69 @@ func anotherThread(t *testing.T, e *Env, first mux.PaneID, num int) mux.PaneID {
 	ps, _ := e.Mux().Panes()
 	q, _ := session.PaneIn(ps, p)
 	st, _ := store.ReadState(e.StateFile(first))
+	th, _ := store.ReadThread(e.ThreadFile(first))
+	wt := th.Repo + "." + name
+	if out, err := exec.Command("git", "-C", th.Repo, "worktree", "add", "-q", "-b", name, wt).CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v\n%s", err, out)
+	}
 	n, _ := strconv.Atoi(string(p))
 	pane := jsonx.Int(n)
-	if err := store.Write(e.ThreadFile(p), store.Thread{Num: num, Name: name, Pane: &pane, Created: 78}); err != nil {
+	if err := store.Write(e.ThreadFile(p), store.Thread{Num: num, Name: name, Pane: &pane, Created: 78,
+		Worktree: wt, Repo: th.Repo, Branch: name, WorktreeCreated: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Write(e.StateFile(p), agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateIdle, TS: time.Now().Unix(),
 		Where: agent.Where{Server: st.Where.Server, Session: q.Session}}); err != nil {
 		t.Fatal(err)
 	}
-	return p
+	e.noteWorktree(wt, th.Repo)
+	return p, wt
 }
 
-// One card closes several threads: y closes every one and removes the
-// worktree that may go; n closes none.
+// One card closes several threads: y closes every one and removes their
+// worktrees, k closes them and keeps every worktree for good (off the
+// sweep's list), n closes none and leaves the worktrees to the sweep.
 func TestCloseSeveral(t *testing.T) {
 	for _, c := range []struct {
-		key, returned string
-		closed        bool
+		key, returned           string
+		closed, removed, listed bool
 	}{
-		{"y", "<nil>", true},
-		{"n", cli.ErrCancelled.Error(), false},
+		{"y", "<nil>", true, true, false},
+		{"k", "<nil>", true, false, false},
+		{"n", cli.ErrCancelled.Error(), false, false, true},
 	} {
 		t.Run(c.key, func(t *testing.T) {
 			e, p, wt := closeCase(t)
-			q := anotherThread(t, e, p, 2)
-			got := closeInTerminal(t, e, c.key, string(p), string(q))
+			q, wt2 := anotherThread(t, e, p, 2)
+			if got := closeInTerminal(t, e, c.key, string(p), string(q)); got != c.returned {
+				t.Errorf("returned %q, want %q", got, c.returned)
+			}
 			for _, x := range []mux.PaneID{p, q} {
 				if closed := !files.Exists(e.ThreadFile(x)); closed != c.closed {
 					t.Errorf("thread in pane %s closed %v, want %v", x, closed, c.closed)
 				}
 			}
-			if removed := !files.Exists(wt); got != c.returned || removed != c.closed {
-				t.Errorf("returned %q, worktree removed %v; want %q, %v", got, removed, c.returned, c.closed)
+			for _, w := range []string{wt, wt2} {
+				if removed, listed := !files.Exists(w), hasDir(e.worktreesMade(), w); removed != c.removed || listed != c.listed {
+					t.Errorf("worktree %s removed %v, on the sweep's list %v; want %v, %v", w, removed, listed, c.removed, c.listed)
+				}
 			}
 		})
+	}
+}
+
+// The card for several lists each thread by its number, name and state,
+// counts the worktrees that go, and says why each one that stays stays.
+func TestCloseCardSeveral(t *testing.T) {
+	cs := []closePlan{
+		{thread: store.Thread{Num: 2, Name: "fix login"}, called: "Fix login", state: "idle", panel: "8", session: "s2", removable: true},
+		{thread: store.Thread{Num: 5, Name: "add retry"}, called: "Add retry", state: "working", panel: "11", session: "s5", keep: "~/w/retry · 2 uncommitted files"},
+	}
+	got := reSGR.ReplaceAllString(closeCard("", cs, true), "")
+	for _, want := range []string{"close  2 threads", "02 Fix login · idle", "05 Add retry · working",
+		"goes  their agents, reviews and sessions", "and 1 worktree", "stays  ~/w/retry · 2 uncommitted files"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the card has no %q:\n%s", want, got)
+		}
 	}
 }

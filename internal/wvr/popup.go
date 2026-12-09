@@ -80,8 +80,8 @@ func (e *Env) Popup(args []string) error {
 		dir, _ := os.Getwd()
 		return e.formPopup(dir, args...)
 	case "close":
-		// A card for several is taller: a row for each, and one for each
-		// worktree that stays.
+		// A card for several is taller: two rows for each thread past the
+		// first, its own and room for a worktree of its that stays.
 		z := cardSize
 		if n := len(args) - 1; n > 1 {
 			z.minH += 2 * (n - 1)
