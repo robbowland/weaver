@@ -203,7 +203,19 @@ good; `n` or `esc` closes nothing. Otherwise it is `y` close or `n` keep,
 and for a worktree weaver created the card says why it stays (uncommitted
 files, commits not pushed, another thread in it). The branch always stays.
 
-From a shell, `wvr close --yes` closes without the card and leaves the
+To close several threads at once, mark them on the board with `space`,
+which marks the thread and moves to the next (a right-click marks the row
+clicked, and `space` again unmarks). A dot shows beside each one marked, and
+the footer says how many `x` closes (`x CLOSE 3`). `x` then closes every
+thread marked after one card, which lists each with its state, says what
+goes with them, and names each worktree that stays and why: `y` closes them
+all, `k` closes them and keeps their worktrees, `n` closes none. Without
+marks, `x` closes the thread the cursor is on. Marks last as long as the
+board: in `alt+y`'s popover, until it closes. A lost or held thread can't
+be marked: `x` forgets them one at a time.
+
+From a shell, `wvr close PANE...` closes the agents in those panes after
+one card; `wvr close --yes` closes without the card and leaves the
 worktree to the clean-up ([What weaver cleans up](#what-weaver-cleans-up));
 `--remove-worktree` removes it then and there.
 
@@ -378,7 +390,8 @@ its agent again on its conversation, `x` closes the thread.
 | `j` `k`, `g` `G` | Move; first, last |
 | `/` | Search (`esc` to go back) |
 | `n` | Start a thread (`wvr new`) |
-| `x` | Close the thread (`wvr close`); on a lost or held thread, forget it |
+| `x` | Close the thread (`wvr close`), or every thread marked; on a lost or held thread, forget it |
+| `space` | Mark the thread for `x` to close with the others marked, and move on; again to unmark |
 | `h` | Hold the thread: say what's next, and it waits under HELD ([Putting a thread on hold](#putting-a-thread-on-hold)) |
 | `r` | Rename the thread ([Renaming a thread](#renaming-a-thread)) |
 | `R` | Restart its agent, resuming its conversation ([Restarting an agent](#restarting-an-agent)) |

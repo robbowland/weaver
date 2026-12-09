@@ -587,6 +587,16 @@ can supersede an earlier one, and says so.
   the board's `m` set the record's `in_reviews`, never its `mode`, so a
   thread filed there keeps working as it did; a read-only thread stays
   under REVIEWS, since nothing but its mode would say it was a review.
+- 2026-12-09: Several threads close with one card: `space` marks rows on
+  the board, `x` closes every one marked (Rob: closing several meant
+  reopening alt+y's popover and a card for each). Rob chose marking over
+  the popover staying open after `x` (still a card each) and over a key
+  that closes every merged thread (the clean-up case only). Marks are
+  fzf's own multi-select, not a file of weaver's: fzf 0.75 keeps them
+  across `reload-sync` by `--id-nth`, shows them and counts them. The
+  closings run in turn from the card, the popup's own thread last from
+  outside it, as one close does, rather than all in a detached process:
+  one path for one and several.
 
 ## Threads
 

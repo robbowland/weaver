@@ -468,8 +468,14 @@ branch against what the pull request merges into (its record's `base`).
   weaver's (`toWeaverSession`), from the directory it runs in, as `wvr
   status` prints weaver's counts; both fail only when weaver's session is
   not running.
-- `wvr close [--yes] [--remove-worktree] [PANE]`: PANE is an agent or its
-  review panel (default: the focused one). One card says what goes and asks.
+- `wvr close [--yes] [--remove-worktree] [PANE...]`: PANE is an agent or its
+  review panel (default: the focused one). One card says what goes and asks;
+  for several PANEs (the board's `x` on marked rows), one card lists each
+  thread by its number, name and state, counts what goes and the worktrees
+  that go, and names each worktree that stays (`closeCard`), its popup two
+  rows taller for each thread past the first. Their closings run in turn
+  from the card, and the one that would close the popup (its session or
+  window holds it) finishes last, in a detached process.
   For a worktree it may remove (below), the worktree is among what goes, and
   the card's choices are `y` close (the worktree removed), `k` close and keep
   the worktree (`forgetWorktree`: off the sweep's list, yours for good), and
@@ -761,7 +767,15 @@ under its project (`wvr move PANE`; where it is filed now, or why a
 read-only thread stays, as a message), `s` card or screen, `tab` / `shift-tab` the
 next / previous view (`wvr go next|prev`, round home and the views as a
 tab bar; a view's the same), `?` keys,
-`ctrl-r` reload, `q` and `esc` close. `/` shows the input and unbinds the
+`ctrl-r` reload, `q` and `esc` close. `space` marks an agent's row and moves
+down (`toggle+down`; `right-click` marks the row clicked), fzf's `--multi`,
+whose marks `--id-nth 1` keeps across `reload-sync`; on any other row it
+does nothing. With marks, `x` is `_popup close {+2}`, their panes, and the
+footer's `x CLOSE` carries `$FZF_SELECT_COUNT`. fzf's `accept` prints the
+rows marked instead of the cursor's, so outside home every key that
+accepts but `x` clears the marks first (`clear-multi`, `pick` in `ls.go`).
+The marker is `#999999`: fzf has no colour for a marker on the current
+line, and the list's white would hide it there. `/` shows the input and unbinds the
 letters; `esc` clears the query, hides it and binds them again. The footer is
 recomputed (`wvr _footer`) on every load and mode change, from the width
 and the mode, `?` always last. Browsing, it holds the few keys most used
