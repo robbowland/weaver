@@ -214,13 +214,13 @@ func TestSayQuicklyAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, gap := range []time.Duration{0, 10, 20, 30, 40} {
+	for _, gap := range []time.Duration{0, 10 * time.Millisecond, 20 * time.Millisecond, 30 * time.Millisecond, 40 * time.Millisecond} {
 		s.Say(2000, "the first")
-		time.Sleep(gap * time.Millisecond)
+		time.Sleep(gap)
 		start := time.Now()
 		s.Say(2000, "the second")
 		if took := time.Since(start); took > 600*time.Millisecond {
-			t.Errorf("the second message, %d ms after the first: took %v", gap, took.Round(10*time.Millisecond))
+			t.Errorf("the second message, %v after the first: took %v", gap, took.Round(10*time.Millisecond))
 		}
 	}
 }
