@@ -1247,6 +1247,10 @@ func rowSignals(fact string, a session.Row, now int64, pr threadPR, behind bool)
 func (e *Env) boardHints() []choice {
 	browse := "⏎ OPEN|n NEW|x CLOSE|h HOLD|/ SEARCH|v REVIEW|tab VIEWS|ctrl+q QUIT"
 	search := "⏎ OPEN|esc BACK|ctrl+e REVIEW|tab VIEWS"
+	// x closes the threads marked (space), when any are: how many.
+	if n := os.Getenv("FZF_SELECT_COUNT"); n != "" && n != "0" {
+		browse = strings.Replace(browse, "x CLOSE", "x CLOSE "+n, 1)
+	}
 	if !e.tabGoes() {
 		browse = strings.Replace(browse, "|tab VIEWS", "", 1)
 		search = strings.Replace(search, "|tab VIEWS", "", 1)

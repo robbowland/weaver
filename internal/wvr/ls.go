@@ -20,7 +20,7 @@ import (
 
 // FzfColors are the dashboards' fzf colours.
 const FzfColors = "fg:-1,bg:-1,hl:-1:underline,fg+:#000000:strip,bg+:#ffffff,hl+:#000000:underline,gutter:-1," +
-	"pointer:#000000,marker:#ffffff,header:-1,footer:#616161,border:#616161,preview-border:#616161,query:#ffffff," +
+	"pointer:#000000,marker:#999999,header:-1,footer:#616161,border:#616161,preview-border:#616161,query:#ffffff," +
 	"prompt:#999999,info:#616161,ghost:#616161,spinner:#616161,separator:#616161,label:#999999,scrollbar:#616161"
 
 // fzfCmd is fzf with args and weaver's settings only: yours
@@ -35,7 +35,7 @@ func fzfCmd(args []string, env ...string) *exec.Cmd {
 
 // lsKeys are the dashboard's keys while browsing; searching (/) unbinds
 // them so they type.
-const lsKeys = "j,k,g,G,n,x,h,a,r,R,m,v,e,s,q,?,/,1,2,3,4,5,6,7,8,9"
+const lsKeys = "j,k,g,G,n,x,space,h,a,r,R,m,v,e,s,q,?,/,1,2,3,4,5,6,7,8,9"
 
 // Home is the home tab's board (`wvr home`): the dashboard, full-size and
 // for good. What the session needs as it starts (old states swept, lost
@@ -160,6 +160,10 @@ func (e *Env) ls(peek, at string) (string, error) {
 		sh = "/bin/dash"
 	}
 	var jumpAct, editAct, newAct, quitAct, resumeAct string
+	// pick ends a board other than home's with key: fzf prints it, then
+	// the row the cursor is on (the marks cleared first, or it would print
+	// the rows marked instead).
+	pick := func(key string) string { return "print(" + key + ")+clear-multi+accept" }
 	if home {
 		jumpAct = "execute-silent(" + q + " _goto {2} {3})"
 		editAct = "execute-silent(" + q + " _goto {2} {3}; " + q + " review {2})"
@@ -176,12 +180,20 @@ func (e *Env) ls(peek, at string) (string, error) {
 		// Its error as a message (wvr _say).
 		resumeAct = "execute-silent(o=$(" + q + " resume {2} 2>&1) || " + q + " _say \"$o\")+reload-sync(" + q + " _rows)"
 	} else {
-		jumpAct, editAct, newAct, quitAct, resumeAct = "print(jump)+accept", "print(ctrl-e)+accept", "print(new)+accept",
-			"abort", "print(resume)+accept"
+		jumpAct, editAct, newAct, quitAct, resumeAct = pick("jump"), pick("ctrl-e"), pick("new"), "abort", pick("resume")
 	}
 	// x, a and tab open dialogs or go to other windows: in
 	// the popover, which is in the way of both, they end it and say so.
-	closeAct := "transform:case {1} in a*) echo 'execute-silent(" + q + " _popup close {2})' ;; l*) echo 'execute-silent(" + q + " _popup forget {2})' ;; esac"
+	// x closes the threads marked, when any are, else the row's.
+	closeAct := "transform:if [ \"$FZF_SELECT_COUNT\" -gt 0 ]; then echo 'execute-silent(" + q + " _popup close {+2})'; " +
+		"else case {1} in a*) echo 'execute-silent(" + q + " _popup close {2})' ;; l*) echo 'execute-silent(" + q + " _popup forget {2})' ;; esac; fi"
+	// space marks the row's agent for x to close with the others marked,
+	// and moves on; a right-click marks the row clicked. Only an agent's
+	// row is marked: a heading has nothing to close, and a lost thread is
+	// forgotten one at a time.
+	mark := func(then string) string {
+		return "transform:case {1} in a*) echo 'toggle" + then + "+transform(" + q + " _hf)' ;; esac"
+	}
 	// An agent you started by hand, adopted; else the picker of
 	// conversations (on an empty board too, as n's field is made).
 	adoptAct := "transform:if [ \"$FZF_TOTAL_COUNT\" = 0 ]; then echo 'execute-silent(" + q + " _popup adopt)'; else printf '%s2})\\n' 'execute-silent(" + q + " _popup adopt {'; fi"
@@ -195,9 +207,9 @@ func (e *Env) ls(peek, at string) (string, error) {
 	moveAct := "transform:case {1} in a*) echo 'execute-silent(o=$(" + q + " move {2} 2>&1); " + q + " _say \"$o\")' ;; esac"
 	nextAct, prevAct := "execute-silent("+q+" go next)", "execute-silent("+q+" go prev)"
 	if peek != "" {
-		closeAct = "transform:case {1} in a*|l*) echo 'print(close)+accept' ;; esac"
-		restartAct = "transform:case {1} in a*) echo 'print(restart)+accept' ;; esac"
-		adoptAct, nextAct, prevAct = "print(adopt)+accept", "print(next)+accept", "print(prev)+accept"
+		closeAct = "transform:if [ \"$FZF_SELECT_COUNT\" -gt 0 ]; then echo 'print(close)+accept'; else case {1} in a*|l*) echo 'print(close)+accept' ;; esac; fi"
+		restartAct = "transform:case {1} in a*) echo '" + pick("restart") + "' ;; esac"
+		adoptAct, nextAct, prevAct = pick("adopt"), pick("next"), pick("prev")
 	}
 	os.Setenv("LS_JUMP", jumpAct)
 	if err := e.SockDirReady(); err != nil {
@@ -286,11 +298,11 @@ func (e *Env) ls(peek, at string) (string, error) {
 			pw = "down,50%,border-top,wrap,hidden"
 		}
 		args := []string{"--listen", sock, "--with-shell", sh + " -c",
-			"--track", "--id-nth", "1", "--delimiter", "\t", "--with-nth", "7..", "--nth", "2", "--tabstop", "1",
+			"--multi", "--track", "--id-nth", "1", "--delimiter", "\t", "--with-nth", "7..", "--nth", "2", "--tabstop", "1",
 			"--no-sort", "--ansi", "--layout", "reverse",
 			"--no-input", "--header", header, "--header-first",
 			"--border", "sharp", "--border-label", label, "--border-label-pos", "3",
-			"--highlight-line", "--pointer", " ", "--marker", " ", "--ellipsis", "…",
+			"--highlight-line", "--pointer", " ", "--marker", "•", "--ellipsis", "…",
 			"--scrollbar", "│", "--footer", foot, "--footer-border", "none",
 			"--color", FzfColors,
 			"--prompt", "/ ", "--ghost", "search threads", "--info", "hidden", "--no-separator",
@@ -313,6 +325,7 @@ func (e *Env) ls(peek, at string) (string, error) {
 			"--bind", "n:"+newAct,
 			// Its card in a popup over the board.
 			"--bind", "x:"+closeAct,
+			"--bind", "space:"+mark("+down"), "--bind", "right-click:"+mark(""),
 			"--bind", "a:"+adoptAct,
 			"--bind", "r:"+renameAct,
 			"--bind", "h:"+holdAct,
@@ -334,7 +347,7 @@ func (e *Env) ls(peek, at string) (string, error) {
 		if peek != "" {
 			// Alt y again closes it, as a toggle; Alt N and Alt 1 work in it
 			// as they do anywhere. It opens on the thread it is over.
-			args = append(args, "--bind", "alt-y:abort", "--bind", "alt-N,alt-n:"+newAct, "--bind", "alt-1:print(alt-1)+accept")
+			args = append(args, "--bind", "alt-y:abort", "--bind", "alt-N,alt-n:"+newAct, "--bind", "alt-1:"+pick("alt-1"))
 			if i := rowOf(rows, "a"+at); at != "" && i > 0 {
 				args = append(args, "--sync", "--bind", "start:pos("+strconv.Itoa(i)+")")
 			}
@@ -373,8 +386,9 @@ func (e *Env) ls(peek, at string) (string, error) {
 		if out == "" {
 			return "", nil
 		}
-		// A key fzf printed (print), then the item; the key alone on an
-		// empty board; a bare item when fzf accepted on its own.
+		// A key fzf printed (print), then the item (x's: the items marked,
+		// when any are); the key alone on an empty board; a bare item when
+		// fzf accepted on its own.
 		key, sel := "", ""
 		if k, s, ok := strings.Cut(out, "\n"); ok {
 			key, sel = k, s
@@ -466,13 +480,15 @@ func (e *Env) boardHelp() string {
 }
 
 // peekChoice is what key, pressed on the board's line sel ("" on an empty
-// board) in Alt y's popover, asks for: tab and shift-tab's step to the
-// views beside it ("next", "prev"), or the wvr commands to run once the
-// popover has closed, which it would be in the way of.
+// board; for x, the lines marked when any are) in Alt y's popover, asks
+// for: tab and shift-tab's step to the views beside it ("next", "prev"),
+// or the wvr commands to run once the popover has closed, which it would
+// be in the way of.
 func peekChoice(key, sel string) (string, [][]string) {
 	kind, id, tab := "", "", ""
-	if f := strings.Split(sel, "\t"); sel != "" && len(f) > 2 {
-		kind, id, tab = sel[:1], f[1], f[2]
+	first, _, _ := strings.Cut(sel, "\n")
+	if f := strings.Split(first, "\t"); first != "" && len(f) > 2 {
+		kind, id, tab = first[:1], f[1], f[2]
 	}
 	agentRow, lost := kind == "a", kind == "l"
 	switch key {
@@ -501,7 +517,13 @@ func peekChoice(key, sel string) (string, [][]string) {
 	case "close":
 		switch {
 		case agentRow:
-			return "", [][]string{{"_popup", "close", id}}
+			cmd := []string{"_popup", "close"}
+			for l := range strings.Lines(sel) {
+				if f := strings.Split(l, "\t"); len(f) > 1 {
+					cmd = append(cmd, f[1])
+				}
+			}
+			return "", [][]string{cmd}
 		case lost:
 			return "", [][]string{{"_popup", "forget", id}}
 		}

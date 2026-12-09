@@ -25,6 +25,7 @@ func TestPeekChoice(t *testing.T) {
 		{"new", agent, "", [][]string{{"_popup", "new", "--from", "7"}}},
 		{"new", "", "", [][]string{{"_popup", "new"}}},
 		{"close", agent, "", [][]string{{"_popup", "close", "7"}}},
+		{"close", agent + "\na9\t9\t4\ty", "", [][]string{{"_popup", "close", "7", "9"}}},
 		{"close", lost, "", [][]string{{"_popup", "forget", "sid-1"}}},
 		{"adopt", agent, "", [][]string{{"_popup", "adopt", "7"}}},
 		{"adopt", lost, "", [][]string{{"_popup", "adopt"}}},

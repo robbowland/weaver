@@ -90,6 +90,7 @@ func Help() string {
 		helpRow("n", "new thread", "(wvr new)") +
 		helpRow("x", "close the thread, its review and its session", "") +
 		more + d + "(and offers to remove a merged worktree)" + o + "\n" +
+		helpRow("space", "mark the thread: x closes every one marked", "(one card)") +
 		helpRow("h", "hold it: say what's next; its agent and review close,", "") +
 		more + d + "its worktree stays, and it waits under HELD" + o + "\n" +
 		helpRow("a", "adopt: an agent you started by hand becomes a thread;", "") +
