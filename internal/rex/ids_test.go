@@ -67,6 +67,30 @@ func TestReplaceRetires(t *testing.T) {
 	}
 }
 
+// A block whose number cannot be read (u/<id> there, unreadable) keeps it:
+// asked its number, weaver says why it cannot tell, and gives it no other.
+func TestNumKeptWhenUnreadable(t *testing.T) {
+	r := ids{t.TempDir()}
+	n, err := r.num("block:a", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := r.path("u", fileName("block:a"))
+	if err := os.Chmod(u, 0); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.num("block:a", "")
+	if err == nil {
+		t.Errorf("its number unreadable: given %q, want an error", got)
+	}
+	if err := os.Chmod(u, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.num("block:a", ""); err != nil || got != n {
+		t.Errorf("readable again: %q %v, want %q as before", got, err, n)
+	}
+}
+
 // Of two sessions of a name made within one second, the later is found;
 // a record from before weaver kept milliseconds still reads.
 func TestLatestWithinASecond(t *testing.T) {

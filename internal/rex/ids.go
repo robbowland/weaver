@@ -2,6 +2,7 @@ package rex
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -92,13 +93,16 @@ func (r ids) num(id, in string) (string, error) {
 	return n, r.write("", "next", strconv.Itoa(next+1))
 }
 
-// has is what u/<id> says: id's number, or errRetired; false when it
-// says nothing.
+// has is what u/<id> says: id's number, or errRetired; false when it is
+// not there or says nothing. One there that cannot be read is its error,
+// not a block without a number, which num would give another.
 func (r ids) has(id string) (string, bool, error) {
 	n, err := files.FirstLine(r.path("u", fileName(id)))
 	switch {
-	case err != nil || n == "":
+	case errors.Is(err, fs.ErrNotExist), err == nil && n == "":
 		return "", false, nil
+	case err != nil:
+		return "", true, err
 	case n == retired:
 		return "", true, errRetired
 	}
