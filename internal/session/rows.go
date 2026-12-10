@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -129,22 +130,29 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		if s.State == agent.StateEnded && !p.Exited {
 			continue
 		}
+		e.dropGoneForks(f, &s)
+		for i, k := range s.Forks {
+			s.Forks[i] = refined(k, live, now)
+		}
 		if !p.Exited {
 			s = refined(s, live, now)
 		}
+		// Its state, and what it was asked, does and said, are those of the
+		// conversation you are in: the agent's, or one in the background.
+		lead := s.Lead()
 		r := Row{Pane: paneOfNum(s.Pane), Window: p.Window, Session: p.Session,
-			State: agent.State(oneline.Line(string(cmp.Or(s.State, agent.StateIdle))))}
+			State: agent.State(oneline.Line(string(cmp.Or(lead.State, agent.StateIdle))))}
 		// Where it is: as its agent said, else its thread's worktree (an
 		// agent restarted, or brought back, before it has said).
 		r.Root = oneline.Line(cmp.Or(s.Root, s.Cwd, t.Worktree))
-		r.Since = s.TS
-		if s.Since != "" {
-			r.Since = int64(jsonx.NumberOr(s.Since, 0))
+		r.Since = lead.TS
+		if lead.Since != "" {
+			r.Since = int64(jsonx.NumberOr(lead.Since, 0))
 		}
-		r.Seen = s.Seen
-		r.Prompt = oneline.Line(s.Prompt)
-		r.Waiting = oneline.Line(s.Waiting)
-		r.Bg = s.Background
+		r.Seen = lead.Seen
+		r.Prompt = oneline.Line(lead.Prompt)
+		r.Waiting = oneline.Line(lead.Waiting)
+		r.Bg = lead.Background
 		// What its thread is shown as (store.Thread.Shown), its
 		// conversation's title among its names.
 		r.Title = oneline.Line(t.Shown(s.Title))
@@ -154,7 +162,7 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		r.Pstart = oneline.Line(s.ProcStart)
 		r.Sfile = f
 		r.Turn = s.Turn
-		r.Last = oneline.Line(s.LastMessage)
+		r.Last = oneline.Line(lead.LastMessage)
 		d, ts := 0, s.AllTasks()
 		for _, x := range ts {
 			if x.Done {
@@ -162,15 +170,15 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 			}
 		}
 		r.Tdone, r.Ttotal = d, len(ts)
-		r.File = oneline.Line(filepath.Base(s.File))
-		if s.File == "" {
+		r.File = oneline.Line(filepath.Base(lead.File))
+		if lead.File == "" {
 			r.File = ""
 		}
 		r.Sid = oneline.Line(s.SessionID)
 		r.WindowName, r.SessionName = oneline.Line(p.WindowName), oneline.Line(p.SessionName)
 		r.Agent = oneline.Line(s.Agent)
-		r.Bgtasks = oneline.Line(s.BackgroundTasks)
-		r.Doing = oneline.Line(s.Doing)
+		r.Bgtasks = oneline.Line(lead.BackgroundTasks)
+		r.Doing = oneline.Line(lead.Doing)
 		if terr == nil {
 			r.Tname, r.Tnum = oneline.Line(t.Name), t.Num
 		}
@@ -228,6 +236,18 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 	}
 	rollUp(out)
 	return out, now, true
+}
+
+// dropGoneForks takes out of state s, file f's, the conversations in the
+// background whose process has gone without a SessionEnd: killed, at work,
+// one would show as its thread's state for good.
+func (e *Env) dropGoneForks(f string, s *agent.Record) {
+	gone := func(k agent.Record) bool { return !process.StillRuns(string(k.Pid), k.ProcStart, nil) }
+	if !slices.ContainsFunc(s.Forks, gone) {
+		return
+	}
+	s.Forks = slices.DeleteFunc(s.Forks, gone)
+	store.UpdateState(f, func(st *agent.Record) { st.Forks = slices.DeleteFunc(st.Forks, gone) })
 }
 
 // rollUp gives each helper its thread, and each thread's agent the helper

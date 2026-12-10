@@ -85,3 +85,26 @@ func TestCardForksWork(t *testing.T) {
 		}
 	}
 }
+
+// A thread's card says what the conversation its agent moved to the
+// background was asked, does and said last, while that is what the thread
+// shows.
+func TestCardOfAThreadInTheBackground(t *testing.T) {
+	rextest.NoRex(t)
+	t.Setenv("FZF_SOCK", "")
+	e := &Env{&session.Env{StateDir: t.TempDir(), Session: "s", SKey: "rex-s"}}
+	st := agent.Record{State: agent.StateIdle, Since: "1700000000", Root: t.TempDir(), Prompt: "greet", LastMessage: "hello",
+		Forks: []agent.Record{{SessionID: "bg", State: agent.StateDone, Since: "1700000100", Prompt: "wave", LastMessage: "waved"}}}
+	if store.Write(e.ThreadFile("5"), store.Thread{Name: "b", Worktree: st.Root}) != nil || store.Write(e.StateFile("5"), st) != nil {
+		t.Fatal("cannot write the thread")
+	}
+	c := ansi.Strip(e.Preview([]string{"5", "b", "5"}))
+	for _, want := range []string{"done", "wave", "waved"} {
+		if !strings.Contains(c, want) {
+			t.Errorf("no %q on the card:\n%s", want, c)
+		}
+	}
+	if strings.Contains(c, "hello") || strings.Contains(c, "greet") {
+		t.Errorf("the agent's on the card:\n%s", c)
+	}
+}

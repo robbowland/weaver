@@ -530,13 +530,19 @@ Each agent is in one of these states:
 
 Compaction, `/clear` and resuming keep the right state. A conversation you
 move to the background stays its thread's: its edits move the review panel,
-and its subagents and tasks count on the thread's row and card. A session
+its subagents and tasks count on the thread's row and card, and the thread
+shows its state. When you use both it and the agent in the pane, the thread
+shows the one that needs you, else the one at work, else the one that
+stopped last. So the agent's state is back once the background one ends, or
+stops and you prompt the agent again. An agent that has exited shows as
+exited whatever goes on in the background. A session
 nested inside an agent (`claude -p`, an SDK script) is ignored, and an agent
 killed without a word drops off the board. Where the hooks can't see what
 happened (Esc while the model writes, a long tool you approved), weaver
 refines the state from Claude Code's own session files.
 
-An agent that starts needing you, or finishes, rings the terminal bell.
+An agent that starts needing you, or finishes, rings the terminal bell. A
+conversation in the background rings the terminal it is open in.
 `WEAVER_BELL` changes that.
 
 ### Counts

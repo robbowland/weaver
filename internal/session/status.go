@@ -136,14 +136,19 @@ func fzfClient(s string) *http.Client {
 		}}}
 }
 
-// MarkSeen marks agent p seen (you looked at it): a StateDone no longer stands
-// out.
+// MarkSeen marks agent p seen (you looked at it), and its conversations in
+// the background: a StateDone no longer stands out.
 func (e *Env) MarkSeen(p mux.PaneID) {
 	sf := e.StateFile(p)
 	if !files.Exists(sf) {
 		return
 	}
-	store.UpdateState(sf, func(st *agent.Record) { st.Seen = true })
+	store.UpdateState(sf, func(st *agent.Record) {
+		st.Seen = true
+		for i := range st.Forks {
+			st.Forks[i].Seen = true
+		}
+	})
 }
 
 // threadTabLabels: a thread's first window is labelled "<num> <name> ·

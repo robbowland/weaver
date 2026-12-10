@@ -588,3 +588,70 @@ func TestRowsFiledUnderReviews(t *testing.T) {
 		t.Errorf("%d rows, under REVIEWS by thread %v; want 2, both (1 reported, 2 not yet)", len(rows), review)
 	}
 }
+
+// A thread whose conversation goes on in the background shows that
+// session's state, refined by its own session file, and what it was asked,
+// runs and said; looking at the thread sees it. A session whose process
+// has gone without a word is out of the thread's record, and its agent's
+// state is back.
+func TestRowOfAThreadInTheBackground(t *testing.T) {
+	rextest.Server(t, rex.Bin())
+	dir := t.TempDir()
+	e := &Env{StateDir: dir + "/state", ClaudeDir: dir + "/claude"}
+	for _, d := range []string{e.StateDir, e.ClaudeDir + "/sessions"} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sleep := []string{"/bin/sleep", "600"}
+	home, err := rex.Start(e.RexDir(), "demo", "/", sleep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Session, e.SKey, e.RexID = "demo", rex.Key("demo"), home.ID
+	_, p, _, err := e.Mux().OpenSession("demo/t", mux.NewWindow{Spawn: mux.Spawn{Argv: sleep, Dir: "/"}, Label: "main", Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, _ := strconv.Atoi(string(p))
+	// row is the thread's with fork f, its agent idle since 1700000000.
+	row := func(f agent.Record) Row {
+		t.Helper()
+		f.SessionID = "bg"
+		st := agent.Record{Pane: jsonx.Int(n), Agent: agent.Claude, State: agent.StateIdle, Since: "1700000000", Seen: true, SessionID: "c",
+			Pid: json.Number(strconv.Itoa(os.Getpid())), Prompt: "greet", LastMessage: "hello", Forks: []agent.Record{f}}
+		if err := store.Write(e.StateFile(p), st); err != nil {
+			t.Fatal(err)
+		}
+		rows, _ := e.AgentRows()
+		if len(rows) != 1 || rows[0].Sid != "c" || rows[0].Pid != string(st.Pid) {
+			t.Fatalf("rows: %+v, want the agent's one", rows)
+		}
+		return rows[0]
+	}
+	alive := json.Number(strconv.Itoa(os.Getppid()))
+
+	if r := row(agent.Record{State: agent.StateWorking, Since: "1700000100", Pid: alive, Prompt: "wave", Doing: "npm test"}); r.State != agent.StateWorking ||
+		r.Since != 1700000100 || r.Prompt != "wave" || r.Doing != "npm test" {
+		t.Errorf("at work in the background: %s since %d on %q, running %q", r.State, r.Since, r.Prompt, r.Doing)
+	}
+	if r := row(agent.Record{State: agent.StateDone, Since: "1700000100", Pid: alive, LastMessage: "waved"}); r.State != agent.StateDone || r.Seen || r.Last != "waved" {
+		t.Errorf("done in the background: %s, seen %v, said %q", r.State, r.Seen, r.Last)
+	}
+	e.MarkSeen(p)
+	if rows, _ := e.AgentRows(); !rows[0].Seen {
+		t.Errorf("looked at, still unseen: %+v", rows[0])
+	}
+	if err := os.WriteFile(e.ClaudeDir+"/sessions/bg.json", []byte(`{"pid":`+string(alive)+`,"sessionId":"bg","status":"waiting","statusUpdatedAt":1700000200000,"waitingFor":"a plan"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := row(agent.Record{State: agent.StateWorking, Since: "1700000100", Pid: alive}); r.State != agent.StateNeedsYou || r.Since != 1700000200 || r.Waiting != "a plan" {
+		t.Errorf("a dialog only its session file knows: %s since %d on %q", r.State, r.Since, r.Waiting)
+	}
+	if r := row(agent.Record{State: agent.StateWorking, Since: "1700000100", Pid: json.Number(strconv.Itoa(deadPid(t)))}); r.State != agent.StateIdle || r.Last != "hello" {
+		t.Errorf("its process gone: %s, said %q; want the agent's", r.State, r.Last)
+	}
+	if st, _ := store.ReadState(e.StateFile(p)); len(st.Forks) != 0 || st.SessionID != "c" {
+		t.Errorf("its process gone, still of the thread: %+v", st)
+	}
+}

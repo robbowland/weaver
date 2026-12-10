@@ -32,6 +32,19 @@ const (
 // Claude is the agent weaver runs and follows, as its state names it.
 const Claude = "claude"
 
+// rank orders the states of one thread's sessions, the one it shows first
+// (Record.Lead): needing you, under way, at rest.
+func (s State) rank() int {
+	switch s {
+	case StateNeedsYou:
+		return 0
+	case StateWorking, StateStarting:
+		return 1
+	case StateDone, StateIdle, StateInterrupted, StateEnded:
+	}
+	return 2
+}
+
 // Cell is the state's cell: a mark between brackets, as the board, its
 // counts and Worktrunk's branch markers show it.
 func (s State) Cell() string {

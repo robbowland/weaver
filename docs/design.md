@@ -669,7 +669,12 @@ to start one, with nothing to select.
 
 A thread is in NEEDS YOU by what its agent asks of you (`session.Need`:
 needs you, done and unseen, working or starting, nothing), from its row
-(`AgentRows`: its hooks' state refined by Claude Code's own session file);
+(`AgentRows`: its hooks' state refined by Claude Code's own session file;
+with conversations in the background, its `forks`, the state, prompt, wait,
+command and last reply are `Record.Lead`'s: of the agent and its forks, the
+one that needs you, else one at work, else one at rest, and of two alike the
+one whose state began last. A fork whose process has gone without a
+SessionEnd is first taken out of the state file);
 else under REVIEWS when it is under them; else in its repository's
 section, by the repository part of `git.WhereOf` (the name its row's
 repo/branch shows before the `/`). `wvr move [PANE] [reviews|project]`

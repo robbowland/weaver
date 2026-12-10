@@ -361,13 +361,15 @@ func prLine(pr threadPR) (string, string) {
 
 // rowOfRecord is record s's state as a row, for an agent with no row.
 func rowOfRecord(s agent.Record) session.Row {
+	s = s.Lead()
 	since := time.Now().Unix()
 	if v := jsonx.NumberOr(s.Since, 0); s.Since != "" {
 		since = int64(v)
 	} else if s.TS != 0 {
 		since = s.TS
 	}
-	return session.Row{State: cmp.Or(s.State, agent.StateIdle), Since: since, Seen: s.Seen, Waiting: s.Waiting}
+	return session.Row{State: cmp.Or(s.State, agent.StateIdle), Since: since, Seen: s.Seen, Waiting: s.Waiting,
+		Prompt: s.Prompt, Last: s.LastMessage, Doing: s.Doing, Bg: s.Background, Bgtasks: s.BackgroundTasks}
 }
 
 // itemLine is a thread record's work item for its card: PR o/r#45, issue
@@ -405,7 +407,7 @@ func card(s agent.Record, r session.Row, from string, w int, head, ab string, ch
 	if l, c := prLine(pr); l != "" {
 		add(field(w, "pr", l, c, 1))
 	}
-	add(field(w, "asked", s.Prompt, "", 4))
+	add(field(w, "asked", r.Prompt, "", 4))
 	if st == agent.StateNeedsYou && !r.Exited {
 		waits := r.Waiting
 		if waits == "" {
@@ -413,14 +415,14 @@ func card(s agent.Record, r session.Row, from string, w int, head, ab string, ch
 		}
 		add(field(w, "waits", waits, "", 3))
 	}
-	if s.Doing != "" && st == agent.StateWorking {
-		add(field(w, "runs", s.Doing, "", 3))
+	if r.Doing != "" && st == agent.StateWorking {
+		add(field(w, "runs", r.Doing, "", 3))
 	}
-	if s.Background > 0 {
-		add(field(w, "background", s.BackgroundTasks, "", 2))
+	if r.Bg > 0 {
+		add(field(w, "background", r.Bgtasks, "", 2))
 	}
-	if s.LastMessage != "" && st != agent.StateWorking {
-		add(field(w, "said", s.LastMessage, CGrey, 6))
+	if r.Last != "" && st != agent.StateWorking {
+		add(field(w, "said", r.Last, CGrey, 6))
 	}
 	if notes > 0 {
 		n := strconv.Itoa(notes) + " review comments"

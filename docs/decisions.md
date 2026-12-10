@@ -102,6 +102,20 @@ can supersede an earlier one, and says so.
   sessions started from two panes both ran hooks with the first one's
   `REX_BLOCK`), and a copy made with `--fork-session` writes no such
   record.
+- 2026-12-10: A thread shows the state of its conversation in the background
+  (Rob), superseding in part the entry above, which kept the state the idle
+  agent's. The agent and each of its forks keep a state of their own, and
+  the thread shows one (`Record.Lead`): the one that needs you, else one at
+  work, else one at rest; of two alike, the one whose state began last. A
+  wait never hides behind work, as a helper's never does. A conversation
+  that is done does not outrank one at work, so the agent's state is back
+  as soon as you prompt it after the background one stopped. The last to
+  change is the one you went on with. Not the session of the last event: with
+  both at work, the state would change sides with every tool call. A
+  conversation moved mid-turn takes the turn with it, as Claude Code's
+  documentation says ("the response continues in the background session"),
+  and leaves its agent idle. Each session rings its own bell, through Claude
+  Code, which writes it to that session's terminal.
 
 ## Snapshots and reviews
 

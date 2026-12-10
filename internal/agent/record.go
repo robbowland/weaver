@@ -104,6 +104,21 @@ func (r Record) Continued(sid string, now int64) (rest, fork Record) {
 	return r, fork
 }
 
+// Lead is the record of the session whose state the thread of r, an
+// agent's, shows: the agent's own, or the one of a fork. One that needs you
+// comes before one at work, and that before one at rest, done or not; of
+// two alike, the one whose state began last is the one you went on with.
+func (r Record) Lead() Record {
+	began := func(s Record) float64 { return jsonx.NumberOr(s.Since, 0) }
+	lead := r
+	for _, f := range r.Forks {
+		if a, b := f.State.rank(), lead.State.rank(); a < b || a == b && began(f) >= began(lead) {
+			lead = f
+		}
+	}
+	return lead
+}
+
 // AllSubagents are the subagents running now of the agent and of its
 // forks: its thread's.
 func (r Record) AllSubagents() []Subagent {
