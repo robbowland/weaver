@@ -44,6 +44,16 @@ type Record struct {
 	Subagents []Subagent `json:"subagents"`
 	Tasks     []Task     `json:"tasks"`
 	Files     []string   `json:"files"`
+	Forks     []Fork     `json:"forks,omitempty"`
+}
+
+// Fork is a session the agent's conversation continues in, in another
+// process (Claude Code's background session, its hooks run from the
+// agent's pane): its thread's work, with subagents and tasks of its own.
+type Fork struct {
+	SessionID string     `json:"session_id"`
+	Subagents []Subagent `json:"subagents"`
+	Tasks     []Task     `json:"tasks"`
 }
 
 // Task is one of an agent's tasks (TaskCreated, TaskCompleted).

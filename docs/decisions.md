@@ -86,6 +86,22 @@ can supersede an earlier one, and says so.
   seen, so a CwdChanged landing first (both are async) left the start
   where it was. A worktree tool that worked now moves it whatever came
   first; a failed one moves nothing.
+- 2026-12-10: A conversation its agent moved to the background is its
+  thread's work, superseding in part the 2026-10-13 entry on nested
+  sessions. Claude Code (2.1.317) goes on with it in a session of its own
+  (SessionStart's `source` `fork`), run by its daemon, while the agent
+  stays in its pane, alive and idle; as it moves, the conversation's
+  transcript gets a `continued-in` record naming the new session. Its
+  hooks came from the pane with a pid other than the pane's running
+  agent's, so they were dropped as a nested session's: its edits never
+  moved the review panel, its subagents were never listed, and your review
+  comments waited for a prompt to the agent. It is now one of the agent's
+  `forks`, never its pane's agent, known by that record rather than by its
+  environment: the daemon's processes have the environment of the pane
+  that started the daemon, whichever thread's it is (two background
+  sessions started from two panes both ran hooks with the first one's
+  `REX_BLOCK`), and a copy made with `--fork-session` writes no such
+  record.
 
 ## Snapshots and reviews
 

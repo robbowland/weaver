@@ -8,8 +8,10 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/hooks"
 	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
@@ -149,6 +151,100 @@ func TestHookOfAReplacedBlock(t *testing.T) {
 	hookJSON(t, e, "sync", `{"hook_event_name":"UserPromptSubmit","session_id":"old","cwd":"/","prompt":"late"}`)
 	if after, _ := os.ReadFile(e.StateFile("5")); string(after) != string(before) {
 		t.Errorf("a replaced block's hook wrote over the state:\n%s\nwas\n%s", after, before)
+	}
+}
+
+// movedTranscript is a transcript of conversation sid, which Claude Code
+// moved to the background to continue in session bg.
+func movedTranscript(t *testing.T, sid, bg string) string {
+	t.Helper()
+	f := t.TempDir() + "/" + sid + ".jsonl"
+	rec := fmt.Sprintf(`{"type":"continued-in","timestamp":"2026-12-04T23:10:44.749Z","sessionId":%q,"continuedInSessionId":%q}`, sid, bg)
+	if err := os.WriteFile(f, []byte(`{"type":"user","sessionId":"`+sid+`"}`+"\n"+rec+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// A conversation its agent moved to the background goes on in a session
+// of its own, in another process whose hooks come from the agent's pane
+// (SessionStart's source "fork"), which the agent's transcript names
+// (continued-in): its thread's work. Its edits move the root, its
+// subagents and tasks are its own (its Stop ends only its own), and the
+// pane's agent stays the pane's, its conversation, pid and state
+// untouched, even once it has gone. A session the transcript does not
+// name (a copy of the conversation; another pane's background session,
+// which has this pane's environment when this pane started Claude Code's
+// daemon) is not the thread's.
+func TestHookConversationContinuedInTheBackground(t *testing.T) {
+	e := hookEnv(t)
+	wt, _ := filepath.EvalSymlinks(t.TempDir())
+	if err := os.Mkdir(wt+"/.git", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ag := exec.Command("sleep", "60")
+	if err := ag.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ag.Process.Kill(); _ = ag.Wait() })
+	agentPid, bgPid := strconv.Itoa(ag.Process.Pid), strconv.Itoa(os.Getpid())
+	send := func(pid, mode, js string) { Hook(e, []byte(js), mode, "5", pid) }
+	edit := func(f string) string {
+		return fmt.Sprintf(`{"hook_event_name":"PostToolUse","session_id":"bg","cwd":"/","tool_name":"Edit","tool_input":{"file_path":%q},"tool_response":{}}`, f)
+	}
+	read := func() agent.Record {
+		st, err := store.ReadState(e.StateFile("5"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	ids := func(st agent.Record) (agentsOwn, bgOwn string) {
+		var a, b []string
+		for _, s := range st.Subagents {
+			a = append(a, s.ID)
+		}
+		for _, f := range st.Forks {
+			for _, s := range f.Subagents {
+				b = append(b, s.ID)
+			}
+		}
+		return strings.Join(a, " "), strings.Join(b, " ")
+	}
+
+	send(agentPid, "sync", `{"hook_event_name":"SessionStart","session_id":"c","cwd":"/","source":"startup","transcript_path":"`+movedTranscript(t, "c", "bg")+`"}`)
+	send(agentPid, "sync", `{"hook_event_name":"UserPromptSubmit","session_id":"c","cwd":"/","prompt":"go"}`)
+	send(agentPid, "async", `{"hook_event_name":"SubagentStart","session_id":"c","cwd":"/","agent_id":"a1","agent_type":"Explore"}`)
+	send(bgPid, "sync", `{"hook_event_name":"SessionStart","session_id":"copy","cwd":"/","source":"fork"}`)
+	send(bgPid, "sync", `{"hook_event_name":"SessionStart","session_id":"bg","cwd":"/","source":"fork"}`)
+	send(bgPid, "async", `{"hook_event_name":"SubagentStart","session_id":"bg","cwd":"/","agent_id":"b1","agent_type":"Plan"}`)
+	send(bgPid, "async", `{"hook_event_name":"TaskCreated","session_id":"bg","cwd":"/","task_id":"1","task_subject":"ship it"}`)
+	send(bgPid, "async", edit(wt+"/a.go"))
+	st := read()
+	if st.SessionID != "c" || string(st.Pid) != agentPid || st.State != agent.StateWorking || st.Turn != 1 {
+		t.Errorf("the agent's: %s turn %d on %q, pid %s; want working turn 1 on c, pid %s", st.State, st.Turn, st.SessionID, st.Pid, agentPid)
+	}
+	if len(st.Forks) != 1 || st.Forks[0].SessionID != "bg" || len(st.Forks[0].Tasks) != 1 {
+		t.Fatalf("its forks: %+v, want bg alone, with its task", st.Forks)
+	}
+	if a, b := ids(st); st.Root != wt || !reflect.DeepEqual(st.Files, []string{wt + "/a.go"}) || a != "a1" || b != "b1" {
+		t.Errorf("root %q, files %q, subagents %q and %q; want %q, its edit, a1 and b1", st.Root, st.Files, a, b, wt)
+	}
+
+	send(bgPid, "sync", `{"hook_event_name":"Stop","session_id":"bg","cwd":"/","last_assistant_message":"done"}`)
+	if a, b := ids(read()); a != "a1" || b != "" {
+		t.Errorf("after its Stop, subagents %q and %q; want a1 and none", a, b)
+	}
+
+	// The pane's agent gone: the background session's events still never
+	// take its pane.
+	_ = ag.Process.Kill()
+	_ = ag.Wait()
+	send(bgPid, "async", edit(wt+"/b.go"))
+	send(bgPid, "sync", `{"hook_event_name":"SessionEnd","session_id":"bg","cwd":"/","reason":"other"}`)
+	if st := read(); st.SessionID != "c" || string(st.Pid) != agentPid || st.State != agent.StateWorking || len(st.Forks) != 0 ||
+		!reflect.DeepEqual(st.Files, []string{wt + "/a.go", wt + "/b.go"}) {
+		t.Errorf("after the agent went and the session ended: %s on %q, pid %s, forks %+v, files %q", st.State, st.SessionID, st.Pid, st.Forks, st.Files)
 	}
 }
 

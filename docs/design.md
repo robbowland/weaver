@@ -41,11 +41,11 @@ Readers must ignore fields they don't know and tolerate missing ones.
 | `title` | string | the session title, when the agent reports one |
 | `turn` | int | +1 on each prompt of yours (not on subagent reports or task notifications) |
 | `prompt`, `waiting`, `last_message` | string | your last prompt; what it waits on; its last reply |
-| `cwd`, `root`, `start_cwd`, `project_root` | string | `root` is the repo or worktree it is really working in (moved by an Edit or Write, a worktree tool that worked (whichever of its PostToolUse and CwdChanged comes first), a cwd in another work tree than its checkout, and a cwd back home, in its start directory, the work tree its start directory is in or its checkout, unless the root is where it last edited; never by any other cwd outside a work tree, nor by CwdChanged's `new_cwd`, a cd Claude Code may have undone); `cwd` is the main agent's, its events' own (a subagent's events keep it); `start_cwd` the directory Claude Code snaps its cwd back to (where it started, moved by the worktree tools); `project_root` its repository, `-` when it has none |
+| `cwd`, `root`, `start_cwd`, `project_root` | string | `root` is the repo or worktree it is really working in (moved by an Edit or Write, its forks' too, a worktree tool that worked (whichever of its PostToolUse and CwdChanged comes first), a cwd in another work tree than its checkout, and a cwd back home, in its start directory, the work tree its start directory is in or its checkout, unless the root is where it last edited; never by any other cwd outside a work tree, nor by CwdChanged's `new_cwd`, a cd Claude Code may have undone); `cwd` is the main agent's, its events' own (a subagent's events keep it); `start_cwd` the directory Claude Code snaps its cwd back to (where it started, moved by the worktree tools); `project_root` its repository, `-` when it has none |
 | `pending` | string | while it needs you for a tool: that call's key (name and input), so the tool's PostToolUse, or the PostToolBatch listing it, can be matched to it; `StopFailure` while an API error stopped it (no late hook of its turn ends that wait, only your next prompt) |
 | `marker`, `marked_root` | string | the Worktrunk marker weaver set, and the worktree it set it on |
 | `file` | string | the last file it edited with Edit or Write (or MultiEdit, NotebookEdit), or a subagent of it did; a Bash command's or an MCP tool's edits are not followed |
-| `files` | [string] | absolute paths edited so this session, most recent last, at most 200 |
+| `files` | [string] | absolute paths edited so this session, and by its forks, most recent last, at most 200 |
 | `subagents` | [{id, type, since}] | subagents running now |
 | `tasks` | [{id, subject, done}] | its task list (TaskCreated, TaskCompleted), at most 30 |
 | `background`, `background_tasks` | int, string | background subagents it waits on at Stop |
@@ -54,6 +54,7 @@ Readers must ignore fields they don't know and tolerate missing ones.
 | `server` | int | the pid of the Rex server the agent runs on; a server started again is another, however soon, so its threads count as lost |
 | `rex_session` | string | the id of its Rex session; a session quit and made again is another. With `server`, the life of the session it runs in (`agent.Where`); a resumed state takes the life of the session its pane runs in as the pane starts (`wvr _agent`), before any hook |
 | `end_reason` | string | after SessionEnd, its `reason` (`prompt_input_exit`, `clear`, `logout`, `other`, ...); absent before |
+| `forks` | [{session_id, subagents, tasks}] | the sessions its conversation goes on in after you moved it to the background: Claude Code's daemon runs each, its hooks from this pane, and this agent's transcript names it (`continued-in`) as its SessionStart (`source` `fork`) comes; each one's subagents and tasks, kept as `subagents` and `tasks` are; its SessionEnd removes it. Its events change nothing else of the agent's; absent when none |
 
 ## Threads
 

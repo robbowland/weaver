@@ -93,10 +93,15 @@ func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me strin
 	}
 	h.sf = e.StateFile(pane)
 	pk := session.Peek(h.sf)
-	// A session nested in this pane's agent (claude -p, an SDK script)
+	// Another process than this pane's agent: its conversation going on in
+	// the background (a fork), whatever became of the agent, is its
+	// thread's; a session nested in the agent (claude -p, an SDK script)
 	// inherits its pane: while the pane's own agent runs, its events are not
 	// ours.
 	if me != "" && pk.Pid != "" && me != pk.Pid {
+		if old, err := store.ReadState(h.sf); err == nil && isFork(old, ev) {
+			return h.fork(e, ev)
+		}
 		if process.StillRuns(pk.Pid, pk.Start, nil) {
 			if pk.State != agent.StateEnded {
 				return 0, Notes{}
@@ -120,9 +125,7 @@ func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me strin
 		return 0, Notes{}
 	}
 	release := store.Lock(h.sf)
-	// Its pane started another agent since it was told its number (wvr
-	// restart: its block replaced): its state is the new agent's now.
-	if b := os.Getenv("REX_BLOCK"); b != "" && !rex.StillNames(e.RexDir(), pane, b) {
+	if blockReplaced(e, pane) {
 		release()
 		return 0, Notes{}
 	}
@@ -140,6 +143,14 @@ func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me strin
 		notes = reviewNotes(e, pane, h.Root)
 	}
 	return h.rc, notes
+}
+
+// blockReplaced: has pane started another agent since this hook's was told
+// its number (wvr restart: its block replaced)? Its state is the new
+// agent's now.
+func blockReplaced(e *session.Env, pane mux.PaneID) bool {
+	b := os.Getenv("REX_BLOCK")
+	return b != "" && !rex.StillNames(e.RexDir(), pane, b)
 }
 
 // parse reads the event and the stored state: false when there is no
@@ -378,6 +389,7 @@ func writeState(e *session.Env, h *hk) {
 		Marker: h.Marker, Background: h.Bg, BackgroundTasks: h.Bgdesc, DoneIDs: h.DoneIDs, EndReason: h.EndReason,
 	}
 	st.Files, st.Subagents, st.Tasks = orEmpty(h.Files), orEmpty(h.Subagents), orEmpty(h.Tasks)
+	st.Forks = h.Old.Forks
 	if p := knownPid(h.Pid); p != "" {
 		st.Pid = json.Number(p)
 	}
@@ -428,7 +440,7 @@ func spawnBg(e *session.Env, h *hk) {
 // and its environment has room for so much.
 func bgRun(h *hk) ([]byte, error) {
 	bg := *h
-	bg.Old.Files, bg.Old.Tasks, bg.Old.Subagents = nil, nil, nil
+	bg.Old.Files, bg.Old.Tasks, bg.Old.Subagents, bg.Old.Forks = nil, nil, nil, nil
 	return json.Marshal(&bg)
 }
 
