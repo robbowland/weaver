@@ -116,6 +116,14 @@ can supersede an earlier one, and says so.
   documentation says ("the response continues in the background session"),
   and leaves its agent idle. Each session rings its own bell, through Claude
   Code, which writes it to that session's terminal.
+- 2026-12-10: A session in the background is found by the transcripts, among
+  the state files of every weaver session, whatever `REX_BLOCK` and
+  `REX_SESSION` say (Rob). Its hooks looked only at the pane those name, the
+  one that first started Claude Code's daemon: with a second thread, or once
+  that pane was closed, the session was no thread's. Only a hook with
+  `CLAUDE_JOB_DIR`, which Claude Code sets in its background sessions, looks
+  past its own pane, so a nested `claude -p` costs what it did. One that no
+  transcript names is still ignored.
 
 ## Snapshots and reviews
 

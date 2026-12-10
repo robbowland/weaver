@@ -19,11 +19,28 @@ import (
 // A conversation its agent moves to the background goes on in a session
 // of its own (SessionStart's source "fork"), run by Claude Code's daemon
 // outside the agent's pane, while the agent stays in it. The daemon's
-// processes have its environment, from the pane that started it, whichever
-// thread's that is: their REX_BLOCK names a pane, not their conversation.
-// What names it is the agent's transcript, which says which session its
+// processes have its environment, from the pane that started it: their
+// REX_BLOCK and REX_SESSION may name another thread's, or ones gone since.
+// What names their conversation is the agent's transcript, which says which session its
 // conversation continued in (a continued-in record); that session is a
 // fork of the agent (its record's forks), its thread's work.
+
+// forkedFrom is the state file of the agent whose fork event ev is of
+// (isFork): sf, that of the pane the environment names, or, for a session in
+// the background, any agent's of any weaver session. False when it is no
+// agent's.
+func forkedFrom(e *session.Env, sf string, ev hooks.Input) (string, bool) {
+	fs := []string{sf}
+	if inBackground() {
+		fs = append(fs, e.StateFiles()...)
+	}
+	for _, f := range fs {
+		if r, err := store.ReadState(f); err == nil && isFork(r, ev) {
+			return f, true
+		}
+	}
+	return "", false
+}
 
 // continuedTail is how much of the end of the agent's transcript is read
 // for its continued-in record, written as its conversation moved, before
@@ -82,19 +99,18 @@ func continuedIn(f, sid string) bool {
 	return false
 }
 
-// fork folds event ev of a fork, run by process me, into the stored state
-// under its lock. The fork's record takes the steps an agent's does (run),
+// fork folds event ev of a fork, run by process me, into sf, its agent's
+// state, under its lock. The fork's record takes the steps an agent's does (run),
 // so it has a state, and rings a bell, of its own; its edits move the
 // thread's files and root, as the agent's do; its SessionEnd ends it. The
 // rest of the pane's agent stays as it was. A prompt of yours to the fork
 // carries your review comments, as one to the agent would: the thread's,
 // each given once, to whichever you prompt.
-func (h *hk) fork(e *session.Env, ev hooks.Input, me string) (int, Notes) {
+func (h *hk) fork(e *session.Env, sf string, ev hooks.Input, me string) (int, Notes) {
+	e.ActOn(session.KeyOfFile(sf))
+	h.sf, h.Pane = sf, session.PaneOfFile(sf)
+	h.SKey, h.Session, h.RexID, h.RexHere = e.SKey, e.Session, e.RexID, e.RexHere
 	release := store.Lock(h.sf)
-	if blockReplaced(e, h.Pane) {
-		release()
-		return 0, Notes{}
-	}
 	old, err := store.ReadState(h.sf)
 	if err != nil {
 		release()

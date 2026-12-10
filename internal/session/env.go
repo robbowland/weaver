@@ -118,6 +118,19 @@ func (e *Env) PaneFile(p mux.PaneID, ext string) string {
 	return e.StateDir + "/" + e.SKey + "_" + string(p) + "." + ext
 }
 
+// StateFiles are the state files of every weaver session's agents.
+func (e *Env) StateFiles() []string { return paneFiles(e.StateDir, "json") }
+
+// ActOn has e act on the weaver session whose files are keyed skey, when
+// it is not the one e's environment names.
+func (e *Env) ActOn(skey string) {
+	if skey == e.SKey {
+		return
+	}
+	f, _, _ := (&rex.Answer{}).Keyed(e.RexDir(), skey)
+	e.SKey, e.Session, e.RexID, e.RexHere = skey, f.Home.Name, f.Home.ID, f.Home.ID
+}
+
 // SessionFiles are this session's per-pane files with extension ext:
 // <skey>_<digits>.<ext> only, so session "a" never claims session "a_b"'s.
 func (e *Env) SessionFiles(ext string) []string {

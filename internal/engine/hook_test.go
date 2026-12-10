@@ -495,3 +495,93 @@ func TestHookRoot(t *testing.T) {
 		})
 	}
 }
+
+// A session in the background is its thread's whatever its environment
+// says, which is that of the pane that started Claude Code's daemon:
+// another thread's pane, one that has gone with or without its session, its
+// own agent's before that was started again, or a pane of another weaver
+// session. The environment's own pane is left alone, and a session no
+// transcript names is no thread's in any of them.
+func TestHookInTheBackgroundFromAnyPane(t *testing.T) {
+	for _, c := range []struct{ name, session, block string }{
+		{"another thread's pane", "session:demo", "block:7"},
+		{"a pane gone", "", "block:gone"},
+		{"a pane gone with its session", "session:gone", "block:gone"},
+		{"its agent's pane, the agent started again since", "session:demo", "block:old"},
+		{"a pane of another weaver session", "session:other", "block:9"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rextest.NoRex(t)
+			dir := t.TempDir()
+			t.Setenv("HOME", dir)
+			t.Setenv("XDG_STATE_HOME", dir)
+			t.Setenv("CLAUDE_CONFIG_DIR", dir+"/claude")
+			t.Setenv("CLAUDE_JOB_DIR", dir+"/claude/jobs/1")
+			t.Setenv("CLAUDE_PID", strconv.Itoa(os.Getppid()))
+			state := dir + "/weaver"
+			write := func(f, s string) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(f, []byte(s), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The agent of pane 5 moved its conversation to the background;
+			// 7 is another thread's, 9 another weaver session's.
+			write(state+"/rex/sessions/session_demo", "demo\n1700000000.000\n0\n")
+			write(state+"/rex/sessions/session_other", "other\n1700000000.000\n0\n")
+			for pane, skey := range map[string]string{"5": "rex-demo", "7": "rex-demo", "9": "rex-other"} {
+				write(state+"/rex/n/"+pane, "block:"+pane+"\n")
+				write(state+"/rex/u/block_"+pane, pane+"\n")
+				st := agent.Record{Agent: agent.Claude, State: agent.StateIdle, SessionID: "c" + pane, Pid: json.Number(strconv.Itoa(os.Getpid()))}
+				if pane == "5" {
+					st.Transcript = movedTranscript(t, "c5", "bg")
+				}
+				if err := store.Write(state+"/"+skey+"_"+pane+".json", st); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(state+"/rex/u/block_old", "-\n")
+			t.Setenv("REX_SESSION", c.session)
+			t.Setenv("REX_BLOCK", c.block)
+			// hook runs one event as Claude Code runs `wvr hook`, then says what
+			// every state file holds.
+			hook := func(ev string) map[string]string {
+				t.Helper()
+				write(dir+"/in", ev)
+				in, err := os.Open(dir + "/in")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func(f *os.File) { os.Stdin = f; _ = in.Close() }(os.Stdin)
+				os.Stdin = in
+				e := session.Load()
+				e.Self = "/usr/bin/true"
+				HookMain(e, nil)
+				got := map[string]string{}
+				fs, _ := filepath.Glob(state + "/*.json")
+				for _, f := range fs {
+					b, _ := os.ReadFile(f)
+					got[strings.TrimSuffix(filepath.Base(f), ".json")] = string(b)
+				}
+				return got
+			}
+
+			was := hook(`{"hook_event_name":"SessionStart","session_id":"copy","cwd":"/","source":"fork"}`)
+			if st, _ := store.ReadState(state + "/rex-demo_5.json"); len(was) != 3 || len(st.Forks) != 0 {
+				t.Fatalf("a session no transcript names: states %v", was)
+			}
+			hook(`{"hook_event_name":"SessionStart","session_id":"bg","cwd":"/","source":"fork"}`)
+			got := hook(`{"hook_event_name":"UserPromptSubmit","session_id":"bg","cwd":"/","prompt":"wave"}`)
+			st, _ := store.ReadState(state + "/rex-demo_5.json")
+			if st.SessionID != "c5" || len(st.Forks) != 1 || st.Lead().State != agent.StateWorking || st.Lead().Prompt != "wave" {
+				t.Errorf("its thread: agent %q, forks %+v; want c5, and bg working on wave", st.SessionID, st.Forks)
+			}
+			if len(got) != 3 || got["rex-demo_7"] != was["rex-demo_7"] || got["rex-other_9"] != was["rex-other_9"] {
+				t.Errorf("the other panes' states are\n%v\nwere\n%v", got, was)
+			}
+		})
+	}
+}

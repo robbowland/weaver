@@ -97,9 +97,12 @@ func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me strin
 	// the background (a fork) is its thread's, whatever became of the agent,
 	// and while it is started again (its state naming none yet).
 	if me != "" && me != pk.Pid {
-		if old, err := store.ReadState(h.sf); err == nil && isFork(old, ev) {
-			return h.fork(e, ev, me)
+		if sf, ok := forkedFrom(e, h.sf, ev); ok {
+			return h.fork(e, sf, ev, me)
 		}
+	}
+	if pane == "" || e.Session == "" {
+		return 0, Notes{}
 	}
 	// A session nested in the agent (claude -p, an SDK script) inherits its
 	// pane: while the pane's own agent runs, its events are not ours.
@@ -487,7 +490,8 @@ func HookMain(e *session.Env, args []string) {
 			return
 		}
 	}
-	if e.MyPane == "" || e.Session == "" || term.IsTerminal(0) {
+	// A session in the background may have the environment of a pane gone.
+	if (e.MyPane == "" || e.Session == "") && !inBackground() || term.IsTerminal(0) {
 		return
 	}
 	in, _ := io.ReadAll(os.Stdin)
