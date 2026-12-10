@@ -77,7 +77,9 @@ func continuedIn(f, sid string) bool {
 }
 
 // fork folds event ev of a fork into the stored state, under its lock
-// (forkEvent): the pane's agent stays the pane's, its state its own.
+// (forkEvent): the pane's agent stays the pane's, its state its own. A
+// prompt of yours to the fork carries your review comments, as one to the
+// agent would: the thread's, each given once, to whichever you prompt.
 func (h *hk) fork(e *session.Env, ev hooks.Input) (int, Notes) {
 	release := store.Lock(h.sf)
 	if blockReplaced(e, h.Pane) {
@@ -100,6 +102,9 @@ func (h *hk) fork(e *session.Env, ev hooks.Input) (int, Notes) {
 		spawnBg(e, &hk{Pane: h.Pane, SKey: h.SKey, Session: h.Session, RexID: h.RexID, RexHere: h.RexHere,
 			Event: ev.Event, Old: old, Same: true, State: old.State, Title: old.Title, Waiting: old.Waiting,
 			Doing: old.Doing, Marker: old.Marker, MarkDir: old.MarkedRoot, Root: st.Root})
+	}
+	if h.Mode == "sync" && ev.Event == "UserPromptSubmit" && ev.Yours() {
+		return 0, reviewNotes(e, h.Pane, st.Root)
 	}
 	return 0, Notes{}
 }

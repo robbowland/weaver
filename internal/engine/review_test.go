@@ -136,3 +136,48 @@ func TestHookOutput(t *testing.T) {
 		}
 	}
 }
+
+// Your prompt to the conversation its agent moved to the background (a
+// fork, in another process) carries your review comments, once each for
+// the thread, as one to the agent would; a session the agent's
+// transcript does not name gets none.
+func TestHookPromptInTheBackgroundCarriesReviewComments(t *testing.T) {
+	e := hookEnv(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", home+"/data")
+	t.Setenv("XDG_CONFIG_HOME", home+"/config")
+	wt := t.TempDir()
+	if err := os.MkdirAll(e.StateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	th := store.Thread{Name: "b", Worktree: wt, Created: time.Now().Add(-time.Minute).Unix()}
+	if err := store.Write(e.ThreadFile("5"), th); err != nil {
+		t.Fatal(err)
+	}
+	me, bg := strconv.Itoa(os.Getpid()), strconv.Itoa(os.Getppid())
+	send := func(pid string, ev map[string]any) string {
+		ev["cwd"] = wt
+		js, _ := json.Marshal(ev)
+		rc, notes := Hook(e, js, "sync", "5", pid)
+		if err := reply(&bytes.Buffer{}, rc, notes); err != nil {
+			t.Fatal(err)
+		}
+		return notes.Text
+	}
+	prompt := func(pid, sid string) string {
+		return send(pid, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": sid, "prompt": "go on"})
+	}
+	send(me, map[string]any{"hook_event_name": "SessionStart", "session_id": "c", "source": "startup", "transcript_path": movedTranscript(t, "c", "bg")})
+	send(bg, map[string]any{"hook_event_name": "SessionStart", "session_id": "bg", "source": "fork"})
+	tuicrComment(t, wt, "c1", "app.go", "12", "Name it --who.")
+	if n := prompt(bg, "copy"); n != "" {
+		t.Errorf("a session the agent's transcript does not name carried them:\n%s", n)
+	}
+	if n := prompt(bg, "bg"); !strings.Contains(n, "app.go:12\nName it --who.") {
+		t.Errorf("your prompt in the background:\n%s", n)
+	}
+	if n := prompt(me, "c"); n != "" {
+		t.Errorf("given again to the agent:\n%s", n)
+	}
+}

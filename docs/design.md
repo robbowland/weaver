@@ -185,7 +185,9 @@ comments, as many as fit in 9,000 characters (Claude Code takes 10,000),
 the rest with the next prompt. Those given go in the thread's
 `review-comments` record once the hook's output is written (`reply`):
 a prompt whose output was lost gave none, and they come with the next.
-Another agent's message carries none, and
+A prompt of yours to a conversation the agent moved to the background
+(one of its `forks`) carries them the same way, each given once to
+whichever of the two you prompt. Another agent's message carries none, and
 neither does a helper's prompt (a pane with no thread record): the helper
 works for the thread's agent. weaver reads tuicr's files, never runs it:
 `reviews/index.json` in tuicr's data directory (`~/Library/Application
