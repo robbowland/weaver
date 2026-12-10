@@ -306,6 +306,40 @@ func TestHookStateInTheBackground(t *testing.T) {
 	}
 }
 
+// moved is a thread's state as its conversation c, in the agent of process
+// ag, has gone on in session bg, of process bg. send sends it one event.
+func moved(t *testing.T) (e *session.Env, ag, bg string, send func(pid, sid, ev string)) {
+	t.Helper()
+	e = hookEnv(t)
+	ag, bg = strconv.Itoa(os.Getpid()), strconv.Itoa(os.Getppid())
+	send = func(pid, sid, ev string) {
+		Hook(e, []byte(`{"session_id":"`+sid+`","cwd":"/",`+ev+`}`), "sync", "5", pid)
+	}
+	send(ag, "c", `"hook_event_name":"SessionStart","source":"startup","transcript_path":"`+movedTranscript(t, "c", "bg")+`"`)
+	send(bg, "bg", `"hook_event_name":"SessionStart","source":"fork"`)
+	return e, ag, bg, send
+}
+
+// Claude Code stops a background session left alone, and resumes it when
+// you go back to it: its thread's again, the agent's own turn still the
+// agent's. A session resumed by hand in a
+// process of its own (no CLAUDE_JOB_DIR, which Claude Code sets in the ones
+// it runs in the background) is not.
+func TestHookBackgroundSessionResumed(t *testing.T) {
+	for jobDir, want := range map[string]int{"/jobs/1": 1, "": 0} {
+		e, ag, bg, send := moved(t)
+		send(bg, "bg", `"hook_event_name":"SessionEnd","reason":"other"`)
+		send(ag, "c", `"hook_event_name":"UserPromptSubmit","prompt":"greet"`)
+		t.Setenv("CLAUDE_JOB_DIR", jobDir)
+		send(bg, "bg", `"hook_event_name":"SessionStart","source":"resume"`)
+		send(bg, "bg", `"hook_event_name":"UserPromptSubmit","prompt":"wave"`)
+		st, _ := store.ReadState(e.StateFile("5"))
+		if len(st.Forks) != want || want == 1 && st.Lead().Prompt != "wave" || st.State != agent.StateWorking {
+			t.Errorf("resumed with CLAUDE_JOB_DIR %q: the agent %s, forks %+v; want it working, %d", jobDir, st.State, st.Forks, want)
+		}
+	}
+}
+
 // Where an agent works, its root (which its window's label, its review
 // panel and its Worktrunk marker follow), as its cwd and edits move it. A
 // cd that sticks moves it into another work tree, and back home (its

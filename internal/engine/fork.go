@@ -28,18 +28,25 @@ import (
 // continuedTail is how much of the end of the agent's transcript is read
 // for its continued-in record, written as its conversation moved, before
 // the session it moved to started: only the transcript's closing records
-// (its title, its costs) follow it then.
+// (its title, its costs) follow it then. A session resumed after its agent
+// has written more than this since is no longer known.
 const continuedTail = 256 << 10
 
 // isFork: is ev, from another process than the agent's whose stored state
 // is r, a fork's: one r knows, or one starting that r's transcript says
-// its conversation continued in?
+// its conversation continued in? It starts as the conversation moves, and
+// again whenever Claude Code, which stops one left alone, resumes it.
 func isFork(r agent.Record, ev hooks.Input) bool {
 	if slices.ContainsFunc(r.Forks, func(f agent.Record) bool { return f.SessionID == ev.SessionID }) {
 		return true
 	}
-	return ev.Event == "SessionStart" && ev.Source == "fork" && continuedIn(r.Transcript, ev.SessionID)
+	starts := ev.Event == "SessionStart" && (ev.Source == "fork" || ev.Source == "resume" && inBackground())
+	return starts && continuedIn(r.Transcript, ev.SessionID)
 }
+
+// inBackground: does Claude Code run this hook's session in the background?
+// It sets CLAUDE_JOB_DIR in each one it does.
+func inBackground() bool { return os.Getenv("CLAUDE_JOB_DIR") != "" }
 
 // continuedIn: does transcript f say its conversation continued in
 // session sid?
@@ -124,7 +131,8 @@ func (h *hk) fork(e *session.Env, ev hooks.Input, me string) (int, Notes) {
 
 // withFork is the agent's record r with the fork that event ev is of among
 // its forks, and where: one starting joins them, with the turn the agent's
-// conversation moved with. -1 for none: a late event of one that has ended.
+// conversation moved with, or afresh when it is resumed. -1 for none: a
+// late event of one that has ended.
 func withFork(r agent.Record, ev hooks.Input) (agent.Record, int) {
 	sid := oneline.Ctl(ev.SessionID)
 	r.Forks = slices.Clone(r.Forks)
@@ -134,7 +142,10 @@ func withFork(r agent.Record, ev hooks.Input) (agent.Record, int) {
 	if ev.Event != "SessionStart" {
 		return r, -1
 	}
-	r, f := r.Continued(sid, time.Now().Unix())
+	f := agent.Record{SessionID: sid}
+	if ev.Source == "fork" {
+		r, f = r.Continued(sid, time.Now().Unix())
+	}
 	r.Forks = append(r.Forks, f)
 	return r, len(r.Forks) - 1
 }
