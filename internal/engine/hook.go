@@ -133,7 +133,7 @@ func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me strin
 	if err != nil {
 		old = agent.Record{} // none, or not one: it starts afresh
 	}
-	if !h.parse(ev, old) || mode == "async" && h.otherConversation(me) {
+	if !h.parse(ev, old) || mode == "async" && h.otherConversation(me) || h.fromAgentView() {
 		release()
 		return 0, Notes{}
 	}
@@ -360,6 +360,14 @@ func (h *hk) oPid() string { return string(h.Old.Pid) }
 // (SessionStart), so only those move the state to another conversation.
 func (h *hk) otherConversation(me string) bool {
 	return h.Sid != "" && h.Old.SessionID != "" && h.Sid != h.Old.SessionID && (me == "" || me == h.oPid())
+}
+
+// fromAgentView: is the event Claude Code's agent view, open in the
+// agent's pane, saying that a session in the background waits on you? One
+// of the agent's forks says so itself, and when it no longer does; taken
+// for the agent's, the wait would outlast your answer.
+func (h *hk) fromAgentView() bool {
+	return h.Ntype == "agent_needs_input" && len(h.Old.Forks) > 0
 }
 
 // yourPrompt: is the event a prompt of yours, which starts a turn?

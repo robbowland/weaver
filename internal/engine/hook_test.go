@@ -340,6 +340,23 @@ func TestHookBackgroundSessionResumed(t *testing.T) {
 	}
 }
 
+// Claude Code's agent view, open in the agent's pane, says that a
+// background session waits on you (agent_needs_input) as the agent's own
+// notification: the agent with a conversation in the background takes none
+// of it, as that session says so itself. Any other dialog is the agent's.
+func TestHookAgentViewSpeaksOfItsSessions(t *testing.T) {
+	e, ag, _, send := moved(t)
+	state := func() agent.State { st, _ := store.ReadState(e.StateFile("5")); return st.State }
+	send(ag, "c", `"hook_event_name":"Notification","notification_type":"agent_needs_input","message":"demo needs your input"`)
+	if s := state(); s != agent.StateIdle {
+		t.Errorf("after the agent view's notification, the agent %s, want idle", s)
+	}
+	send(ag, "c", `"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission"`)
+	if s := state(); s != agent.StateNeedsYou {
+		t.Errorf("after its own, the agent %s, want needs-you", s)
+	}
+}
+
 // Where an agent works, its root (which its window's label, its review
 // panel and its Worktrunk marker follow), as its cwd and edits move it. A
 // cd that sticks moves it into another work tree, and back home (its
