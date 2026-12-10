@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -60,5 +61,27 @@ func TestCardReviewComments(t *testing.T) {
 	}
 	if c := card(); !strings.Contains(c, "1 review comment,") {
 		t.Errorf("one given, one waiting:\n%s", c)
+	}
+}
+
+// A thread's card lists the subagents and tasks of the conversation its
+// agent moved to the background (its forks') with the agent's own.
+func TestCardForksWork(t *testing.T) {
+	rextest.NoRex(t)
+	t.Setenv("FZF_SOCK", "")
+	e := &Env{&session.Env{StateDir: t.TempDir(), Session: "s", SKey: "rex-s"}}
+	now := json.Number(strconv.FormatInt(time.Now().Unix(), 10))
+	st := agent.Record{State: agent.StateIdle, Root: t.TempDir(),
+		Subagents: []agent.Subagent{{ID: "a1", Type: "Explore", Since: now}}, Tasks: []agent.Task{{ID: "1", Subject: "read it"}},
+		Forks: []agent.Fork{{SessionID: "bg", Subagents: []agent.Subagent{{ID: "b1", Type: "Plan", Since: now}},
+			Tasks: []agent.Task{{ID: "1", Subject: "ship it"}}}}}
+	if store.Write(e.ThreadFile("5"), store.Thread{Name: "b", Worktree: st.Root}) != nil || store.Write(e.StateFile("5"), st) != nil {
+		t.Fatal("cannot write the thread")
+	}
+	c := strings.ReplaceAll(ansi.Strip(e.Preview([]string{"5", "b", "5"})), " ", " ")
+	for _, want := range []string{"Explore", "Plan", "read it", "ship it"} {
+		if !strings.Contains(c, want) {
+			t.Errorf("no %q on the card:\n%s", want, c)
+		}
 	}
 }

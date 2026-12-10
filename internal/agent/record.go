@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 
 	"github.com/robbowland/weaver/internal/jsonx"
@@ -88,4 +89,24 @@ func (r Record) Resumed(now int64, w Where) Record {
 		Transcript: r.Transcript, Cwd: r.Cwd, Root: r.Root, StartCwd: r.StartCwd, ProjectRoot: r.ProjectRoot,
 		File: r.File, Prompt: r.Prompt, LastMessage: r.LastMessage, Where: w,
 		Subagents: []Subagent{}, Tasks: r.Tasks, Files: r.Files}
+}
+
+// AllSubagents are the subagents running now of the agent and of its
+// forks: its thread's.
+func (r Record) AllSubagents() []Subagent {
+	out := slices.Clone(r.Subagents)
+	for _, f := range r.Forks {
+		out = append(out, f.Subagents...)
+	}
+	return out
+}
+
+// AllTasks are the tasks of the agent and of its forks, the agent's
+// first: its thread's.
+func (r Record) AllTasks() []Task {
+	out := slices.Clone(r.Tasks)
+	for _, f := range r.Forks {
+		out = append(out, f.Tasks...)
+	}
+	return out
 }

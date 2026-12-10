@@ -529,11 +529,12 @@ Each agent is in one of these states:
 - **idle**: waiting for your next prompt.
 
 Compaction, `/clear` and resuming keep the right state. A conversation you
-move to the background stays its thread's: its edits move the review panel.
-A session nested inside an agent (`claude -p`, an SDK script) is ignored,
-and an agent killed without a word drops off the board. Where the hooks
-can't see what happened (Esc while the model writes, a long tool you
-approved), weaver refines the state from Claude Code's own session files.
+move to the background stays its thread's: its edits move the review panel,
+and its subagents and tasks count on the thread's row and card. A session
+nested inside an agent (`claude -p`, an SDK script) is ignored, and an agent
+killed without a word drops off the board. Where the hooks can't see what
+happened (Esc while the model writes, a long tool you approved), weaver
+refines the state from Claude Code's own session files.
 
 An agent that starts needing you, or finishes, rings the terminal bell.
 `WEAVER_BELL` changes that.

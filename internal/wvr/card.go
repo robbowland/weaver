@@ -429,7 +429,7 @@ func card(s agent.Record, r session.Row, from string, w int, head, ab string, ch
 		}
 		add(field(w, "review", n+", with your next prompt", "", 1))
 	}
-	if ts := s.Tasks; len(ts) > 0 {
+	if ts := s.AllTasks(); len(ts) > 0 {
 		if len(ts) > 12 {
 			ts = ts[len(ts)-12:]
 		}
@@ -443,9 +443,9 @@ func card(s agent.Record, r session.Row, from string, w int, head, ab string, ch
 		}
 		add(field(w, "tasks", strings.Join(ps, nbsp+" "), "", 3))
 	}
-	if len(s.Subagents) > 0 {
+	if subs := s.AllSubagents(); len(subs) > 0 {
 		var ps []string
-		for _, x := range s.Subagents {
+		for _, x := range subs {
 			sn := now
 			if x.Since != "" {
 				sn = int64(jsonx.NumberOr(x.Since, float64(now)))

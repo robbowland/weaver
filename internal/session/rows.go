@@ -182,19 +182,19 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		// conversation's title among its names.
 		r.Title = oneline.Line(t.Shown(s.Title))
 		r.Review = t.UnderReviews()
-		r.Nsub = len(s.Subagents)
+		r.Nsub = len(s.AllSubagents())
 		r.Pid = oneline.Line(string(s.Pid))
 		r.Pstart = oneline.Line(s.ProcStart)
 		r.Sfile = f
 		r.Turn = s.Turn
 		r.Last = oneline.Line(s.LastMessage)
-		d := 0
-		for _, x := range s.Tasks {
+		d, ts := 0, s.AllTasks()
+		for _, x := range ts {
 			if x.Done {
 				d++
 			}
 		}
-		r.Tdone, r.Ttotal = d, len(s.Tasks)
+		r.Tdone, r.Ttotal = d, len(ts)
 		r.File = oneline.Line(filepath.Base(s.File))
 		if s.File == "" {
 			r.File = ""
