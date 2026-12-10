@@ -45,7 +45,7 @@ func TestHookRecordsNoUnknownPid(t *testing.T) {
 func TestBackgroundRunGetsWhatItNeeds(t *testing.T) {
 	h := &hk{Pane: "5", Session: "s", Mode: "sync"}
 	h.Old.Files = []string{"/w/old.go"}
-	if !h.parse(hooks.Input{Event: "PostToolUse", SessionID: "conv", Cwd: "/w", ToolName: "Edit", ToolInput: []byte(`{"file_path":"/w/a.go"}`)}, nil) {
+	if !h.parse(hooks.Input{Event: "PostToolUse", SessionID: "conv", Cwd: "/w", ToolName: "Edit", ToolInput: []byte(`{"file_path":"/w/a.go"}`)}, agent.Record{}) {
 		t.Fatal("not parsed")
 	}
 	b, err := bgRun(h)

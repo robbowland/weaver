@@ -129,8 +129,11 @@ func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me strin
 		release()
 		return 0, Notes{}
 	}
-	st, _ := os.ReadFile(h.sf)
-	if !h.parse(ev, st) || mode == "async" && h.otherConversation(me) {
+	old, err := store.ReadState(h.sf)
+	if err != nil {
+		old = agent.Record{} // none, or not one: it starts afresh
+	}
+	if !h.parse(ev, old) || mode == "async" && h.otherConversation(me) {
 		release()
 		return 0, Notes{}
 	}
@@ -153,9 +156,9 @@ func blockReplaced(e *session.Env, pane mux.PaneID) bool {
 	return b != "" && !rex.StillNames(e.RexDir(), pane, b)
 }
 
-// parse reads the event and the stored state: false when there is no
-// event to fold in.
-func (h *hk) parse(in hooks.Input, st []byte) bool {
+// parse reads the event and takes old, the stored state (none: the zero
+// record): false when there is no event to fold in.
+func (h *hk) parse(in hooks.Input, old agent.Record) bool {
 	h.Sid = oneline.Ctl(in.SessionID)
 	h.Aid = oneline.Ctl(in.AgentID)
 	now := time.Now()
@@ -210,12 +213,7 @@ func (h *hk) parse(in hooks.Input, st []byte) bool {
 	if in.Event == "SessionEnd" {
 		h.EndNew = oneline.Ctl(oneline.Squash(in.Reason, 40))
 	}
-	// The stored state, typed; whether it is this session's.
-	known := jsonx.Decode(jsonx.First(st), &h.Old) == nil
-	if !known {
-		h.Old = agent.Record{}
-	}
-	h.Same = known && h.Old.SessionID == in.SessionID
+	h.Old, h.Same = old, old.SessionID == in.SessionID
 	h.Files = hooks.Files(h.sess().Files, h.File)
 	h.Subagents = hooks.Subagents(h.sess().Subagents, in, h.Aid, h.Now)
 	h.Tasks = hooks.Tasks(h.sess().Tasks, in)
@@ -375,27 +373,35 @@ func (h *hk) sess() agent.Record {
 	return agent.Record{}
 }
 
-// writeState writes the state file from the hook's fields (under its lock).
-func writeState(e *session.Env, h *hk) {
-	pane, _ := cli.Atoi(string(h.Pane))
+// next is the session's record after the event (run), but for what is its
+// pane's (writeState).
+func (h *hk) next() agent.Record {
 	since := h.Since
 	if since == "" {
 		since = "0"
 	}
-	st := agent.Record{Pane: jsonx.Int(pane), Agent: agent.Claude, State: h.State, TS: h.Now, Since: json.Number(since),
+	st := agent.Record{Agent: agent.Claude, State: h.State, TS: h.Now, Since: json.Number(since),
 		Seen: h.Seen, SessionID: h.Sid, ProcStart: h.ProcStart, Title: h.Title, Turn: h.Turn,
 		PromptID: h.PromptID, Transcript: h.Transcript, Cwd: h.Cwd, Root: h.Root, StartCwd: h.Start, ProjectRoot: h.Proj,
 		File: h.File, Prompt: h.Prompt, Waiting: h.Waiting, Pending: h.Pending, LastMessage: h.Last, MarkedRoot: h.Marked,
 		Marker: h.Marker, Background: h.Bg, BackgroundTasks: h.Bgdesc, DoneIDs: h.DoneIDs, EndReason: h.EndReason,
 	}
 	st.Files, st.Subagents, st.Tasks = orEmpty(h.Files), orEmpty(h.Subagents), orEmpty(h.Tasks)
-	st.Forks = h.Old.Forks
 	if p := knownPid(h.Pid); p != "" {
 		st.Pid = json.Number(p)
 	}
 	if h.Doing != "" {
 		st.Doing, st.DoingID = h.Doing, h.DoingID
 	}
+	return st
+}
+
+// writeState writes the state file of the pane's agent (under its lock):
+// its record after the event, in its pane, its forks as they were.
+func writeState(e *session.Env, h *hk) {
+	st := h.next()
+	pane, _ := cli.Atoi(string(h.Pane))
+	st.Pane, st.Forks = jsonx.Int(pane), h.Old.Forks
 	// The life of the Rex session it runs in: a server or session made
 	// again is another, however soon (session's lives.lost).
 	st.Where = e.Where
