@@ -16,7 +16,7 @@ import (
 type Event struct {
 	Name   string // hook_event_name
 	Async  bool   // run by the async hook (only its PreToolUse means a command)
-	Source string // SessionStart's: startup, resume, clear, compact
+	Source string // SessionStart's: startup, resume, clear, compact, fork
 	// Notification's notification_type.
 	Ntype string
 	// The tool call's key (its name and input), what a dialog waits on,
@@ -69,8 +69,10 @@ func Transition(old, sess Record, ev Event) Change {
 	}
 	switch ev.Name {
 	case "SessionStart":
-		// A compaction is not a new start: the agent carries on as it was.
-		if ev.Source == "compact" {
+		// A compaction is not a new start, nor is a conversation's move to
+		// the background (a copy of one has no state yet): the turn under
+		// way carries on as it was.
+		if ev.Source == "compact" || ev.Source == "fork" {
 			n.State = old.State
 			if n.State == "" {
 				n.State = StateIdle

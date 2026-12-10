@@ -73,7 +73,7 @@ func TestCardForksWork(t *testing.T) {
 	now := json.Number(strconv.FormatInt(time.Now().Unix(), 10))
 	st := agent.Record{State: agent.StateIdle, Root: t.TempDir(),
 		Subagents: []agent.Subagent{{ID: "a1", Type: "Explore", Since: now}}, Tasks: []agent.Task{{ID: "1", Subject: "read it"}},
-		Forks: []agent.Fork{{SessionID: "bg", Subagents: []agent.Subagent{{ID: "b1", Type: "Plan", Since: now}},
+		Forks: []agent.Record{{SessionID: "bg", Subagents: []agent.Subagent{{ID: "b1", Type: "Plan", Since: now}},
 			Tasks: []agent.Task{{ID: "1", Subject: "ship it"}}}}}
 	if store.Write(e.ThreadFile("5"), store.Thread{Name: "b", Worktree: st.Root}) != nil || store.Write(e.StateFile("5"), st) != nil {
 		t.Fatal("cannot write the thread")

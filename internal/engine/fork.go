@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"reflect"
 	"slices"
 	"time"
 
@@ -36,7 +35,7 @@ const continuedTail = 256 << 10
 // is r, a fork's: one r knows, or one starting that r's transcript says
 // its conversation continued in?
 func isFork(r agent.Record, ev hooks.Input) bool {
-	if slices.ContainsFunc(r.Forks, func(f agent.Fork) bool { return f.SessionID == ev.SessionID }) {
+	if slices.ContainsFunc(r.Forks, func(f agent.Record) bool { return f.SessionID == ev.SessionID }) {
 		return true
 	}
 	return ev.Event == "SessionStart" && ev.Source == "fork" && continuedIn(r.Transcript, ev.SessionID)
@@ -76,11 +75,14 @@ func continuedIn(f, sid string) bool {
 	return false
 }
 
-// fork folds event ev of a fork into the stored state, under its lock
-// (forkEvent): the pane's agent stays the pane's, its state its own. A
-// prompt of yours to the fork carries your review comments, as one to the
-// agent would: the thread's, each given once, to whichever you prompt.
-func (h *hk) fork(e *session.Env, ev hooks.Input) (int, Notes) {
+// fork folds event ev of a fork, run by process me, into the stored state
+// under its lock. The fork's record takes the steps an agent's does (run),
+// so it has a state, and rings a bell, of its own; its edits move the
+// thread's files and root, as the agent's do; its SessionEnd ends it. The
+// rest of the pane's agent stays as it was. A prompt of yours to the fork
+// carries your review comments, as one to the agent would: the thread's,
+// each given once, to whichever you prompt.
+func (h *hk) fork(e *session.Env, ev hooks.Input, me string) (int, Notes) {
 	release := store.Lock(h.sf)
 	if blockReplaced(e, h.Pane) {
 		release()
@@ -91,53 +93,56 @@ func (h *hk) fork(e *session.Env, ev hooks.Input) (int, Notes) {
 		release()
 		return 0, Notes{}
 	}
-	st := forkEvent(old, ev, time.Now().Unix())
-	if !reflect.DeepEqual(st, old) {
-		bestEffort(store.Write(h.sf, st)) // lost, as the agent's own would be
+	st, i := withFork(old, ev)
+	if i < 0 || h.Mode == "async" && !hooks.AsyncGate(ev, st.Forks[i].State) || !h.parse(ev, st.Forks[i]) {
+		release()
+		return 0, Notes{}
 	}
+	h.run(e, me)
+	if h.State == agent.StateEnded {
+		st.Forks = slices.Delete(st.Forks, i, i+1)
+	} else {
+		st.Forks[i] = h.nextFork()
+	}
+	if h.EvFile != "" {
+		st.Files = hooks.Files(st.Files, h.EvFile)
+		if t, ok := git.FileWorkTree(h.EvFile); ok {
+			st.Root = t
+		}
+	}
+	bestEffort(store.Write(h.sf, st)) // lost, as the agent's own would be
 	release()
-	// A root moved labels the thread's window again; the agent's state,
-	// and so the board's counts and markers, are as they were.
-	if st.Root != old.Root {
-		spawnBg(e, &hk{Pane: h.Pane, SKey: h.SKey, Session: h.Session, RexID: h.RexID, RexHere: h.RexHere,
-			Event: ev.Event, Old: old, Same: true, State: old.State, Title: old.Title, Waiting: old.Waiting,
-			Doing: old.Doing, Marker: old.Marker, MarkDir: old.MarkedRoot, Root: st.Root})
-	}
+	// The label follows the thread's root; its marker is as it was.
+	h.Old.Root, h.Root = old.Root, st.Root
+	h.Old.Marker, h.Old.MarkedRoot, h.Marker, h.MarkDir = old.Marker, old.MarkedRoot, old.Marker, old.MarkedRoot
+	tellChange(e, h)
 	if h.Mode == "sync" && ev.Event == "UserPromptSubmit" && ev.Yours() {
-		return 0, reviewNotes(e, h.Pane, st.Root)
+		return h.rc, reviewNotes(e, h.Pane, st.Root)
 	}
-	return 0, Notes{}
+	return h.rc, Notes{}
 }
 
-// forkEvent is r after event in of its fork: the fork's subagents and
-// tasks, kept as its own; the thread's files and root, which its edits
-// move as the agent's do; its SessionEnd ends it. Nothing else of the
-// agent's changes.
-func forkEvent(r agent.Record, in hooks.Input, now int64) agent.Record {
-	sid := oneline.Ctl(in.SessionID)
+// withFork is the agent's record r with the fork that event ev is of among
+// its forks, and where: one starting joins them, with the turn the agent's
+// conversation moved with. -1 for none: a late event of one that has ended.
+func withFork(r agent.Record, ev hooks.Input) (agent.Record, int) {
+	sid := oneline.Ctl(ev.SessionID)
 	r.Forks = slices.Clone(r.Forks)
-	i := slices.IndexFunc(r.Forks, func(f agent.Fork) bool { return f.SessionID == sid })
-	switch {
-	case in.Event == "SessionEnd":
-		if i >= 0 {
-			r.Forks = slices.Delete(r.Forks, i, i+1)
-		}
-		return r
-	case i < 0 && in.Event == "SessionStart":
-		r.Forks = append(r.Forks, agent.Fork{SessionID: sid})
-		i = len(r.Forks) - 1
-	case i < 0:
-		// A late async event of a fork that has ended.
-		return r
+	if i := slices.IndexFunc(r.Forks, func(f agent.Record) bool { return f.SessionID == sid }); i >= 0 {
+		return r, i
 	}
-	f := &r.Forks[i]
-	f.Subagents = orEmpty(hooks.Subagents(f.Subagents, in, oneline.Ctl(in.AgentID), now))
-	f.Tasks = orEmpty(hooks.Tasks(f.Tasks, in))
-	if file := oneline.Ctl(in.EditFile()); file != "" {
-		r.Files = hooks.Files(r.Files, file)
-		if t, ok := git.FileWorkTree(file); ok {
-			r.Root = t
-		}
+	if ev.Event != "SessionStart" {
+		return r, -1
 	}
-	return r
+	r, f := r.Continued(sid, time.Now().Unix())
+	r.Forks = append(r.Forks, f)
+	return r, len(r.Forks) - 1
+}
+
+// nextFork is next for a fork: the files it edited and the marker are its
+// thread's.
+func (h *hk) nextFork() agent.Record {
+	f := h.next()
+	f.Files, f.Marker, f.MarkedRoot = []string{}, "", ""
+	return f
 }

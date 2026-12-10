@@ -45,16 +45,11 @@ type Record struct {
 	Subagents []Subagent `json:"subagents"`
 	Tasks     []Task     `json:"tasks"`
 	Files     []string   `json:"files"`
-	Forks     []Fork     `json:"forks,omitempty"`
-}
-
-// Fork is a session the agent's conversation continues in, in another
-// process (Claude Code's background session, its hooks run from the
-// agent's pane): its thread's work, with subagents and tasks of its own.
-type Fork struct {
-	SessionID string     `json:"session_id"`
-	Subagents []Subagent `json:"subagents"`
-	Tasks     []Task     `json:"tasks"`
+	// Forks are the sessions the agent's conversation continues in, each in
+	// another process (Claude Code's background session) and its thread's
+	// work: a record of its own, without what is its thread's (the pane, the
+	// life, the files, the marker).
+	Forks []Record `json:"forks,omitempty"`
 }
 
 // Task is one of an agent's tasks (TaskCreated, TaskCompleted).
@@ -89,6 +84,24 @@ func (r Record) Resumed(now int64, w Where) Record {
 		Transcript: r.Transcript, Cwd: r.Cwd, Root: r.Root, StartCwd: r.StartCwd, ProjectRoot: r.ProjectRoot,
 		File: r.File, Prompt: r.Prompt, LastMessage: r.LastMessage, Where: w,
 		Subagents: []Subagent{}, Tasks: r.Tasks, Files: r.Files}
+}
+
+// Continued is r, an agent's, as its conversation goes on in session sid,
+// in another process from now on, and the record that session starts from:
+// the conversation as it stood, with the turn under way, which goes on
+// there and leaves the agent idle.
+func (r Record) Continued(sid string, now int64) (rest, fork Record) {
+	fork = r
+	fork.SessionID = sid
+	fork.Pane, fork.Pid, fork.ProcStart, fork.Where = 0, "", "", Where{}
+	fork.Marker, fork.MarkedRoot, fork.Files, fork.Forks = "", "", nil, nil
+	if r.State != StateWorking && r.State != StateNeedsYou {
+		return r, fork
+	}
+	r.State, r.Since = StateIdle, numberOf(now)
+	r.Waiting, r.Pending, r.Background, r.BackgroundTasks = "", "", 0, ""
+	r.Doing, r.DoingID, r.DoneIDs, r.Subagents = "", "", "", []Subagent{}
+	return r, fork
 }
 
 // AllSubagents are the subagents running now of the agent and of its

@@ -100,7 +100,7 @@ func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me strin
 	// ours.
 	if me != "" && pk.Pid != "" && me != pk.Pid {
 		if old, err := store.ReadState(h.sf); err == nil && isFork(old, ev) {
-			return h.fork(e, ev)
+			return h.fork(e, ev, me)
 		}
 		if process.StillRuns(pk.Pid, pk.Start, nil) {
 			if pk.State != agent.StateEnded {
@@ -414,6 +414,12 @@ func afterWrite(e *session.Env, h *hk) {
 	if h.Event == "SessionStart" {
 		e.ThreadLearns(h.Pane, h.Sid)
 	}
+	tellChange(e, h)
+}
+
+// tellChange starts the background run when the event changed something
+// shown: the dashboards, the labels or a branch marker are to follow.
+func tellChange(e *session.Env, h *hk) {
 	if h.State != h.Old.State || h.Root != h.Old.Root ||
 		h.Waiting != h.Old.Waiting ||
 		h.Title != h.sess().Title || h.Marker != h.Old.Marker || h.MarkDir != h.Old.MarkedRoot || h.Doing != h.sess().Doing ||

@@ -246,7 +246,8 @@ func Subagents(subs []agent.Subagent, in Input, aid string, now int64) []agent.S
 			return []agent.Subagent{}
 		}
 	case "SessionStart":
-		if in.Source != "compact" {
+		// They go on with a conversation moved to the background (fork).
+		if in.Source != "compact" && in.Source != "fork" {
 			return []agent.Subagent{}
 		}
 	}

@@ -22,7 +22,7 @@ func TestResumed(t *testing.T) {
 		Root: "r", StartCwd: "sc", ProjectRoot: "pr", File: "f", Prompt: "pp", Waiting: "w", Pending: "pe",
 		LastMessage: "lm", MarkedRoot: "mr", Marker: "m", Background: 2, BackgroundTasks: "b", Doing: "d",
 		DoingID: "di", DoneIDs: "dd", Where: Where{Server: 1, Session: "session:a"}, EndReason: "e",
-		Subagents: []Subagent{{ID: "a"}}, Tasks: []Task{{ID: "t"}}, Files: []string{"f"}, Forks: []Fork{{SessionID: "bg"}}}
+		Subagents: []Subagent{{ID: "a"}}, Tasks: []Task{{ID: "t"}}, Files: []string{"f"}, Forks: []Record{{SessionID: "bg"}}}
 	w := Where{Server: 7, Session: "session:b"}
 	got := full.Resumed(100, w)
 	rt, gv, fv := reflect.TypeOf(got), reflect.ValueOf(got), reflect.ValueOf(full)

@@ -6,7 +6,9 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/mux"
+	"github.com/robbowland/weaver/internal/store"
 )
 
 // deadPid is the pid of a process that has exited.
@@ -17,6 +19,20 @@ func deadPid(t *testing.T) int {
 		t.Fatal(err)
 	}
 	return c.Process.Pid
+}
+
+// A state that names no agent (one being started again) still names none
+// when its agent's conversation goes on in the background, in a process
+// whose pid its record keeps.
+func TestPeekReadsNoFork(t *testing.T) {
+	f := t.TempDir() + "/rex-w_5.json"
+	st := agent.Record{State: agent.StateIdle, TS: 7, Forks: []agent.Record{{State: agent.StateWorking, TS: 9, Pid: "42", ProcStart: "then"}}}
+	if err := store.Write(f, st); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := Peek(f), (Peeked{State: agent.StateIdle, TS: 7}); got != want {
+		t.Errorf("Peek = %+v, want the agent's own %+v", got, want)
+	}
 }
 
 // A panel recorded with a pid of 0 (one the multiplexer did not say) has

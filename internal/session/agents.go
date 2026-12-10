@@ -30,9 +30,11 @@ var (
 
 // Peek is the stored state's state, pid, start and time, read from its
 // first line without parsing it: what a hook and a sweep need of every
-// state file, fast.
+// state file, fast. Its agent's own, never a fork's: one taken for the
+// agent's pid would, once it had gone, close the thread.
 func Peek(sf string) Peeked {
 	l, _ := files.FirstLine(sf)
+	l, _, _ = strings.Cut(l, `"forks":[`)
 	var p Peeked
 	if m := rePkState.FindStringSubmatch(l); m != nil {
 		p.State = agent.State(m[1])

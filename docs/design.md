@@ -54,7 +54,7 @@ Readers must ignore fields they don't know and tolerate missing ones.
 | `server` | int | the pid of the Rex server the agent runs on; a server started again is another, however soon, so its threads count as lost |
 | `rex_session` | string | the id of its Rex session; a session quit and made again is another. With `server`, the life of the session it runs in (`agent.Where`); a resumed state takes the life of the session its pane runs in as the pane starts (`wvr _agent`), before any hook |
 | `end_reason` | string | after SessionEnd, its `reason` (`prompt_input_exit`, `clear`, `logout`, `other`, ...); absent before |
-| `forks` | [{session_id, subagents, tasks}] | the sessions its conversation goes on in after you moved it to the background: Claude Code's daemon runs each, its hooks from this pane, and this agent's transcript names it (`continued-in`) as its SessionStart (`source` `fork`) comes; each one's subagents and tasks, kept as `subagents` and `tasks` are; its SessionEnd removes it. Its events change nothing else of the agent's; absent when none |
+| `forks` | [record] | the sessions its conversation goes on in after you moved it to the background: Claude Code's daemon runs each, its hooks from this pane, and this agent's transcript names it (`continued-in`) as its SessionStart (`source` `fork`) comes. Each is a record of these fields, with a state and a bell of its own, but for what is its thread's: its `pane`, `server`, `rex_session`, `files`, `marker` and `marked_root` are empty. It starts as the conversation stood, with the turn under way, which Claude Code goes on with there; that leaves the agent idle. Its SessionEnd removes it. Its later events change only the agent's `root` and `files`; absent when none |
 
 ## Threads
 
