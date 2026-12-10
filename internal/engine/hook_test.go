@@ -357,6 +357,19 @@ func TestHookAgentViewSpeaksOfItsSessions(t *testing.T) {
 	}
 }
 
+// While a thread's agent is started again (wvr restart: its state names no
+// agent till the new one's first event), its conversation in the
+// background goes on as its fork, never as the pane's new agent.
+func TestHookInTheBackgroundAsTheAgentRestarts(t *testing.T) {
+	e, _, bg, send := moved(t)
+	e.Restarting(e.StateFile("5"))
+	send(bg, "bg", `"hook_event_name":"UserPromptSubmit","prompt":"wave"`)
+	st, _ := store.ReadState(e.StateFile("5"))
+	if st.SessionID != "c" || st.Pid != "" || len(st.Forks) != 1 || st.Forks[0].Prompt != "wave" {
+		t.Errorf("the pane's agent: %q, pid %q, forks %+v; want c, none yet, bg with its prompt", st.SessionID, st.Pid, st.Forks)
+	}
+}
+
 // Where an agent works, its root (which its window's label, its review
 // panel and its Worktrunk marker follow), as its cwd and edits move it. A
 // cd that sticks moves it into another work tree, and back home (its

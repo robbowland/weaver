@@ -94,14 +94,16 @@ func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me strin
 	h.sf = e.StateFile(pane)
 	pk := session.Peek(h.sf)
 	// Another process than this pane's agent: its conversation going on in
-	// the background (a fork), whatever became of the agent, is its
-	// thread's; a session nested in the agent (claude -p, an SDK script)
-	// inherits its pane: while the pane's own agent runs, its events are not
-	// ours.
-	if me != "" && pk.Pid != "" && me != pk.Pid {
+	// the background (a fork) is its thread's, whatever became of the agent,
+	// and while it is started again (its state naming none yet).
+	if me != "" && me != pk.Pid {
 		if old, err := store.ReadState(h.sf); err == nil && isFork(old, ev) {
 			return h.fork(e, ev, me)
 		}
+	}
+	// A session nested in the agent (claude -p, an SDK script) inherits its
+	// pane: while the pane's own agent runs, its events are not ours.
+	if me != "" && pk.Pid != "" && me != pk.Pid {
 		if process.StillRuns(pk.Pid, pk.Start, nil) {
 			if pk.State != agent.StateEnded {
 				return 0, Notes{}
