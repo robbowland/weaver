@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
@@ -128,55 +129,21 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		if s.State == agent.StateEnded && !p.Exited {
 			continue
 		}
-		// Claude Code's own session file says more than the hooks can:
-		// a long tool you approved is work, an unreported dialog needs
-		// you, quiet after Esc is interrupted.
-		var c *claudeSession
-		if c0, ok := live[string(s.Pid)]; ok && c0.SessionID == s.SessionID && !p.Exited {
-			c = &c0
+		if !p.Exited {
+			s = refined(s, live, now)
 		}
-		cu, cst, cwait := 0.0, "", ""
-		if c != nil {
-			cu, cst, cwait = math.Floor(c.StatusUpdatedAt/1000), c.Status, c.WaitingFor
-		}
-		st0 := s.State
-		if st0 == "" {
-			st0 = agent.StateIdle
-		}
-		st := st0
-		changed := false
-		since := jsonx.NumberOr(s.Since, 0)
-		switch {
-		case c == nil:
-		case st0 == agent.StateNeedsYou && cst == "busy" && cu > since:
-			st, changed = agent.StateWorking, true
-		case st0 != agent.StateNeedsYou && cst == "waiting" && !(float64(s.TS) > cu):
-			st, changed = agent.StateNeedsYou, st0 != agent.StateNeedsYou
-		case st0 == agent.StateWorking && cst == "idle" && s.Background == 0 && cu > float64(s.TS) && float64(now)-cu > 3:
-			st, changed = agent.StateInterrupted, true
-		}
-		r := Row{Pane: paneOfNum(s.Pane), Window: p.Window, Session: p.Session, State: agent.State(oneline.Line(string(st)))}
+		r := Row{Pane: paneOfNum(s.Pane), Window: p.Window, Session: p.Session,
+			State: agent.State(oneline.Line(string(cmp.Or(s.State, agent.StateIdle))))}
 		// Where it is: as its agent said, else its thread's worktree (an
 		// agent restarted, or brought back, before it has said).
 		r.Root = oneline.Line(cmp.Or(s.Root, s.Cwd, t.Worktree))
-		switch {
-		case changed:
-			r.Since = int64(cu)
-		case s.Since != "":
+		r.Since = s.TS
+		if s.Since != "" {
 			r.Since = int64(jsonx.NumberOr(s.Since, 0))
-		default:
-			r.Since = s.TS
 		}
 		r.Seen = s.Seen
 		r.Prompt = oneline.Line(s.Prompt)
-		if st == agent.StateNeedsYou && st0 != agent.StateNeedsYou {
-			r.Waiting = "input"
-			if cwait != "" {
-				r.Waiting = oneline.Line(cwait)
-			}
-		} else {
-			r.Waiting = oneline.Line(s.Waiting)
-		}
+		r.Waiting = oneline.Line(s.Waiting)
 		r.Bg = s.Background
 		// What its thread is shown as (store.Thread.Shown), its
 		// conversation's title among its names.
@@ -326,6 +293,30 @@ type claudeSession struct {
 	StatusUpdatedAt float64    `json:"statusUpdatedAt"` // epoch ms
 	WaitingFor      string     `json:"waitingFor"`
 	ProcStart       string     `json:"procStart"`
+}
+
+// refined is s as Claude Code's own session file has it (live: claudeLive),
+// which says more than the hooks can: a long tool you approved is work, a
+// dialog no hook reported needs you, quiet after Esc is interrupted. s as
+// it is when it has none.
+func refined(s agent.Record, live map[string]claudeSession, now int64) agent.Record {
+	c, ok := live[string(s.Pid)]
+	if !ok || c.SessionID != s.SessionID {
+		return s
+	}
+	changed := math.Floor(c.StatusUpdatedAt / 1000)
+	switch {
+	case s.State == agent.StateNeedsYou && c.Status == "busy" && changed > jsonx.NumberOr(s.Since, 0):
+		s.State = agent.StateWorking
+	case s.State != agent.StateNeedsYou && c.Status == "waiting" && changed >= float64(s.TS):
+		s.State, s.Waiting = agent.StateNeedsYou, cmp.Or(c.WaitingFor, "input")
+	case s.State == agent.StateWorking && c.Status == "idle" && s.Background == 0 && changed > float64(s.TS) && float64(now)-changed > 3:
+		s.State = agent.StateInterrupted
+	default:
+		return s
+	}
+	s.Since = json.Number(strconv.FormatInt(int64(changed), 10))
+	return s
 }
 
 // ClaudeRunning are the conversations Claude Code runs on this machine,
