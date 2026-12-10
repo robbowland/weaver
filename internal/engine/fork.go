@@ -109,7 +109,8 @@ func (h *hk) fork(e *session.Env, ev hooks.Input, me string) (int, Notes) {
 	if h.State == agent.StateEnded {
 		st.Forks = slices.Delete(st.Forks, i, i+1)
 	} else {
-		st.Forks[i] = h.nextFork()
+		st.Forks[i] = h.next()
+		st.Forks[i].Files = []string{} // its thread's
 	}
 	if h.EvFile != "" {
 		st.Files = hooks.Files(st.Files, h.EvFile)
@@ -117,11 +118,11 @@ func (h *hk) fork(e *session.Env, ev hooks.Input, me string) (int, Notes) {
 			st.Root = t
 		}
 	}
+	h.mark(&st)
 	bestEffort(store.Write(h.sf, st)) // lost, as the agent's own would be
 	release()
-	// The label follows the thread's root; its marker is as it was.
-	h.Old.Root, h.Root = old.Root, st.Root
-	h.Old.Marker, h.Old.MarkedRoot, h.Marker, h.MarkDir = old.Marker, old.MarkedRoot, old.Marker, old.MarkedRoot
+	// The label and the marker are the thread's: they follow its root.
+	h.Root, h.Old.Root, h.Old.Marker, h.Old.MarkedRoot = st.Root, old.Root, old.Marker, old.MarkedRoot
 	tellChange(e, h)
 	if h.Mode == "sync" && ev.Event == "UserPromptSubmit" && ev.Yours() {
 		return h.rc, reviewNotes(e, h.Pane, st.Root)
@@ -148,12 +149,4 @@ func withFork(r agent.Record, ev hooks.Input) (agent.Record, int) {
 	}
 	r.Forks = append(r.Forks, f)
 	return r, len(r.Forks) - 1
-}
-
-// nextFork is next for a fork: the files it edited and the marker are its
-// thread's.
-func (h *hk) nextFork() agent.Record {
-	f := h.next()
-	f.Files, f.Marker, f.MarkedRoot = []string{}, "", ""
-	return f
 }

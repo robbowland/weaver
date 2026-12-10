@@ -59,12 +59,12 @@ type hk struct {
 	Subagents []agent.Subagent `json:"-"`
 	Tasks     []agent.Task     `json:"-"`
 
-	State                                                             agent.State
-	Root, EvFile, Start, Proj, Since, Waiting, Pending, Last          string
-	Marked, Marker, MarkDir, Bgdesc, Pid, ProcStart, Title, EndReason string
-	Turn, Bg                                                          int
-	Seen                                                              bool
-	Moved                                                             bool
+	State                                                     agent.State
+	Root, EvFile, Start, Proj, Since, Waiting, Pending, Last  string
+	Marker, MarkDir, Bgdesc, Pid, ProcStart, Title, EndReason string
+	Turn, Bg                                                  int
+	Seen                                                      bool
+	Moved                                                     bool
 	// What it is running now (a Bash command, from the async PreToolUse
 	// until its PostToolUse), that one's tool_use_id, and the ids of the
 	// last tools that finished (an async PreToolUse may land after them).
@@ -343,13 +343,6 @@ func (h *hk) run(e *session.Env, me string) {
 	h.EndReason, h.rc = n.EndReason, ch.Bell
 	h.Since, h.Seen = n.Since.String(), n.Seen
 	h.Last, h.Prompt, h.File, h.Title, h.PromptID, h.Transcript = n.LastMessage, n.Prompt, n.File, n.Title, n.PromptID, n.Transcript
-	// Worktrunk branch markers, like its own Claude Code plugin sets for the
-	// session's start directory, but on the worktree the agent is really in.
-	h.Marker = n.Marker
-	if os.Getenv("WEAVER_WT_MARKERS") != "0" && h.Marker != "" && h.Root != h.Proj && files.Exists(h.Root+"/.git") {
-		h.MarkDir = h.Root
-	}
-	h.Marked = h.MarkDir
 }
 
 func (h *hk) oPid() string { return string(h.Old.Pid) }
@@ -393,8 +386,8 @@ func (h *hk) next() agent.Record {
 	st := agent.Record{Agent: agent.Claude, State: h.State, TS: h.Now, Since: json.Number(since),
 		Seen: h.Seen, SessionID: h.Sid, ProcStart: h.ProcStart, Title: h.Title, Turn: h.Turn,
 		PromptID: h.PromptID, Transcript: h.Transcript, Cwd: h.Cwd, Root: h.Root, StartCwd: h.Start, ProjectRoot: h.Proj,
-		File: h.File, Prompt: h.Prompt, Waiting: h.Waiting, Pending: h.Pending, LastMessage: h.Last, MarkedRoot: h.Marked,
-		Marker: h.Marker, Background: h.Bg, BackgroundTasks: h.Bgdesc, DoneIDs: h.DoneIDs, EndReason: h.EndReason,
+		File: h.File, Prompt: h.Prompt, Waiting: h.Waiting, Pending: h.Pending, LastMessage: h.Last,
+		Background: h.Bg, BackgroundTasks: h.Bgdesc, DoneIDs: h.DoneIDs, EndReason: h.EndReason,
 	}
 	st.Files, st.Subagents, st.Tasks = orEmpty(h.Files), orEmpty(h.Subagents), orEmpty(h.Tasks)
 	if p := knownPid(h.Pid); p != "" {
@@ -415,7 +408,23 @@ func writeState(e *session.Env, h *hk) {
 	// The life of the Rex session it runs in: a server or session made
 	// again is another, however soon (session's lives.lost).
 	st.Where = e.Where
+	h.mark(&st)
 	bestEffort(store.Write(h.sf, st))
+}
+
+// mark gives thread st its Worktrunk branch marker, the cell of the state
+// it shows (none once that is ended), and has the background run set it:
+// like the one Worktrunk's own Claude Code plugin sets for the session's
+// start directory, but on the worktree the thread really works in.
+func (h *hk) mark(st *agent.Record) {
+	st.Marker, st.MarkedRoot = "", ""
+	if s := st.Lead().State; s != agent.StateEnded {
+		st.Marker = s.Cell()
+	}
+	if os.Getenv("WEAVER_WT_MARKERS") != "0" && st.Marker != "" && st.Root != st.ProjectRoot && files.Exists(st.Root+"/.git") {
+		st.MarkedRoot = st.Root
+	}
+	h.Marker, h.MarkDir = st.Marker, st.MarkedRoot
 }
 
 // afterWrite: what a new session teaches its thread, and the background

@@ -58,7 +58,7 @@ const lateWindow = 10
 // is this session's, else empty). Only the members the state machine owns
 // are set: state, what it waits on, background work, the command it runs,
 // why it ended, since and seen, its last reply, prompt, file, title, turn's
-// prompt_id, transcript and Worktrunk marker.
+// prompt_id and transcript.
 func Transition(old, sess Record, ev Event) Change {
 	n := Record{
 		Waiting: old.Waiting, Pending: old.Pending, Background: old.Background, BackgroundTasks: old.BackgroundTasks,
@@ -261,10 +261,6 @@ func Transition(old, sess Record, ev Event) Change {
 	n.Transcript = ev.Transcript
 	if n.Transcript == "" {
 		n.Transcript = sess.Transcript
-	}
-	// Worktrunk's branch marker: the state's cell, none once it ended.
-	if n.State != StateEnded {
-		n.Marker = n.State.Cell()
 	}
 	return Change{n, bell}
 }

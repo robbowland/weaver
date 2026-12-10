@@ -104,9 +104,6 @@ func TestTransition(t *testing.T) {
 		if !c.keepSince && (n.Since != "1000" || n.Seen) {
 			t.Errorf("%s: a new state starts now, unseen: since %q seen %v", c.name, n.Since, n.Seen)
 		}
-		if (n.State == StateEnded) != (n.Marker == "") {
-			t.Errorf("%s: marker %q for %s", c.name, n.Marker, n.State)
-		}
 	}
 }
 

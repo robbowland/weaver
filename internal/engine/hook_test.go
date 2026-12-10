@@ -370,6 +370,29 @@ func TestHookInTheBackgroundAsTheAgentRestarts(t *testing.T) {
 	}
 }
 
+// The Worktrunk marker is the state the thread shows, on the worktree it
+// works in: its conversation's in the background while that leads, the
+// agent's again once it has ended.
+func TestHookMarkerInTheBackground(t *testing.T) {
+	e, _, bg, send := moved(t)
+	wt, _ := filepath.EvalSymlinks(t.TempDir())
+	if err := os.Mkdir(wt+"/.git", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ ev, marker string }{
+		{`"hook_event_name":"UserPromptSubmit","prompt":"wave"`, agent.CellWorking},
+		{`"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"` + wt + `/a.go"}`, agent.CellWorking},
+		{`"hook_event_name":"Stop"`, agent.CellDone},
+		{`"hook_event_name":"SessionEnd","reason":"other"`, agent.CellIdle},
+	} {
+		send(bg, "bg", c.ev)
+		st, _ := store.ReadState(e.StateFile("5"))
+		if st.Marker != c.marker || st.Root == wt && st.MarkedRoot != wt {
+			t.Errorf("after %s: marker %s on %q, want %s on its root %q", c.ev, st.Marker, st.MarkedRoot, c.marker, st.Root)
+		}
+	}
+}
+
 // Where an agent works, its root (which its window's label, its review
 // panel and its Worktrunk marker follow), as its cwd and edits move it. A
 // cd that sticks moves it into another work tree, and back home (its
