@@ -67,22 +67,29 @@ func (e *Env) ThreadRecords() ([]ThreadRecord, error) {
 			return nil, err
 		}
 		for _, f := range paths {
-			if seen[f] {
+			if seen[f.path] {
 				continue
 			}
-			r, err := e.readThreadRecord(f)
+			r, err := f.read()
 			if err != nil {
 				return nil, err
 			}
 			records = append(records, r)
-			seen[f] = true
+			seen[f.path] = true
 		}
 	}
 	return records, nil
 }
 
-func (e *Env) threadRecordFiles() ([]string, error) {
-	var paths []string
+// A lost record contains its state. Pane and opening records keep it
+// beside the thread, once the agent has reported.
+type threadFile struct {
+	path, state string
+	pane        bool
+}
+
+func (e *Env) threadRecordFiles() ([]threadFile, error) {
+	var paths []threadFile
 	opening := filepath.Join(e.StateDir, "new")
 	for _, dir := range []string{e.StateDir, e.LostDir, opening} {
 		entries, err := os.ReadDir(dir)
@@ -98,11 +105,12 @@ func (e *Env) threadRecordFiles() ([]string, error) {
 			case e.StateDir:
 				orphan := filepath.Ext(f) == ".closing" && !files.Exists(strings.TrimSuffix(f, ".closing")+".thread")
 				if filepath.Ext(f) == ".thread" || orphan {
-					paths = append(paths, f)
+					state := strings.TrimSuffix(f, filepath.Ext(f)) + ".json"
+					paths = append(paths, threadFile{path: f, state: state, pane: true})
 				}
 			case e.LostDir:
 				if filepath.Ext(f) == ".json" {
-					paths = append(paths, f)
+					paths = append(paths, threadFile{path: f})
 				}
 			case opening:
 				if !entry.IsDir() {
@@ -113,8 +121,11 @@ func (e *Env) threadRecordFiles() ([]string, error) {
 					return nil, err
 				}
 				for _, d := range pending {
-					if d.Name() == "thread.json" || d.Name() == "lost.json" {
-						paths = append(paths, filepath.Join(f, d.Name()))
+					switch d.Name() {
+					case "thread.json":
+						paths = append(paths, threadFile{path: f + "/thread.json", state: f + "/state.json"})
+					case "lost.json":
+						paths = append(paths, threadFile{path: f + "/lost.json"})
 					}
 				}
 			}
@@ -123,24 +134,20 @@ func (e *Env) threadRecordFiles() ([]string, error) {
 	return paths, nil
 }
 
-func (e *Env) readThreadRecord(f string) (ThreadRecord, error) {
-	var r ThreadRecord
-	var state string
-	switch {
-	case filepath.Dir(f) == e.StateDir:
-		r.PaneFile = f
-		state = strings.TrimSuffix(f, filepath.Ext(f)) + ".json"
-	case filepath.Base(f) == "thread.json" && filepath.Dir(f) != e.LostDir:
-		state = filepath.Join(filepath.Dir(f), "state.json")
-	default:
-		lo, err := store.ReadLost(f)
+func (f threadFile) read() (ThreadRecord, error) {
+	if f.state == "" {
+		lo, err := store.ReadLost(f.path)
 		return ThreadRecord{Thread: lo.Thread, ResumeDir: lo.Dir(), Lost: true}, err
 	}
-	th, err := store.ReadThread(f)
+	var r ThreadRecord
+	if f.pane {
+		r.PaneFile = f.path
+	}
+	th, err := store.ReadThread(f.path)
 	if err != nil {
 		return r, err
 	}
-	st, err := store.ReadState(state)
+	st, err := store.ReadState(f.state)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return r, err
 	}

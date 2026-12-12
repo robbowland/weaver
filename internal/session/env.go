@@ -42,7 +42,7 @@ func Load() *Env {
 	if state == "" {
 		state = home + "/.local/state"
 	}
-	e.StateDir = state + "/weaver"
+	e.StateDir = filepath.Join(state, "weaver")
 	e.LostDir = e.StateDir + "/lost"
 	e.SockDir = "/tmp/weaver-" + strconv.Itoa(os.Getuid())
 	e.ClaudeDir = adapter.ClaudeDir()

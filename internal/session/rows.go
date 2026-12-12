@@ -502,7 +502,7 @@ func (e *Env) LoseThread(f string) {
 		return
 	}
 	th, err := store.ReadThread(f)
-	if err == nil && !e.keepLost(KeyOfFile(f), agent.Record{}, th) {
+	if err != nil || !e.keepLost(KeyOfFile(f), agent.Record{}, th) {
 		return
 	}
 	removePaneFiles(b)

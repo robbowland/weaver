@@ -106,8 +106,10 @@ func TestSweepWorktrees(t *testing.T) {
 func TestSweepKeepsCheckoutsThroughResume(t *testing.T) {
 	ownWorktrunk(t)
 	repo, wt := ghRepo(t)
-	dir := t.TempDir()
-	e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost"}}
+	rextest.NoRex(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir()+"/")
+	e := Load()
+	dir := e.StateDir
 	for _, d := range []string{e.LostDir, dir + "/new/rex-a_1", dir + "/new/rex-b_2"} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
@@ -166,6 +168,41 @@ func TestRemovalWaitsForReadableThreadRecords(t *testing.T) {
 	}
 	if _, err := e.removeWorktree(wt, repo, io.Discard); err == nil || !files.Exists(wt) {
 		t.Errorf("did not retain checkout with unreadable records: %v", err)
+	}
+}
+
+func TestGCDefersRemovalOnUnreadableRecords(t *testing.T) {
+	ownWorktrunk(t)
+	rextest.Server(t, rex.Bin())
+	for _, name := range []string{"rex-gone_1.thread", "rex-gone_1.json", "lost/rex-gone_thread-1.json"} {
+		t.Run(name, func(t *testing.T) {
+			repo, wt := ghRepo(t)
+			dir := t.TempDir()
+			e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost", SockDir: dir + "/sock"}}
+			if err := os.MkdirAll(e.LostDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			old := time.Now().Add(-40 * 24 * time.Hour)
+			e.editWorktrees(func([]madeWorktree) []madeWorktree {
+				return []madeWorktree{{wt, repo, old.Unix()}}
+			})
+			if name == "rex-gone_1.json" {
+				if err := store.Write(dir+"/rex-gone_1.thread", store.Thread{Worktree: wt}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f := dir + "/" + name
+			if err := os.WriteFile(f, []byte("{"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(f, old, old); err != nil {
+				t.Fatal(err)
+			}
+			e.Sweep()
+			if !files.Exists(f) || !files.Exists(wt) {
+				t.Errorf("GC retained record %v, checkout %v", files.Exists(f), files.Exists(wt))
+			}
+		})
 	}
 }
 

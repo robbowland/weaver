@@ -117,7 +117,7 @@ func (e *Env) gcFiles() {
 		if st, err := os.Lstat(f); err != nil || !st.Mode().IsRegular() || time.Since(st.ModTime()) <= month {
 			continue
 		}
-		if l, err := store.ReadLost(f); err == nil && l.Held > 0 {
+		if l, err := store.ReadLost(f); err != nil || l.Held > 0 {
 			continue
 		}
 		os.Remove(f)

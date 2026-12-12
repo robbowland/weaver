@@ -119,7 +119,7 @@ func (l *lives) lostCheck(f string) (lost, known bool) {
 	}
 	s, err := store.ReadState(f)
 	if err != nil {
-		return false, true
+		return false, false
 	}
 	if endedOnPurpose(s.EndReason) {
 		// You ended its agent (its pane kept, shown exited): a thread
