@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/mux"
@@ -148,6 +149,20 @@ func TestHeldThreadSelectors(t *testing.T) {
 	}
 	if left := e.LostRows(); len(left) != 1 || left[0].Sid != rows[0].Sid {
 		t.Fatalf("adopted the wrong thread: %+v", left)
+	}
+	// Rex opened the pane, but its sleeping command never took the hold.
+	pending := e.openingRecords()
+	if len(pending) != 1 {
+		t.Fatalf("expected one pending resume, got %v", pending)
+	}
+	dir := filepath.Dir(pending[0])
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(dir, old, old); err != nil {
+		t.Fatal(err)
+	}
+	e.GC()
+	if saved, err := store.ReadLost(dir + "/lost.json"); err != nil || saved.Held == 0 || saved.State.SessionID != rows[1].Sid {
+		t.Errorf("interrupted resume lost the selected hold: %q, %v", saved.State.SessionID, err)
 	}
 }
 

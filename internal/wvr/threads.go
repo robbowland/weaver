@@ -667,6 +667,11 @@ func (e *Env) AgentPane(tok string) error {
 	if err != nil {
 		return err
 	}
+	st, err := store.ReadState(d + "/state.json")
+	if err != nil {
+		return err
+	}
+	st.Pane, st.Where = pn, e.Where
 	// Retire a previous server's records before reusing its pane number.
 	// A restart in this session keeps the panel bound to the thread.
 	sf := e.StateFile(pane)
@@ -676,11 +681,10 @@ func (e *Env) AgentPane(tok string) error {
 	if err := store.Write(e.ThreadFile(pane), th); err != nil {
 		return err
 	}
-	if st, err := store.ReadState(d + "/state.json"); err == nil {
-		st.Pane, st.Where = pn, e.Where
-		// Without it the agent's first hook starts its state afresh.
-		bestEffort(store.Write(sf, st))
+	if err := store.Write(sf, st); err != nil {
+		return err
 	}
+	// Only the receiving pane knows when both records are in place.
 	os.RemoveAll(d)
 	return e.resumeAgent(th, sid)
 }
@@ -760,7 +764,6 @@ func (e *Env) threadRestore(lf string, nofocus bool) (string, error) {
 	} else {
 		var msg string
 		if msg, err = e.threadReopen(tok, lo, nofocus); err == nil {
-			os.Remove(d + "/lost.json")
 			return msg, nil
 		}
 	}

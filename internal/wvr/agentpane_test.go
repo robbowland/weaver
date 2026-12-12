@@ -60,6 +60,28 @@ func TestStandaloneReviewOnStartAndResume(t *testing.T) {
 	}
 }
 
+func TestResumeKeepsTheHandoffUntilStateIsSaved(t *testing.T) {
+	e := &Env{&session.Env{StateDir: t.TempDir(), MyPane: "5", SKey: "rex-test"}}
+	d := e.opening("9")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	th := store.Thread{Agent: agent.Claude, Cmd: e.StateDir + "/absent", SessionID: "conv"}
+	if err := e.writeResume(d, th, agent.Record{SessionID: "conv"}, "conv"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(d+"/lost.json", store.Lost{Thread: th, Held: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// A directory in the way prevents installing the state file.
+	if err := os.Mkdir(e.StateFile(e.MyPane), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.AgentPane("9"); err == nil || !files.Exists(d+"/lost.json") {
+		t.Errorf("failed state write consumed the hold: %v", err)
+	}
+}
+
 // An unreadable handoff proves neither the agent nor its review mode.
 // Never consume it or substitute another CLI.
 func TestAgentPaneKeepsUnreadableHandoff(t *testing.T) {
