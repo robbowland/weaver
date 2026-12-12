@@ -750,5 +750,10 @@ python3 and Rex:
   through alt+1, rename (weaver's, and Rex's of the thread's session), hold
   and resume, a Rex restart and quit.
 
-`test/hooks.sh` and `test/rex.sh` need rex, and skip without it (CI has
-none).
+With `rex` on PATH, `test/run.sh` also runs `bash test/recovery.sh`.
+Run that command on its own to check that a failed state write leaves
+the handoff available for recovery. It runs the Go test without a cached
+result and fails if the test skips or never runs.
+
+Without `rex` on PATH, as in CI, `test/run.sh` runs the Go and conformance
+suites and lists the Rex checks it skips.
