@@ -72,28 +72,34 @@ type Row struct {
 // whose agent has not reported yet. Agents gone (their pane closed, or their
 // process dead without a SessionEnd) are retired on the way. Its second
 // value is the time the rows were made (epoch s). None when Rex does not
-// say which panes the session has (AgentRowsKnown says that apart).
+// say which panes the session has.
 func (e *Env) AgentRows() ([]Row, int64) {
-	rows, now, _ := e.AgentRowsKnown()
+	rows, _, now, _ := e.agentRows()
 	return rows, now
 }
 
-// AgentRowsKnown also reports whether Rex listed the panes and Weaver
-// could read their records. Quit needs a complete list for recovery.
-func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
-	now := time.Now().Unix()
+// QuitRows includes threads whose agent ended before Rex reported the
+// pane exited. Recovery needs those even while the board hides them.
+// The last result says whether Rex and the records gave a complete list.
+func (e *Env) QuitRows() ([]Row, int64, bool) {
+	rows, ending, now, complete := e.agentRows()
+	return append(rows, ending...), now, complete
+}
+
+func (e *Env) agentRows() (rows, ending []Row, now int64, complete bool) {
+	now = time.Now().Unix()
 	entries, err := os.ReadDir(e.StateDir)
 	if err != nil {
-		return nil, now, errors.Is(err, os.ErrNotExist)
+		return nil, nil, now, errors.Is(err, os.ErrNotExist)
 	}
 	jsons := e.sessionFiles(entries, "json")
 	threads := e.sessionFiles(entries, "thread")
 	if len(jsons)+len(threads) == 0 {
-		return nil, now, true
+		return nil, nil, now, true
 	}
 	panes, ok := e.Panes()
 	if !ok {
-		return nil, now, false
+		return nil, nil, now, false
 	}
 	byID := map[mux.PaneID]*mux.Pane{}
 	trusted := e.MyPane == ""
@@ -109,14 +115,13 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 	for _, f := range jsons {
 		have[f] = true
 	}
-	var rows []Row
 	type gone struct {
 		f, pid, start string
 		st            agent.State
 	}
 	var gones []gone
 	var pids []int
-	complete := true
+	complete = true
 	for _, f := range jsons {
 		s, err := store.ReadState(f)
 		if err != nil {
@@ -138,9 +143,10 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		if terr != nil && !errors.Is(terr, os.ErrNotExist) {
 			complete = false
 		}
-		// An agent that ended in a pane that runs on (an adopted shell's) is
-		// gone from the board; one whose pane it left is shown, exited.
 		if s.State == agent.StateEnded && !p.Exited {
+			if t.Num > 0 && endedOnPurpose(s.EndReason) {
+				ending = append(ending, Row{Pane: p.ID, Tnum: t.Num, State: s.State, Sfile: f})
+			}
 			continue
 		}
 		e.dropGoneForks(f, &s)
@@ -259,7 +265,7 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		out = append(out, r)
 	}
 	rollUp(out)
-	return out, now, complete
+	return out, ending, now, complete
 }
 
 // dropGoneForks takes out of state s, file f's, the conversations in the

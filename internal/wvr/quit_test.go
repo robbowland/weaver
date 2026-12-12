@@ -14,6 +14,28 @@ import (
 	"github.com/robbowland/weaver/internal/store"
 )
 
+// SessionEnd can reach Weaver before Rex reports the pane exited.
+func TestQuitKeepsAnAgentEndingInARunningPane(t *testing.T) {
+	e, p, _, proc := closing(t)
+	if !store.UpdateState(e.StateFile(p), func(st *agent.Record) {
+		st.State, st.EndReason = agent.StateEnded, "prompt_input_exit"
+	}) {
+		t.Fatal("could not record SessionEnd")
+	}
+	if rows, _ := e.AgentRows(); len(rows) != 0 {
+		t.Fatal("the board still shows an agent that ended in a running pane")
+	}
+	if err := e.Quit([]string{"--yes"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = proc.Process.Kill()
+	_ = proc.Wait()
+	e.GC()
+	if records := lostRecords(t, e); len(records) != 1 || records[0].State.SessionID != "conv" {
+		t.Errorf("threads recovered after quit: %+v", records)
+	}
+}
+
 // Ctrl q quits at once when quitting would cost nothing; while an agent
 // works, a helper works or it waits on you, or an agent's background
 // tasks or subagents run on after its turn (Esc stopped the turn, not

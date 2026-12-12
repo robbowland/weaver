@@ -172,7 +172,10 @@ func (e *Env) KeepExited(rows []Row) (undo func(), err error) {
 		}
 	}
 	for _, r := range rows {
-		if r.Tnum == 0 || !r.Exited || !strings.HasSuffix(r.Sfile, ".json") {
+		if r.Tnum == 0 || !strings.HasSuffix(r.Sfile, ".json") {
+			continue
+		}
+		if !r.Exited && r.State != agent.StateEnded {
 			continue
 		}
 		var reason string

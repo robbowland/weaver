@@ -96,7 +96,7 @@ func (e *Env) Popup(args []string) error {
 		// say what runs); else it quits at once: the threads come back,
 		// and a question asked every time becomes a reflex
 		// (docs/decisions.md).
-		rows, now, known := e.AgentRowsKnown()
+		rows, now, known := e.QuitRows()
 		if work, bg, editing := e.quitLoses(rows, now); !known || work+bg+editing > 0 {
 			return e.cardPopup("quit")
 		}

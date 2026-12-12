@@ -1582,7 +1582,7 @@ func (e *Env) Quit(args []string) error {
 	if err := e.toWeaverSession(); err != nil {
 		return err
 	}
-	rows, now, known := e.AgentRowsKnown()
+	rows, now, known := e.QuitRows()
 	if known && !yes {
 		name := e.Session
 		t, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
@@ -1623,7 +1623,7 @@ func (e *Env) Quit(args []string) error {
 			return cli.ErrCancelled
 		}
 		// An agent may have exited while the card was open.
-		rows, _, known = e.AgentRowsKnown()
+		rows, _, known = e.QuitRows()
 	}
 	if !known {
 		return errors.New("could not check the threads to keep before quitting")
