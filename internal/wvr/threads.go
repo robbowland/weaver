@@ -117,8 +117,11 @@ func (e *Env) threadTab(tok, dir, name, label string, nofocus bool) (mux.WindowI
 		total = 200
 	}
 	if !e.splitPanel(agentPane, dir, total, of) {
-		e.Mux().CloseSession(agentPane)
-		return "", false
+		err := e.Mux().CloseSession(agentPane)
+		if err == nil {
+			return "", false
+		}
+		fmt.Fprintf(os.Stderr, "weaver: failed to add the review panel or close the agent, keeping pane %s: %v\n", agentPane, err)
 	}
 	if !nofocus {
 		e.Mux().Focus(agentPane)
@@ -1197,7 +1200,9 @@ func (e *Env) closeEach(cs []closePlan, takes bool, panes []mux.Pane) error {
 		}
 	}
 	if last != nil {
-		e.outside(append([]string{"_close"}, last...)...)
+		if err := e.outside(append([]string{"_close"}, last...)...); err != nil {
+			return err
+		}
 	}
 	if failed {
 		return cli.ErrSaid
@@ -1444,7 +1449,7 @@ func (e *Env) closesWhereThisRuns(c closePlan, panes []mux.Pane) bool {
 // process group and deaf to the hangup its closing sends, in no pane
 // (REX_BLOCK unset), what it says going to close.log: for work that closes
 // the pane, popup or session this runs in.
-func (e *Env) outside(args ...string) {
+func (e *Env) outside(args ...string) error {
 	bestEffort(os.MkdirAll(e.StateDir, 0o755))
 	signal.Ignore(syscall.SIGHUP, syscall.SIGTERM)
 	c := exec.Command(e.Self, args...)
@@ -1453,7 +1458,30 @@ func (e *Env) outside(args ...string) {
 		c.Stdout, c.Stderr = f, f
 	}
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	bestEffort(c.Start())
+	return c.Start()
+}
+
+func (e *Env) endAgentPane(agent mux.PaneID, ends string) error {
+	if ends != "" {
+		if ends == e.RexHere {
+			e.showHome()
+		}
+		return e.Mux().CloseSession(agent)
+	}
+	ps, _ := e.Mux().Panes()
+	if ap, ok := session.PaneIn(ps, agent); ok {
+		if _, cur, home := e.where(); cur.ID == ap.Window && home != ap.Window {
+			e.selectHome(home)
+		}
+	}
+	return e.Mux().Close(agent)
+}
+
+func waitForAgentExit(pid, start string) bool {
+	for i := 0; i < 50 && pid != "" && process.StillRuns(pid, start, nil); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	return pid == "" || !process.StillRuns(pid, start, nil)
 }
 
 // CloseTail is the closing itself (`wvr _close AGENT PANEL PID START
@@ -1471,46 +1499,26 @@ func (e *Env) CloseTail(a []string) error {
 	nv, _ := mux.ParsePane(a[1])
 	pid, start, remove, dir, repo, tok, ends := a[2], a[3], a[4], a[5], a[6], a[7], a[8]
 	sf := e.StateFile(agent)
-	// No longer a thread to keep: from here a look at the rows (a board's
-	// refresh, which the agent's SessionEnd pushes as its session ends)
-	// finds no thread to keep as lost, nor a held one to keep again as
-	// merely lost.
-	e.Closing(sf)
-	// Closing what you are looking at: home, where the rest are, not
-	// whichever window or session Rex would show next.
-	if ends != "" {
-		if ends == e.RexHere {
-			e.showHome()
+	var rc error
+	err := e.CloseAgent(sf, func() error {
+		if err := e.endAgentPane(agent, ends); err != nil {
+			return err
 		}
-		e.Mux().CloseSession(agent)
-	} else {
-		ps, _ := e.Mux().Panes()
-		if ap, ok := session.PaneIn(ps, agent); ok {
-			if _, cur, home := e.where(); cur.ID == ap.Window && home != ap.Window {
-				e.selectHome(home)
-			}
+		if ends == "" && nv != "" {
+			rc = e.Mux().Close(nv)
 		}
-		e.Mux().Close(agent)
-		if nv != "" {
-			e.Mux().Close(nv)
+		if !waitForAgentExit(pid, start) {
+			return fmt.Errorf("agent (pid %s) is still running", pid)
 		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("could not close agent in pane %s: %w", agent, err)
 	}
 	if cli.Digits(tok) {
 		os.RemoveAll(e.opening(tok))
 	}
-	for i := 0; i < 50 && pid != "" && process.StillRuns(pid, start, nil); i++ {
-		time.Sleep(100 * time.Millisecond)
-	}
-	if pid != "" && process.StillRuns(pid, start, nil) {
-		fmt.Fprintf(os.Stderr, "weaver: the agent (pid %s) is still running; its worktree stays\n", pid)
-		remove = "0"
-	}
-	// Its files go, whichever agent its state names now: one that started
-	// after the card read its pid (a thread closed before its agent
-	// reported) ended with it.
-	e.ForgetClosed(sf)
-	var rc error
-	if remove == "1" {
+	if remove == "1" && rc == nil {
 		kept, err := e.removeWorktree(dir, repo, os.Stdout)
 		if err != nil {
 			rc = err

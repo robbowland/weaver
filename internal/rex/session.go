@@ -506,10 +506,12 @@ func (s Session) Respawn(p mux.PaneID, sp mux.Spawn) error {
 	return nil
 }
 
-func (s Session) Close(p mux.PaneID) {
-	if b, err := s.block(p); err == nil {
-		_ = s.callS("block.close", map[string]any{"block_id": b}, nil)
+func (s Session) Close(p mux.PaneID) error {
+	b, err := s.block(p)
+	if err != nil {
+		return err
 	}
+	return s.callS("block.close", map[string]any{"block_id": b}, nil)
 }
 
 // placeIn is Place of window w (Rex's id) by view v of the session, when

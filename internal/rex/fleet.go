@@ -194,11 +194,11 @@ func (f Fleet) Quit() error {
 	}
 	slices.SortStableFunc(all, func(a, b Session) int { return here(a) - here(b) })
 	for _, s := range all {
-		if e := s.Quit(); s.ID == f.Home.ID {
-			err = e
+		if err := s.Quit(); err != nil {
+			return err
 		}
 	}
-	return err
+	return nil
 }
 
 // look is a snapshot of home and of every thread's session that runs, in
@@ -375,10 +375,15 @@ func (f Fleet) OpenSession(label string, w mux.NewWindow) (mux.WindowID, mux.Pan
 
 // CloseSession ends the session pane p is in, every pane in it with it;
 // never home's.
-func (f Fleet) CloseSession(p mux.PaneID) {
-	if s := f.of(string(p)); s.ID != f.Home.ID {
-		_ = s.Quit()
+func (f Fleet) CloseSession(p mux.PaneID) error {
+	s := f.of(string(p))
+	if s.ID == f.Home.ID {
+		return errors.New("rex: no thread session for pane " + string(p))
 	}
+	if f.live != nil && !f.live[s.ID] {
+		return nil
+	}
+	return s.Quit()
 }
 
 // SplitLeft opens a pane on the left of pane of: the new pane (its
@@ -391,7 +396,7 @@ func (f Fleet) SplitLeft(of mux.PaneID, s mux.NewSplit) (mux.PaneID, error) {
 func (f Fleet) Respawn(p mux.PaneID, s mux.Spawn) error { return f.of(string(p)).Respawn(p, s) }
 
 // Close ends pane p.
-func (f Fleet) Close(p mux.PaneID) { f.of(string(p)).Close(p) }
+func (f Fleet) Close(p mux.PaneID) error { return f.of(string(p)).Close(p) }
 
 // LabelSession labels the session window w is in, never home's.
 func (f Fleet) LabelSession(w mux.WindowID, label string) {

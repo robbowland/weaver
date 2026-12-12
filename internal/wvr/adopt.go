@@ -145,14 +145,15 @@ func (e *Env) adoptPane(p mux.PaneID) (string, error) {
 		return "", fmt.Errorf("%s is thread %d already", cmp.Or(oneline.Line(th.Name), "it"), th.Num)
 	}
 	if p == e.MyPane {
-		e.outside("adopt", sid)
+		if err := e.outside("adopt", sid); err != nil {
+			return "", err
+		}
 		return "weaver: its agent ends here, and its conversation resumes in a thread's session", nil
 	}
-	e.Mux().Close(p)
-	for i := 0; i < 50 && pid != "" && process.StillRuns(pid, start, nil); i++ {
-		time.Sleep(100 * time.Millisecond)
+	if err := e.Mux().Close(p); err != nil {
+		return "", err
 	}
-	if pid != "" && process.StillRuns(pid, start, nil) {
+	if !waitForAgentExit(pid, start) {
 		return "", fmt.Errorf("its agent (pid %s) is still running: adopt it once it has exited", pid)
 	}
 	e.Forget(e.StateFile(p), pid)

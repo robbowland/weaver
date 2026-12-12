@@ -88,8 +88,9 @@ func TestHoldKeepsTheThreadDir(t *testing.T) {
 	if !e.Hold(b+".json", "next: the docs") {
 		t.Fatal("hold: no record written")
 	}
-	e.Closing(b + ".json")
-	e.ForgetClosed(b + ".json")
+	if err := e.CloseAgent(b+".json", func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
 	e.gcThreadDirs(0)
 	if _, err := os.Stat(td + "/review-comments"); err != nil {
 		t.Errorf("the held thread's directory went as it closed: %v", err)

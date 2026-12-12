@@ -92,6 +92,39 @@ func lostRecords(t *testing.T, e *Env) []store.Lost {
 	return out
 }
 
+func TestFailedCloseKeepsTheLiveThread(t *testing.T) {
+	for _, held := range []bool{false, true} {
+		e, p, sid, _ := closing(t)
+		if held && !e.Env.Hold(e.StateFile(p), "next") {
+			t.Fatal("could not hold the thread")
+		}
+		tail := []string{string(p), "", "", "", "0", "/", "/", "", sid}
+		t.Run("offline", func(t *testing.T) {
+			rex.Close()
+			rextest.NoRex(t)
+			if err := e.CloseTail(tail); err == nil {
+				t.Error("close succeeded without reaching Rex")
+			}
+		})
+		ps, err := e.Mux().Panes()
+		if _, live := session.PaneIn(ps, p); err != nil || !live {
+			t.Fatalf("expected a live pane after reconnect: %v", err)
+		}
+		if th, err := store.ReadThread(e.ThreadFile(p)); err != nil || th.SessionID != "conv" || !files.Exists(e.StateFile(p)) {
+			t.Errorf("lost the live thread: %v", err)
+		}
+		if len(e.LostRows()) != 0 {
+			t.Error("a second copy can be resumed while the pane is live")
+		}
+		if err := e.CloseTail(tail); err != nil {
+			t.Fatal(err)
+		}
+		if rows := e.LostRows(); held && (len(rows) != 1 || rows[0].Note != "next") {
+			t.Errorf("held thread after retry: %+v", rows)
+		}
+	}
+}
+
 // A thread closed before its agent reported (its card read no pid), whose
 // agent then started: closed, never kept as lost to come back.
 func TestCloseBeforeTheFirstHook(t *testing.T) {

@@ -487,7 +487,9 @@ func TestExitedThreadOnQuit(t *testing.T) {
 			}
 			e.KeepExited(rows)
 		}
-		e.Mux().CloseSession(p)
+		if err := e.Mux().CloseSession(p); err != nil {
+			t.Fatal(err)
+		}
 		e.Retire(sf, dead)
 		ls, _ := os.ReadDir(e.LostDir)
 		if want := map[bool]int{false: 0, true: 1}[quit]; len(ls) != want {

@@ -204,7 +204,13 @@ func (l *lives) retire(f, pid string) {
 	if a := l.life(KeyOfFile(f)); a.running && files.Exists(strings.TrimSuffix(f, ".json")+".thread") {
 		// Only while its state still names that agent: one started in its
 		// pane since (a restart, a resume) is the thread's.
-		l.e.forget(f, pid, func() { a.s.CloseSession(PaneOfFile(f)) })
+		l.e.forget(f, pid, func() error {
+			st, err := store.ReadState(f)
+			if err != nil || st.Session == a.s.Home.ID {
+				return err
+			}
+			return a.s.CloseSession(PaneOfFile(f))
+		})
 		return
 	}
 	l.e.Forget(f, pid)

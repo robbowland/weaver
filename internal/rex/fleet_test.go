@@ -67,7 +67,9 @@ func TestFleet(t *testing.T) {
 	}
 	os.Unsetenv("REX_SESSION")
 
-	f.CloseSession(p)
+	if err := f.CloseSession(p); err != nil {
+		t.Fatal(err)
+	}
 	if ts, err := f.threads(); err != nil || len(ts) != 0 {
 		t.Errorf("threads once closed: %+v %v", ts, err)
 	}
@@ -264,7 +266,9 @@ func TestFleetLook(t *testing.T) {
 		ps = append(ps, p)
 	}
 	// One gone: a thread closed is no session to look at.
-	f.CloseSession(ps[2])
+	if err := f.CloseSession(ps[2]); err != nil {
+		t.Fatal(err)
+	}
 	names := func(l []mux.Pane) string {
 		var s []string
 		for _, p := range l {

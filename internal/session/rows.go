@@ -3,6 +3,7 @@ package session
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -410,6 +411,13 @@ func (e *Env) LostRows() []LostRow {
 		if err != nil {
 			continue
 		}
+		// Hold saves the note before closing. Offer it only once the original is gone.
+		if lo.Held > 0 && lo.Thread.Pane != nil {
+			base := e.StateDir + "/" + lo.Key() + "_" + string(paneOfNum(*lo.Thread.Pane))
+			if files.Exists(base+".thread") || files.Exists(base+".closing") {
+				continue
+			}
+		}
 		st := lo.State
 		num := ""
 		if lo.Thread.Num > 0 {
@@ -554,42 +562,49 @@ func (e *Env) Restarting(f string) (undo func()) {
 	}
 }
 
-// Closing takes the agent whose state file is f out of what a look at the
-// rows keeps as lost, as it is closed: its thread record set aside
-// (.closing), which ForgetClosed then removes with the rest.
-func (e *Env) Closing(f string) {
+// CloseAgent sets the thread aside while end runs so a board refresh
+// cannot save it as lost. Only a confirmed close may forget its files.
+func (e *Env) CloseAgent(f string, end func() error) error {
 	b := strings.TrimSuffix(f, ".json")
-	if files.Exists(b+".thread") && os.Rename(b+".thread", b+".closing") == nil {
-		// Set aside now: gc's day for one a close cut short counts from
-		// here, not from when the record was written.
+	thread, closing := b+".thread", b+".closing"
+	err := os.Rename(thread, closing)
+	aside := err == nil
+	switch {
+	case aside:
 		now := time.Now()
-		_ = os.Chtimes(b+".closing", now, now) // dated as it was: gone a day early at worst
+		_ = os.Chtimes(closing, now, now)
+	case !errors.Is(err, os.ErrNotExist):
+		return err
+	case files.Exists(closing):
+		return errors.New("thread is already closing")
 	}
-}
 
-// ForgetClosed removes the files of the agent whose state file is f,
-// closed: whatever its state says of its agent. Its thread's own directory
-// (store.Thread.Dir) stays for GC, which removes it once no record of the
-// thread is left: one held as it closed still has its lost record.
-func (e *Env) ForgetClosed(f string) {
+	if err := end(); err != nil {
+		if aside {
+			return errors.Join(err, os.Rename(closing, thread))
+		}
+		return err
+	}
 	defer store.Lock(f)()
-	removePaneFiles(strings.TrimSuffix(f, ".json"))
+	removePaneFiles(b)
+	return nil
 }
 
 // forget is Forget, first doing end (when not nil) under the lock, once
 // the pid is known to be still pid.
-func (e *Env) forget(f, pid string, end func()) {
+func (e *Env) forget(f, pid string, end func() error) {
 	if !files.Exists(f) {
 		return
 	}
 	defer store.Lock(f)()
-	if Peek(f).Pid != pid {
+	b := strings.TrimSuffix(f, ".json")
+	if Peek(f).Pid != pid || files.Exists(b+".closing") {
 		return
 	}
-	if end != nil {
-		end()
+	if end != nil && end() != nil {
+		return
 	}
-	removePaneFiles(strings.TrimSuffix(f, ".json"))
+	removePaneFiles(b)
 }
 
 // removePaneFiles removes the files weaver keeps for the agent in a pane,

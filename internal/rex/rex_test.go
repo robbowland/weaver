@@ -135,7 +135,9 @@ func TestSession(t *testing.T) {
 		t.Errorf("respawned: %+v %v", a, ok)
 	}
 
-	s.Close(nv)
+	if err := s.Close(nv); err != nil {
+		t.Fatal(err)
+	}
 	ps, _ = s.Panes()
 	if _, ok := paneIn(ps, nv); ok {
 		t.Error("closed pane still listed")

@@ -163,7 +163,7 @@ func ownWorktrunk(t *testing.T) {
 
 func TestSweepChecksLivePanesOutsideWeaver(t *testing.T) {
 	e, p, wt := closeCase(t)
-	e.ForgetClosed(e.StateFile(p))
+	e.Forget(e.StateFile(p), "")
 	e.editWorktrees(func(ws []madeWorktree) []madeWorktree {
 		ws[0].at = time.Now().Add(-2 * time.Hour).Unix()
 		return ws
@@ -179,7 +179,9 @@ func TestSweepChecksLivePanesOutsideWeaver(t *testing.T) {
 	if !files.Exists(wt) {
 		t.Fatal("sweep removed a live pane's checkout")
 	}
-	e.Mux().CloseSession(active)
+	if err := e.Mux().CloseSession(active); err != nil {
+		t.Fatal(err)
+	}
 	t.Run("offline", func(t *testing.T) {
 		rex.Close()
 		rextest.NoRex(t)
