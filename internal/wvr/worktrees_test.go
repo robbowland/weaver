@@ -169,6 +169,47 @@ func TestRemovalWaitsForReadableThreadRecords(t *testing.T) {
 	}
 }
 
+func TestSweepKeepsBackupAfterLateFailure(t *testing.T) {
+	ownWorktrunk(t)
+	repo, wt := ghRepo(t)
+	for f, content := range map[string]string{repo + "/.git/info/exclude": "local.txt\n", wt + "/local.txt": "only copy"} {
+		if err := os.WriteFile(f, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	real, err := exec.LookPath("wt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(bin+"/wt", []byte("#!/bin/sh\n\"$REAL_WT\" \"$@\" && exit 17\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REAL_WT", real)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+
+	dir := t.TempDir()
+	e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost"}}
+	e.editWorktrees(func([]madeWorktree) []madeWorktree {
+		return []madeWorktree{{wt, repo, time.Now().Add(-2 * time.Hour).Unix()}}
+	})
+	var out strings.Builder
+	if removed := e.SweepWorktrees(&out); len(removed) != 0 || files.Exists(wt) {
+		t.Fatalf("expected a failed command after deletion, reported %q, output %q", removed, out.String())
+	}
+	backups, err := os.ReadDir(dir + "/trash")
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("lost the backup after deletion: %v, %v", backups, err)
+	}
+	kept := filepath.Join(dir, "trash", backups[0].Name())
+	if b, err := os.ReadFile(kept + "/local.txt"); err != nil || string(b) != "only copy" {
+		t.Errorf("backup contents %q, %v", b, err)
+	}
+	if !strings.Contains(out.String(), kept) || !strings.Contains(out.String(), "exit status 17") {
+		t.Errorf("missing recovery path or command error in %q", out.String())
+	}
+}
+
 func TestIgnoredFilesSurviveAnotherBackup(t *testing.T) {
 	dir := t.TempDir()
 	e := &Env{&session.Env{StateDir: dir}}

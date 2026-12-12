@@ -184,10 +184,8 @@ func (e *Env) removeWorktree(dir, repo string, out io.Writer) (string, error) {
 	c := exec.Command("wt", "-C", repo, "remove", "--no-delete-branch", "--foreground", dir)
 	c.Stdout, c.Stderr = out, out
 	if err := c.Run(); err != nil {
-		if kept != "" {
-			os.RemoveAll(kept)
-		}
-		return "", err
+		// Worktrunk may already have removed the checkout.
+		return kept, fmt.Errorf("wt remove %s: %w%s", tildify(dir), err, keptSays(kept))
 	}
 	return kept, nil
 }
@@ -348,10 +346,15 @@ func (e *Env) SweepWorktrees(out io.Writer) []string {
 		if time.Now().Unix()-w.at < 3600 {
 			continue
 		}
-		if kept, err := e.removeWorktree(w.dir, w.repo, io.Discard); err == nil {
-			removed = append(removed, w.dir)
-			fmt.Fprintln(out, "weaver: removed "+tildify(w.dir)+" (its branch stays)"+keptSays(kept))
+		kept, err := e.removeWorktree(w.dir, w.repo, io.Discard)
+		if err != nil {
+			if kept != "" {
+				fmt.Fprintln(out, "weaver: "+err.Error())
+			}
+			continue
 		}
+		removed = append(removed, w.dir)
+		fmt.Fprintln(out, "weaver: removed "+tildify(w.dir)+" (its branch stays)"+keptSays(kept))
 	}
 	if len(removed)+len(gone) > 0 {
 		e.editWorktrees(func(ws []madeWorktree) []madeWorktree {

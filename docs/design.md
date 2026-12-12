@@ -515,9 +515,10 @@ record or check the panes, the checkout stays.
 Worktrunk (`wt remove --no-delete-branch --foreground`) refuses a dirty
 worktree itself. Its ignored files, which removing it would take (an
 `.env`, local settings; not whole ignored directories a build makes again,
-nor `.DS_Store`), are copied first to `$STATE_DIR/trash/<name>-<when>/`,
-kept a month, and what says it was removed says where. The branch always
-stays.
+nor `.DS_Store`), are copied first to `$STATE_DIR/trash/<name>-<when>-<suffix>/`.
+Each removal gets its own backup for a month. Even if Worktrunk reports
+an error, the checkout may already be gone. Weaver keeps the backup and
+includes its path in the error. The branch stays.
 
 ## Lost threads
 
