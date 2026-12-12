@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -86,27 +87,32 @@ func (e *Env) gcAgents() {
 
 // gcFiles is GC's old files and dead sockets.
 func (e *Env) gcFiles() {
-	old := func(dir, pat string, age time.Duration, all bool) {
+	old := func(dir, pat string, age time.Duration, remove func(string, os.FileInfo)) {
 		ms, _ := filepath.Glob(filepath.Join(dir, pat))
 		for _, m := range ms {
 			st, err := os.Lstat(m)
 			if err != nil || time.Since(st.ModTime()) <= age {
 				continue
 			}
-			if all {
-				os.RemoveAll(m)
-			} else if st.Mode().IsRegular() {
-				os.Remove(m)
-			}
+			remove(m, st)
 		}
 	}
 	day, month := 24*time.Hour, 31*24*time.Hour
-	// Tabs that never finished opening leave their meeting place behind.
-	old(e.StateDir+"/new", "*", day, true)
-	old(e.StateDir, "form.*", day, false)
+	old(e.StateDir+"/new", "*", day, func(dir string, _ os.FileInfo) {
+		// An interrupted restore can leave the thread's only record here.
+		if _, err := os.Lstat(dir + "/lost.json"); errors.Is(err, os.ErrNotExist) {
+			os.RemoveAll(dir)
+		}
+	})
+	removeFile := func(path string, st os.FileInfo) {
+		if st.Mode().IsRegular() {
+			os.Remove(path)
+		}
+	}
+	old(e.StateDir, "form.*", day, removeFile)
 	// An interrupted close can leave a marker beside the live record.
-	old(e.StateDir, "*.closing", day, false)
-	old(e.StateDir+"/fetch", "*", day, false)
+	old(e.StateDir, "*.closing", day, removeFile)
+	old(e.StateDir+"/fetch", "*", day, removeFile)
 	if st, err := os.Stat(e.StateDir + "/close.log"); err == nil && st.Size() > 100000 {
 		os.Remove(e.StateDir + "/close.log")
 	}
@@ -123,7 +129,7 @@ func (e *Env) gcFiles() {
 		os.Remove(f)
 	}
 	// A removed worktree's ignored files (wvr keepIgnored).
-	old(e.StateDir+"/trash", "*", month, true)
+	old(e.StateDir+"/trash", "*", month, func(dir string, _ os.FileInfo) { os.RemoveAll(dir) })
 	e.gcThreadDirs(time.Hour)
 	e.sweepSockets(day)
 }

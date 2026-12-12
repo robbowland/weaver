@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"net"
 	"os"
 	"testing"
@@ -84,7 +85,7 @@ func TestGCThreadDirs(t *testing.T) {
 	th := func(n int) store.Thread {
 		return store.Thread{Num: n, Worktree: "/w/t", Created: int64(1700000000 + n)}
 	}
-	for _, d := range []string{e.LostDir, e.StateDir + "/new/rex-s_11", e.StateDir + "/new/rex-s_12"} {
+	for _, d := range []string{e.LostDir, e.StateDir + "/new/rex-s_11", e.StateDir + "/new/rex-s_12", e.StateDir + "/new/rex-s_13"} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -101,6 +102,13 @@ func TestGCThreadDirs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	stale := time.Now().Add(-48 * time.Hour)
+	for _, name := range []string{"rex-s_12", "rex-s_13"} {
+		d := e.StateDir + "/new/" + name
+		if err := os.Chtimes(d, stale, stale); err != nil {
+			t.Fatal(err)
+		}
+	}
 	old := time.Now().Add(-2 * time.Hour)
 	for n := 1; n <= 8; n++ {
 		d := th(n).Dir(e.StateDir)
@@ -112,6 +120,9 @@ func TestGCThreadDirs(t *testing.T) {
 		}
 	}
 	e.gcFiles()
+	if _, err := os.Stat(e.StateDir + "/new/rex-s_13"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("abandoned opening remains: %v", err)
+	}
 	// 7: named by none, an hour unchanged; 8: named by none, but new.
 	for n := 1; n <= 8; n++ {
 		_, err := os.Stat(th(n).Dir(e.StateDir))

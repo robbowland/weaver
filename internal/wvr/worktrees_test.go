@@ -174,12 +174,13 @@ func TestRemovalWaitsForReadableThreadRecords(t *testing.T) {
 func TestGCDefersRemovalOnUnreadableRecords(t *testing.T) {
 	ownWorktrunk(t)
 	rextest.Server(t, rex.Bin())
-	for _, name := range []string{"rex-gone_1.thread", "rex-gone_1.json", "lost/rex-gone_thread-1.json"} {
+	for _, name := range []string{"rex-gone_1.thread", "rex-gone_1.json", "lost/rex-gone_thread-1.json", "new/rex-gone_2/lost.json"} {
 		t.Run(name, func(t *testing.T) {
 			repo, wt := ghRepo(t)
 			dir := t.TempDir()
 			e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost", SockDir: dir + "/sock"}}
-			if err := os.MkdirAll(e.LostDir, 0o755); err != nil {
+			f := dir + "/" + name
+			if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			old := time.Now().Add(-40 * 24 * time.Hour)
@@ -191,11 +192,13 @@ func TestGCDefersRemovalOnUnreadableRecords(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			f := dir + "/" + name
 			if err := os.WriteFile(f, []byte("{"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.Chtimes(f, old, old); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(filepath.Dir(f), old, old); err != nil {
 				t.Fatal(err)
 			}
 			e.Sweep()
