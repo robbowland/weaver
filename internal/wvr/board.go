@@ -774,7 +774,7 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 			sec, fact, glyph, was = secHeld, cmp.Or(l.Note, "held · ⏎ resumes"), paint(GHeld, p.grey, p.dim, p.off), "held"
 		}
 		where := git.WhereOf(l.Dir).Name()
-		r := boardRow{sec: sec, key: fmt.Sprintf("%011d%08d", 10000000000-since, len(bs.rs)), pane: l.Target(),
+		r := boardRow{sec: sec, key: fmt.Sprintf("%011d%08d", 10000000000-since, len(bs.rs)), pane: l.Target,
 			glyph: glyph, lost: true, name: name, fact: fact, where: where, since: since,
 			age: age(now - since), root: l.Dir, label: name + " · " + where + " · " + was,
 			stale: sec == secHeld && now-since > heldStale}

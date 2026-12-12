@@ -143,11 +143,29 @@ func TestHeldThreadSelectors(t *testing.T) {
 	}
 	checkListedTargets(t, e)
 	rows := e.LostRows()
-	if err := e.Adopt([]string{rows[1].Target()}); err != nil {
+	if err := e.Adopt([]string{rows[1].Target}); err != nil {
 		t.Fatal(err)
 	}
 	if left := e.LostRows(); len(left) != 1 || left[0].Sid != rows[0].Sid {
 		t.Fatalf("adopted the wrong thread: %+v", left)
+	}
+}
+
+func TestForgetByIDDespiteAnotherThreadsName(t *testing.T) {
+	dir := t.TempDir()
+	e := &Env{&session.Env{StateDir: dir, LostDir: dir}}
+	id := store.NewThreadID()
+	target := "thread-" + id
+	for _, th := range []store.Thread{{ID: id}, {ID: store.NewThreadID(), Name: target}} {
+		if err := store.Write(dir+"/rex-a_thread-"+th.ID+".json", store.Lost{Thread: th, Held: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.Resume([]string{"--forget", "--yes", target}); err != nil {
+		t.Fatal(err)
+	}
+	if rows := e.LostRows(); len(rows) != 1 || rows[0].Name != target {
+		t.Errorf("wrong thread forgotten: %+v", rows)
 	}
 }
 
@@ -159,8 +177,8 @@ func checkListedTargets(t *testing.T, e *Env) {
 		}
 	})
 	for _, row := range e.LostRows() {
-		if strings.Count(list, row.Target()) != 1 {
-			t.Errorf("no unique selector for %s in %s", row.Target(), list)
+		if strings.Count(list, row.Target) != 1 {
+			t.Errorf("no unique selector for %s in %s", row.Target, list)
 		}
 	}
 }

@@ -267,7 +267,7 @@ func (e *Env) worktreeThreads() ([]worktreeThread, error) {
 		return nil, err
 	}
 	for _, d := range open {
-		if ext := filepath.Ext(d.Name()); ext != ".thread" && ext != ".closing" {
+		if filepath.Ext(d.Name()) != ".thread" {
 			continue
 		}
 		f := filepath.Join(e.StateDir, d.Name())

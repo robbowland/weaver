@@ -250,7 +250,7 @@ func boardScene(t *testing.T) (*Env, []session.Row, []session.LostRow, int64) {
 		{Pane: "20", Tnum: 10, Title: "Review the API", State: agent.StateIdle, Since: now - 600, Root: at("app", "api"), Review: true, Turn: 1},
 		{Pane: "21", Tnum: 11, Title: "Release notes", State: agent.StateIdle, Since: now - 5400, Root: at("weaver", "notes"), Turn: 1},
 	}
-	lost := []session.LostRow{{Sid: "sid-held", Title: "Held one", Dir: at("weaver", "held"), Held: strconv.FormatInt(now-7200, 10), Note: "next: the docs"}}
+	lost := []session.LostRow{{Sid: "sid-held", Target: "sid-held", Title: "Held one", Dir: at("weaver", "held"), Held: strconv.FormatInt(now-7200, 10), Note: "next: the docs"}}
 	sd := t.TempDir()
 	e := &Env{&session.Env{StateDir: sd + "/state", SKey: "rex-w", Self: "/bin/wvr", Session: "w"}}
 	if err := store.Write(e.prsFile(), map[string]threadPR{"21": {Num: 45, State: prOpen}}); err != nil {
@@ -490,7 +490,7 @@ func TestBoardHeldFold(t *testing.T) {
 		var ls []session.LostRow
 		for i := range n {
 			h := strconv.FormatInt(now-int64(3600*(i+1)), 10)
-			ls = append(ls, session.LostRow{Sid: "sid-h" + strconv.Itoa(i), Title: "Held " + strconv.Itoa(i), Dir: d, Held: h})
+			ls = append(ls, session.LostRow{Sid: "sid-h" + strconv.Itoa(i), Target: "sid-h" + strconv.Itoa(i), Title: "Held " + strconv.Itoa(i), Dir: d, Held: h})
 		}
 		return ls
 	}

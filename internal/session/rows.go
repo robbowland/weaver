@@ -389,20 +389,17 @@ func claudeLive(dir string) map[string]claudeSession {
 // Note when you put it on hold.
 type LostRow struct {
 	File, Sid, Name, Num, Dir, Lost, Skey, Task, Title string
-	Held, Note, ThreadID                               string
+	Held, Note, Target                                 string
 	lost                                               float64
 }
 
-// Target is the board action and preview key, even before the CLI
-// reports a conversation. Only the saved SessionID goes back to the CLI.
-func (r LostRow) Target() string {
-	if r.ThreadID != "" {
-		return "thread-" + r.ThreadID
+// The record and its selector stay the same when a CLI first reports
+// its conversation or changes to another one.
+func lostID(th store.Thread, sid string) string {
+	if th.ID != "" {
+		return "thread-" + th.ID
 	}
-	if r.Sid != "" {
-		return r.Sid
-	}
-	return strings.TrimSuffix(strings.TrimPrefix(filepath.Base(r.File), r.Skey+"_"), ".json")
+	return cmp.Or(sid, "thread-"+strconv.FormatInt(th.Created, 10)+"-"+strconv.Itoa(th.Num))
 }
 
 // LostRows are the lost threads, newest first.
@@ -424,7 +421,8 @@ func (e *Env) LostRows() []LostRow {
 		// Hold saves the note before closing. Offer it only once the original is gone.
 		if lo.Held > 0 && lo.Thread.Pane != nil {
 			base := e.StateDir + "/" + lo.Key() + "_" + string(paneOfNum(*lo.Thread.Pane))
-			if files.Exists(base+".thread") || files.Exists(base+".closing") {
+			live, err := store.ReadThread(base + ".thread")
+			if !errors.Is(err, os.ErrNotExist) && (err != nil || live.ID == lo.Thread.ID) {
 				continue
 			}
 		}
@@ -433,7 +431,7 @@ func (e *Env) LostRows() []LostRow {
 		if lo.Thread.Num > 0 {
 			num = strconv.Itoa(lo.Thread.Num)
 		}
-		r := LostRow{File: f, ThreadID: lo.Thread.ID, Sid: oneline.Line(st.SessionID), Name: oneline.Line(lo.Thread.Name), Num: num,
+		r := LostRow{File: f, Target: lostID(lo.Thread, st.SessionID), Sid: oneline.Line(st.SessionID), Name: oneline.Line(lo.Thread.Name), Num: num,
 			Dir: oneline.Line(lo.Dir()), Lost: strconv.Itoa(int(lo.Lost)), Skey: oneline.Line(lo.Key()),
 			// Shown as it was shown, else as asked.
 			Task: oneline.Line(lo.Task()), Title: oneline.Line(lo.Thread.Shown(st.Title)),
@@ -481,6 +479,9 @@ func (e *Env) Lose(f, pid string) bool {
 		return true
 	}
 	b := strings.TrimSuffix(f, ".json")
+	if files.Exists(b + ".closing") {
+		return false
+	}
 	st, err := store.ReadState(f)
 	if err != nil {
 		return false
@@ -496,17 +497,19 @@ func (e *Env) Lose(f, pid string) bool {
 // LoseThread keeps the thread of record f, whose agent never reported (it
 // has no state), as lost with its session, then removes its files.
 func (e *Env) LoseThread(f string) {
+	b := strings.TrimSuffix(f, ".thread")
+	if files.Exists(b + ".closing") {
+		return
+	}
 	th, err := store.ReadThread(f)
 	if err == nil && !e.keepLost(KeyOfFile(f), agent.Record{}, th) {
 		return
 	}
-	removePaneFiles(strings.TrimSuffix(f, ".thread"))
+	removePaneFiles(b)
 }
 
-// keepLost keeps thread th, with its agent's state st as it was, as lost
-// from session key skey: under its conversation's id (its state's, else its
-// record's), else, one never known, its thread's own; resumed, that one
-// starts afresh in its directory.
+// keepLost saves the thread with its last known state. Without a
+// conversation ID it starts afresh in its directory on resume.
 func (e *Env) keepLost(skey string, st agent.Record, th store.Thread) bool {
 	return e.writeLost(skey, st, th, 0, "")
 }
@@ -516,10 +519,7 @@ func (e *Env) keepLost(skey string, st agent.Record, th store.Thread) bool {
 func (e *Env) writeLost(skey string, st agent.Record, th store.Thread, held int64, note string) bool {
 	st.SessionID = cmp.Or(st.SessionID, th.SessionID)
 	st.Agent = agent.Recorded(st.Agent, th.Agent)
-	id := st.SessionID
-	if id == "" {
-		id = "thread-" + cmp.Or(th.ID, strconv.FormatInt(th.Created, 10)+"-"+strconv.Itoa(th.Num))
-	}
+	id := lostID(th, st.SessionID)
 	f := e.LostDir + "/" + skey + "_" + id + ".json"
 	// A thread you held stays held, with your note: kept as lost later
 	// (its session going as it closed) it is never merely lost.
@@ -572,27 +572,23 @@ func (e *Env) Restarting(f string) (undo func()) {
 	}
 }
 
-// CloseAgent sets the thread aside while end runs so a board refresh
-// cannot save it as lost. Only a confirmed close may forget its files.
+// CloseAgent keeps the thread and its number visible until end succeeds.
+// The extra link prevents a concurrent refresh from saving it as lost.
 func (e *Env) CloseAgent(f string, end func() error) error {
 	b := strings.TrimSuffix(f, ".json")
-	thread, closing := b+".thread", b+".closing"
-	err := os.Rename(thread, closing)
-	aside := err == nil
+	closing := b + ".closing"
+	err := os.Link(b+".thread", closing)
 	switch {
-	case aside:
+	case err == nil:
+		defer os.Remove(closing)
 		now := time.Now()
 		_ = os.Chtimes(closing, now, now)
+	case errors.Is(err, os.ErrExist):
+		return errors.New("thread is already closing")
 	case !errors.Is(err, os.ErrNotExist):
 		return err
-	case files.Exists(closing):
-		return errors.New("thread is already closing")
 	}
-
 	if err := end(); err != nil {
-		if aside {
-			return errors.Join(err, os.Rename(closing, thread))
-		}
 		return err
 	}
 	defer store.Lock(f)()
@@ -619,7 +615,7 @@ func (e *Env) forget(f, pid string, end func() error) {
 
 // removePaneFiles removes the files weaver keeps for the agent in a pane,
 // b their path without extension (<skey>_<pane>): its state, thread record,
-// review panel binding, the record set aside while it closes, and the
+// review panel binding, the marker while it closes, and the
 // locks of the state, the record and the panel's opening.
 func removePaneFiles(b string) {
 	for _, x := range []string{".json", ".panel", ".thread", ".closing", ".json.lock", ".thread.lock", ".opening.lock"} {

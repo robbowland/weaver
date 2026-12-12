@@ -165,23 +165,27 @@ func matchesSession(sid, which string) bool {
 	return sid != "" && (sid == which || len(which) >= sidPrefix && strings.HasPrefix(sid, which))
 }
 
-// A Weaver ID selects its own record even if another thread has that name.
 func selectLost(rows []session.LostRow, which string, byName bool) (session.LostRow, error) {
-	var found session.LostRow
-	n := 0
+	var ids, aliases []session.LostRow
 	for _, r := range rows {
-		if r.ThreadID != "" && which == r.Target() {
-			return r, nil
-		}
-		if which == r.Target() || matchesSession(r.Sid, which) || byName && (r.Name == which || r.Num == which) {
-			found = r
-			n++
+		switch {
+		case which == r.Target:
+			ids = append(ids, r)
+		case matchesSession(r.Sid, which), byName && (r.Name == which || r.Num == which):
+			aliases = append(aliases, r)
 		}
 	}
-	if n > 1 {
-		return session.LostRow{}, fmt.Errorf("%s names %d lost threads: use the ID from wvr resume", which, n)
+	if len(ids) == 0 {
+		ids = aliases
 	}
-	return found, nil
+	switch len(ids) {
+	case 0:
+		return session.LostRow{}, nil
+	case 1:
+		return ids[0], nil
+	default:
+		return session.LostRow{}, fmt.Errorf("%s names %d lost threads: use the ID from wvr resume", which, len(ids))
+	}
 }
 
 // adoptConversation makes conversation which (its session id, or its
@@ -193,7 +197,7 @@ func (e *Env) adoptConversation(which string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if lost.File != "" && which == lost.Target() {
+	if lost.File != "" && which == lost.Target {
 		return e.threadRestore(lost.File, false)
 	}
 	var pane mux.PaneID

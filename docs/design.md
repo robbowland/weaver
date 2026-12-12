@@ -12,7 +12,7 @@ Change one only with what reads it, and record why in
 | `$STATE_DIR` | `${XDG_STATE_HOME:-~/.local/state}/weaver` |
 | `$STATE_DIR/<skey>_<pane>.json` | state of the agent in pane `<pane>` of session `<skey>` (`rex-` and the session name with `/` as `_`); one JSON object on one line |
 | `$STATE_DIR/<skey>_<pane>.panel` | line 1: the pane of the agent's review panel; line 2: the panel's pid (`wvr _panel`'s), empty while not known (the panel writes its own as it starts); a pid of 1 or less is no process, never a live panel |
-| `$STATE_DIR/<skey>_<pane>.thread` | the thread record of the agent in pane `<pane>`, when `wvr new` started it (below); `.closing` while `wvr close` ends it, so nothing keeps a thread being closed as lost |
+| `$STATE_DIR/<skey>_<pane>.thread` | the thread record of the agent in pane `<pane>`, when `wvr new` started it (below). A second link, `.closing`, reserves the thread during close so a refresh cannot save it as lost |
 | `$STATE_DIR/new/<skey>_<token>/` | a thread being opened: `task` (or `resume`), `context` when it has one, and `thread.json` until the agent's pane takes them |
 | `$STATE_DIR/threads/<created>-<id>/` | a thread's own files, for its life (`store.Thread.Dir`: named for its record's `created` and its random `id`, which nothing changes, so they follow it through a new pane, lost and resumed; a record from before threads had ids keeps `<created>-<hash>`, its `worktree`'s FNV-32a hash): `review-comments`, the ids of the tuicr comments its agent has been given, one a line (see [Review panel](#review-panel)); `context`, what its agent is told each time it starts (see [Work items](#work-items)). `GC` alone removes it, once no record of its thread names it (`.thread`, `.closing`, `new/`, `lost/`: open, closing, opening, lost or held) and it has stood an hour unchanged |
 | `$STATE_DIR/repos` | repositories threads were started in, most recent first |
@@ -22,7 +22,7 @@ Change one only with what reads it, and record why in
 | `$STATE_DIR/<skey>.back` | where a run of alt+1's jumps began, for alt+1 to come back to (see [The weaver session](#the-weaver-session)) |
 | `$STATE_DIR/github.json`, `linear.json` | what GitHub and Linear said last for the views' sections, each section with when it was read and why asking for it last failed; changed under `.lock` beside it (see [Views](#views)) |
 | `/tmp/weaver-<uid>/<skey>.fzf.<pid>.sock` | an open dashboard's fzf `--listen` socket (the hooks reload it); beside it `.keys` (the fzf actions for 1-9) and `.view` (`screen` or `help` while the preview shows them) |
-| `$STATE_DIR/lost/<skey>_<session_id>.json` | a thread lost with its session (see [Lost threads](#lost-threads)); pruned after 31 days, but one held |
+| `$STATE_DIR/lost/<skey>_thread-<id>.json` | a thread lost with its session (see [Lost threads](#lost-threads)); pruned after 31 days, but one held |
 | `$STATE_DIR/rex/` | weaver's numbers for Rex's blocks and windows, and what Rex does not keep of them (see [Rex](#rex)) |
 
 ## State file
@@ -559,8 +559,8 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   conversation at its agent's SessionStart (`session_id`: Claude Code's
   changes with /clear), so it can be resumed whether or
   not its agent's state survives.
-- **Record:** `$STATE_DIR/lost/<skey>_<session_id>.json` (a thread whose
-  conversation was never known: `<skey>_thread-<created>-<num>.json`), one object:
+- **Record:** `$STATE_DIR/lost/<skey>_thread-<id>.json` uses the stable Weaver
+  thread ID, even before the CLI assigns a conversation ID. The record contains
   `lost` (epoch s), `skey` (the session key it was lost from; records
   before 2026-10-15 call it `session`), `state`
   (the state file) and `thread` (the thread record). The pane's files go.
@@ -622,9 +622,9 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   Close's `keep` takes a worktree off the list.
 - **Dashboard:** lost threads (of every session) last, under `LOST`, glyph
   `[-]`, without a number or a 1-9 key and not counted in the title; their item
-  id is `l<session id>` and field 2 the session id. Enter resumes one
+  id is `l<Weaver ID>` and field 2 is the Weaver ID. Enter resumes one
   (`wvr resume`), x forgets it (`wvr resume --forget`), and the preview
-  shows its card (`wvr _preview <session id>`).
+  shows its card (`wvr _preview <Weaver ID>`).
 - **Quit:** `ctrl+q` kills the session, and the threads come back as above.
   It runs `wvr _popup quit`, which kills it at once when nothing would be
   lost (`quitLoses`: no row mid-turn, helpers' included, none whose

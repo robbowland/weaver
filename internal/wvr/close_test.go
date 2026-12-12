@@ -125,6 +125,46 @@ func TestFailedCloseKeepsTheLiveThread(t *testing.T) {
 	}
 }
 
+func TestHoldRetryAfterFirstHook(t *testing.T) {
+	e, p, sid, _ := closing(t)
+	sf := e.StateFile(p)
+	if err := os.Remove(sf); err != nil {
+		t.Fatal(err)
+	}
+	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
+		th.Agent, th.ID, th.SessionID = agent.Codex, store.NewThreadID(), ""
+	}) || !e.Env.Hold(sf, "before") {
+		t.Fatal("first hold failed")
+	}
+	err := e.CloseAgent(sf, func() error {
+		if n, _ := e.threadNum(); n == 1 {
+			t.Error("another thread can take the closing thread's number")
+		}
+		if len(e.LostRows()) > 0 {
+			t.Error("hold visible before close")
+		}
+		return io.ErrUnexpectedEOF
+	})
+	if err == nil {
+		t.Fatal("close should have failed")
+	}
+	if err := store.Write(sf, agent.Record{Agent: agent.Codex, SessionID: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	if !e.Env.Hold(sf, "after") {
+		t.Fatal("hold retry failed")
+	}
+	if err := e.CloseTail([]string{string(p), "", "", "", "0", "/", "/", "", sid}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(e.ThreadFile(p), store.Thread{ID: store.NewThreadID(), Num: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if rows := e.LostRows(); len(rows) != 1 || rows[0].Sid != "first" || rows[0].Note != "after" {
+		t.Errorf("retry should expose one updated hold: %+v", rows)
+	}
+}
+
 // A thread closed before its agent reported (its card read no pid), whose
 // agent then started: closed, never kept as lost to come back.
 func TestCloseBeforeTheFirstHook(t *testing.T) {

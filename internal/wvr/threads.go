@@ -910,7 +910,7 @@ func (e *Env) Resume(args []string) error {
 			if r.Held != "" {
 				held = "  held: " + cmp.Or(r.Note, "-")
 			}
-			fmt.Printf("%3s  %-32s %-28s %4s ago  %s%s\n", r.Num, r.Name, wh, age(now-lost), r.Target(), held)
+			fmt.Printf("%3s  %-32s %-28s %4s ago  %s%s\n", r.Num, r.Name, wh, age(now-lost), r.Target, held)
 		}
 		fmt.Println("wvr resume ID (or name, number or session ID) brings one back. --all skips held threads.")
 		return nil
