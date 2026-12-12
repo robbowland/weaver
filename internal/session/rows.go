@@ -393,13 +393,22 @@ type LostRow struct {
 	lost                                               float64
 }
 
+const threadPrefix = "thread-"
+
+// IsLostID distinguishes a Weaver selector from a name even after the
+// selected thread has been resumed or forgotten.
+func IsLostID(target string) bool {
+	id, ok := strings.CutPrefix(target, threadPrefix)
+	return ok && store.IsThreadID(id)
+}
+
 // The record and its selector stay the same when a CLI first reports
 // its conversation or changes to another one.
 func lostID(th store.Thread, sid string) string {
 	if th.ID != "" {
-		return "thread-" + th.ID
+		return threadPrefix + th.ID
 	}
-	return cmp.Or(sid, "thread-"+strconv.FormatInt(th.Created, 10)+"-"+strconv.Itoa(th.Num))
+	return cmp.Or(sid, threadPrefix+strconv.FormatInt(th.Created, 10)+"-"+strconv.Itoa(th.Num))
 }
 
 // LostRows are the lost threads, newest first.
@@ -514,16 +523,23 @@ func (e *Env) keepLost(skey string, st agent.Record, th store.Thread) bool {
 	return e.writeLost(skey, st, th, 0, "")
 }
 
+func (e *Env) lostFile(skey string, th store.Thread, sid string) string {
+	return e.LostDir + "/" + skey + "_" + lostID(th, sid) + ".json"
+}
+
 // writeLost writes the lost record of a thread (held when you put it on
 // hold, with your note).
 func (e *Env) writeLost(skey string, st agent.Record, th store.Thread, held int64, note string) bool {
 	st.SessionID = cmp.Or(st.SessionID, th.SessionID)
 	st.Agent = agent.Recorded(st.Agent, th.Agent)
-	id := lostID(th, st.SessionID)
-	f := e.LostDir + "/" + skey + "_" + id + ".json"
+	f := e.lostFile(skey, th, st.SessionID)
 	// A thread you held stays held, with your note: kept as lost later
 	// (its session going as it closed) it is never merely lost.
-	if old, err := store.ReadLost(f); err == nil && old.Held > 0 && held == 0 {
+	old, err := store.ReadLost(f)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	if old.Held > 0 && held == 0 {
 		held, note = int64(old.Held), old.Note
 	}
 	rec := store.Lost{Lost: jsonx.Int(time.Now().Unix()), SKey: skey, State: st, Thread: th, Held: jsonx.Int(held), Note: note}
@@ -592,7 +608,35 @@ func (e *Env) CloseAgent(f string, end func() error) error {
 		return err
 	}
 	defer store.Lock(f)()
+	if err := e.finishHold(f, b+".thread"); err != nil {
+		return err
+	}
 	removePaneFiles(b)
+	return nil
+}
+
+// The first hook can arrive between Hold and the end of the agent.
+// Save its conversation before removing the only files that know it.
+func (e *Env) finishHold(f, thread string) error {
+	th, err := store.ReadThread(thread)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	skey := KeyOfFile(f)
+	lf := e.lostFile(skey, th, th.SessionID)
+	if _, err := os.Stat(lf); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	st, err := store.ReadState(f)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if !e.keepLost(skey, st, th) {
+		return errors.New("could not update the held thread")
+	}
 	return nil
 }
 

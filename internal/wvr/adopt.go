@@ -166,26 +166,23 @@ func matchesSession(sid, which string) bool {
 }
 
 func selectLost(rows []session.LostRow, which string, byName bool) (session.LostRow, error) {
-	var ids, aliases []session.LostRow
+	id := session.IsLostID(which)
+	var found session.LostRow
+	n := 0
 	for _, r := range rows {
-		switch {
-		case which == r.Target:
-			ids = append(ids, r)
-		case matchesSession(r.Sid, which), byName && (r.Name == which || r.Num == which):
-			aliases = append(aliases, r)
+		match := which == r.Target
+		if !id {
+			match = match || matchesSession(r.Sid, which) || byName && (r.Name == which || r.Num == which)
+		}
+		if match {
+			found = r
+			n++
 		}
 	}
-	if len(ids) == 0 {
-		ids = aliases
+	if n > 1 {
+		return session.LostRow{}, fmt.Errorf("%s names %d lost threads: use the ID from wvr resume", which, n)
 	}
-	switch len(ids) {
-	case 0:
-		return session.LostRow{}, nil
-	case 1:
-		return ids[0], nil
-	default:
-		return session.LostRow{}, fmt.Errorf("%s names %d lost threads: use the ID from wvr resume", which, len(ids))
-	}
+	return found, nil
 }
 
 // adoptConversation makes conversation which (its session id, or its

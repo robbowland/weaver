@@ -574,7 +574,8 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   board's `h`) is a lost record of the same name with `held` (epoch s) and
   `note` (what is next, one line), written under its state file's lock
   before its agent and panel are closed as `wvr close --hold` closes them:
-  unasked, its worktree never offered for removal. The board lists it under
+  unasked, its worktree never offered for removal. Close saves any conversation
+  ID reported while the agent was ending. The board lists it under
   HELD, last, newest first, its note as its fact, its cell `[=]`, and its age
   a shade brighter after a week. Past three, two or more, HELD shows the
   three newest (`heldFold`) and one row (id `mheld`) for the rest, `… N more
@@ -588,8 +589,10 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   forgets it.
 - **Resume:** `wvr resume` lists a Weaver ID for each thread, even before
   the CLI reports a conversation. `wvr resume WHICH` accepts that ID, a
-  session ID or its first 4+ characters, a name or a number. An ambiguous
-  selection leaves the records untouched. Each selected thread is
+  session ID or its first 4+ characters, a name or a number. Weaver reserves
+  `thread-` followed by 16 hexadecimal digits for IDs. Repeating an action
+  on a missing ID leaves any namesake alone. An ambiguous selection
+  leaves the records untouched. Each selected thread is
   claimed by moving its record into `new/<skey>_<token>/` (so two resumes never
   take one), then opened like a new thread's tab in `lost_dir`: `start_cwd`,
   else the thread's worktree, else `root`, else `cwd`. (`start_cwd` moves with

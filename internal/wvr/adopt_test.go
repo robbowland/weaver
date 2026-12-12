@@ -164,6 +164,9 @@ func TestForgetByIDDespiteAnotherThreadsName(t *testing.T) {
 	if err := e.Resume([]string{"--forget", "--yes", target}); err != nil {
 		t.Fatal(err)
 	}
+	if err := e.Resume([]string{"--forget", "--yes", target}); err == nil {
+		t.Error("a stale ID matched another thread's name")
+	}
 	if rows := e.LostRows(); len(rows) != 1 || rows[0].Name != target {
 		t.Errorf("wrong thread forgotten: %+v", rows)
 	}

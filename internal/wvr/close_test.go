@@ -125,7 +125,8 @@ func TestFailedCloseKeepsTheLiveThread(t *testing.T) {
 	}
 }
 
-func TestHoldRetryAfterFirstHook(t *testing.T) {
+func holdBeforeFirstHook(t *testing.T) (*Env, mux.PaneID, string) {
+	t.Helper()
 	e, p, sid, _ := closing(t)
 	sf := e.StateFile(p)
 	if err := os.Remove(sf); err != nil {
@@ -133,9 +134,29 @@ func TestHoldRetryAfterFirstHook(t *testing.T) {
 	}
 	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
 		th.Agent, th.ID, th.SessionID = agent.Codex, store.NewThreadID(), ""
-	}) || !e.Env.Hold(sf, "before") {
-		t.Fatal("first hold failed")
+	}) || !e.Env.Hold(sf, "next") {
+		t.Fatal("hold failed")
 	}
+	return e, p, sid
+}
+
+func TestHoldKeepsConversationReportedDuringClose(t *testing.T) {
+	e, p, _ := holdBeforeFirstHook(t)
+	sf := e.StateFile(p)
+	if err := e.CloseAgent(sf, func() error {
+		e.ThreadLearns(p, "first")
+		return store.Write(sf, agent.Record{Agent: agent.Codex, SessionID: "first"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rows := e.LostRows(); len(rows) != 1 || rows[0].Sid != "first" || rows[0].Note != "next" {
+		t.Errorf("hold lost the reported conversation: %+v", rows)
+	}
+}
+
+func TestHoldRetryAfterFirstHook(t *testing.T) {
+	e, p, sid := holdBeforeFirstHook(t)
+	sf := e.StateFile(p)
 	err := e.CloseAgent(sf, func() error {
 		if n, _ := e.threadNum(); n == 1 {
 			t.Error("another thread can take the closing thread's number")
