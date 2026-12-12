@@ -167,9 +167,10 @@ func (e *Env) Boot(sock string) {
 	e.StartViews()
 	var report strings.Builder
 	removed, recoveries := e.SweepWorktrees(&report)
+	logged := report.Len() > 0 && e.logSweep(report.String())
 	if len(recoveries) > 0 {
 		msg := "weaver: wt remove failed"
-		if e.logRecovery(report.String()) {
+		if logged {
 			msg += " (see hook.log)"
 		}
 		e.Mux().SayToSession(6000, msg+", files in "+tildify(filepath.Dir(recoveries[0])))
@@ -183,7 +184,7 @@ func (e *Env) openHookLog() (*os.File, error) {
 }
 
 // Rex clips long paths. Only point to the log if it has the full report.
-func (e *Env) logRecovery(report string) bool {
+func (e *Env) logSweep(report string) bool {
 	log, err := e.openHookLog()
 	if err != nil {
 		return false
