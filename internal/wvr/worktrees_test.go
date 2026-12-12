@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/robbowland/weaver/internal/files"
+	"github.com/robbowland/weaver/internal/mux"
+	"github.com/robbowland/weaver/internal/rex"
+	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
 )
@@ -121,7 +124,7 @@ func TestIgnoredFilesSurviveAnotherBackup(t *testing.T) {
 		backups[value] = kept
 	}
 	for value, kept := range backups {
-		if b, err := os.ReadFile(kept+"/.env"); err != nil || string(b) != value {
+		if b, err := os.ReadFile(kept + "/.env"); err != nil || string(b) != value {
 			t.Errorf("backup of %q contains %q (%v)", value, b, err)
 		}
 	}
@@ -158,6 +161,39 @@ func ownWorktrunk(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", d)
 }
 
+func TestSweepChecksLivePanesOutsideWeaver(t *testing.T) {
+	e, p, wt := closeCase(t)
+	e.ForgetClosed(e.StateFile(p))
+	e.editWorktrees(func(ws []madeWorktree) []madeWorktree {
+		ws[0].at = time.Now().Add(-2 * time.Hour).Unix()
+		return ws
+	})
+	_, active, _, err := e.Mux().OpenSession("demo/active", mux.NewWindow{
+		Spawn: mux.Spawn{Argv: []string{"/bin/sleep", "60"}, Dir: wt}, Background: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside := &Env{&session.Env{StateDir: e.StateDir, LostDir: e.LostDir}}
+	outside.SweepWorktrees(io.Discard)
+	if !files.Exists(wt) {
+		t.Fatal("sweep removed a live pane's checkout")
+	}
+	e.Mux().CloseSession(active)
+	t.Run("offline", func(t *testing.T) {
+		rex.Close()
+		rextest.NoRex(t)
+		outside.SweepWorktrees(io.Discard)
+		if !files.Exists(wt) {
+			t.Fatal("sweep removed a checkout without reaching Rex")
+		}
+	})
+	outside.SweepWorktrees(io.Discard)
+	if files.Exists(wt) {
+		t.Fatal("sweep kept an unused checkout after Rex answered")
+	}
+}
+
 // What uses a worktree, as close and the sweep both ask: a thread of any
 // session working there, a lost one, but not the thread being closed.
 func TestWorktreeUsers(t *testing.T) {
@@ -178,7 +214,11 @@ func TestWorktreeUsers(t *testing.T) {
 	put(dir+"/rex-b_9.thread", store.Thread{Num: 3, Worktree: w})
 	put(dir+"/rex-a_5.thread", store.Thread{Num: 2, Worktree: dir + "/other"})
 	put(e.LostDir+"/rex-a_s.json", store.Lost{Thread: store.Thread{Num: 7, Worktree: w}})
-	if got := strings.Join(e.worktreeUsers(w, "4"), ", "); got != "thread 03, lost thread 07" {
+	users, err := e.worktreeUsers(w, "4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(users, ", "); got != "thread 03, lost thread 07" {
 		t.Errorf("users: %q", got)
 	}
 }

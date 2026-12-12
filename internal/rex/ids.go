@@ -308,14 +308,22 @@ func (r ids) pruneOn(live map[string]bool, server int) {
 // written to beside it (files.WriteAtomic's <name>.<pid>), which a pass
 // would otherwise take for a session, and prune.
 func (r ids) sessionIDs() []string {
-	ents, _ := os.ReadDir(filepath.Join(r.dir, "sessions"))
+	list, _ := r.readSessionIDs()
+	return list
+}
+
+func (r ids) readSessionIDs() ([]string, error) {
+	ents, err := os.ReadDir(filepath.Join(r.dir, "sessions"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	var out []string
 	for _, d := range ents {
 		if n := d.Name(); !strings.Contains(n, ".") {
 			out = append(out, strings.Replace(n, "_", ":", 1))
 		}
 	}
-	return out
+	return out, err
 }
 
 // allThreads are the sessions weaver made as threads, of any home.

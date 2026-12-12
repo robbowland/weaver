@@ -1051,52 +1051,6 @@ func (e *Env) editing(agent mux.PaneID) bool {
 	return process.Runs(pid, "nvim")
 }
 
-// worktreeRemovable: may worktree dir be removed? Only a linked worktree,
-// not locked, with nothing uncommitted or untracked, whose HEAD is merged
-// into the default branch or pushed to its upstream. Why not.
-func worktreeRemovable(dir string) string {
-	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
-		return "it is gone"
-	}
-	gd, ok1 := git.Line(dir, "rev-parse", "--path-format=absolute", "--git-dir")
-	cd, ok2 := git.Line(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if !ok1 || !ok2 {
-		return "it is not a git worktree"
-	}
-	if gd == cd {
-		return "it is the main checkout"
-	}
-	if files.Exists(gd + "/locked") {
-		return "it is locked"
-	}
-	// Untracked files however status is set to show them (ignored ones
-	// are kept aside as it goes: removeWorktree).
-	out, _ := exec.Command("git", "-C", dir, "status", "--porcelain", "--untracked-files=all").Output()
-	if n := strings.Count(string(out), "\n"); n > 0 {
-		return strconv.Itoa(n) + " uncommitted file" + plural(n)
-	}
-	for _, ref := range []string{"origin/HEAD", "upstream/HEAD", "main", "master"} {
-		if !git.OK(dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}") {
-			continue
-		}
-		if git.OK(dir, "merge-base", "--is-ancestor", "HEAD", ref) {
-			return ""
-		}
-	}
-	if up, ok := git.Line(dir, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); ok {
-		ahead, _ := git.Line(dir, "rev-list", "--count", "@{u}..HEAD")
-		if ahead == "0" {
-			return ""
-		}
-		n, _ := cli.Atoi(ahead)
-		if ahead == "" {
-			ahead, n = "its", 2
-		}
-		return ahead + " commit" + plural(n) + " not pushed to " + up
-	}
-	return "its commits are neither merged nor pushed"
-}
-
 // threadPanel is the review panel of a thread's agent before it is
 // recorded as bound: the pane in the agent's window started as `wvr _panel
 // AGENT`; and TOK, from the
@@ -1348,12 +1302,9 @@ func (e *Env) planClose(target mux.PaneID, panes []mux.Pane) (closePlan, error) 
 	th := c.thread
 	if th.WorktreeCreated && !th.Here && th.Worktree != "" {
 		tilde := formPath(th.Worktree)
-		switch why, users := worktreeRemovable(th.Worktree), e.worktreeUsers(th.Worktree, agentPane, c.panel, e.MyPane); {
-		case why != "":
+		if why := e.worktreeRemovable(th.Worktree, agentPane, c.panel, e.MyPane); why != "" {
 			c.keep = tilde + " " + CDim + "·" + COff + CGrey + " " + why
-		case len(users) > 0:
-			c.keep = tilde + " " + CDim + "·" + COff + CGrey + " " + strings.Join(users, ", ") + " in it"
-		default:
+		} else {
 			c.removable = true
 		}
 	}
@@ -1560,19 +1511,12 @@ func (e *Env) CloseTail(a []string) error {
 	e.ForgetClosed(sf)
 	var rc error
 	if remove == "1" {
-		t := tildify(dir)
-		if why := worktreeRemovable(dir); why != "" {
-			rc = fmt.Errorf("kept %s: %s", t, why)
-		} else if users := e.worktreeUsers(dir); len(users) > 0 {
-			rc = fmt.Errorf("kept %s: %s in it", t, strings.Join(users, ", "))
+		kept, err := e.removeWorktree(dir, repo, os.Stdout)
+		if err != nil {
+			rc = err
 		} else {
-			if kept, err := e.removeWorktree(dir, repo, os.Stdout); err != nil {
-				fmt.Println("weaver: " + err.Error())
-				rc = cli.ErrSaid
-			} else {
-				e.forgetWorktree(dir)
-				fmt.Println("weaver: removed " + t + keptSays(kept))
-			}
+			e.forgetWorktree(dir)
+			fmt.Println("weaver: removed " + tildify(dir) + keptSays(kept))
 		}
 	}
 	e.PushStatus()

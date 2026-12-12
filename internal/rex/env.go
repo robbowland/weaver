@@ -209,6 +209,43 @@ func (a *Answer) Keyed(dir, skey string) (f Fleet, running, answered bool) {
 	return Fleet{}, false, true
 }
 
+// WeaverPanes includes every registered home and thread, even a thread
+// whose home closed. Cleanup needs a complete answer across sessions.
+func WeaverPanes(dir string) ([]mux.Pane, error) {
+	r := ids{dir}
+	names, err := r.readSessionIDs()
+	if err != nil || len(names) == 0 {
+		return nil, err
+	}
+	live, err := sessions()
+	if err != nil {
+		return nil, err
+	}
+	var a Answer
+	var running []Session
+	for _, id := range names {
+		if live[id] {
+			running = append(running, Session{ID: id, Dir: dir})
+			continue
+		}
+		m, ok := r.session(id)
+		if !ok || m.server > 1 && m.server != a.serverPID() && process.Alive(m.server) {
+			return nil, errors.New("cannot inspect Rex session " + id)
+		}
+	}
+	return each(running, func(s Session) ([]mux.Pane, error) {
+		sn, err := s.snapshot(true)
+		if err != nil {
+			return nil, err
+		}
+		ps := s.panesOf(sn)
+		if len(ps) != len(sn.Blocks) {
+			return nil, errors.New("incomplete Rex snapshot for " + s.ID)
+		}
+		return ps, nil
+	})
+}
+
 // Prune forgets the sessions weaver made, in dir, that Rex no longer runs
 // (ids.prune); nothing while Rex does not answer.
 func Prune(dir string) {
