@@ -14,13 +14,14 @@ command -v rex >/dev/null || { echo "SKIP rex is not installed"; exit 0; }
 # A Unix socket's path has room for about 100 bytes: not $TMPDIR's.
 AT=$(mktemp -d /tmp/weaver-rex.XXXXXX)
 S=wr$$
-unset WEAVER_RESTORE LINEAR_API_KEY
+unset WEAVER_RESTORE LINEAR_API_KEY WEAVER_AGENT
 # Every Rex variable but where rex is (REX_BIN_DIR) is the caller's: gone.
 # Rex keeps a server's runtime files under REX_RUNTIME_DIR: here, never in
 # your Rex's directory, and rex never falls back to your server.
 for v in $(compgen -e | grep '^REX_' | grep -v '^REX_BIN_DIR$'); do unset "$v"; done
 export REX_RUNTIME_DIR=$AT/run REX_SERVER=unix://$AT/r.sock REX_CONFIG=$AT/init.lua WEAVER_SESSION=$S
 export XDG_STATE_HOME=$AT/state XDG_CONFIG_HOME=$AT/config XDG_DATA_HOME=$AT/data CLAUDE_CONFIG_DIR=$AT/claude
+export CODEX_HOME=$AT/codex
 export WEAVER_VIEWS= WEAVER_SELF_SETUP=0 TERM=xterm-256color
 SD=$XDG_STATE_HOME/weaver
 mkdir -p "$AT/bin" "$SD" "$AT/claude/sessions" "$XDG_CONFIG_HOME"
@@ -36,6 +37,15 @@ echo \$\$ >"$AT/pid.\$b"
 exec bash --noprofile --norc -i
 EOF
 chmod +x "$AT/bin/claude"
+# Codex assigns the ID. Run its hook as Codex does, through a shell.
+cat >"$AT/bin/codex" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$@" >"$CODEX_HOME/args.${REX_BLOCK#block:}"
+hook=$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$CODEX_HOME/hooks.json")
+printf '{"hook_event_name":"SessionStart","source":"startup","session_id":"codex-1","cwd":"%s"}' "$PWD" | sh -c "$hook"
+exec bash --noprofile --norc -i
+EOF
+chmod +x "$AT/bin/codex"
 # A fake tuicr: notes how the review panel ran it, and what its e would
 # edit with, then ends, as q does; while tuicr.hold is there, stays open
 # as tuicr does until you quit it.
@@ -49,6 +59,8 @@ EOF
 chmod +x "$AT/bin/tuicr"
 (cd "$ROOT" && go build -o "$AT/bin/wvr" ./cmd/wvr) || exit 1
 export PATH="$AT/bin:$PATH" WEAVER_CLAUDE="$AT/bin/claude" WEAVER_TUICR="$AT/bin/tuicr"
+mkdir -p "$CODEX_HOME"
+wvr setup >"$AT/setup.out" || exit 1
 git init -q -b main "$AT/repo" && git -C "$AT/repo" -c user.email=t@e -c user.name=t commit -q --allow-empty -m init
 # Its review base: origin's main, where main left it.
 git -C "$AT/repo" update-ref refs/remotes/origin/main HEAD
@@ -481,11 +493,34 @@ waitfor '[ -f "$AT/args.${NB#block:}" ]' 50
 ok "restart: the agent again in its pane on its conversation, its thread and session kept through a board's refresh" \
 	"$(grep -c restarted "$AT/restart-agent.out")|$(threads | wc -l | tr -d ' ')|$([ -f "$SD/rex-${S}_$AG.thread" ] && echo thread)|$(tr '\n' ' ' <"$AT/args.${NB#block:}" 2>/dev/null)" \
 	"1|1|thread|--resume conv-restart " || sed 's/^/  restart: /' "$AT/restart-agent.out"
+# --- a Codex review alongside Claude, held and resumed under the Claude default
+(cd "$AT/repo" && REX_SESSION=$SID wvr new --agent codex --review --here --name Review 'resume' >"$AT/codex.out" 2>&1)
+waitfor '[ -n "$(threads | grep -vx "$T")" ]'
+CT=$(threads | grep -vx "$T")
+CB=$(block_at "$CT" 1 1)
+waitfor '[ -f "$CODEX_HOME/args.${CB#block:}" ]'
+CP=$(num "$CB")
+waitfor 'grep -q codex-1 "$SD/rex-${S}_$CP.thread" 2>/dev/null'
+ok "Codex starts read-only with its own ID, leaving the Claude conversation alone" \
+	"$(tr '\n' ' ' <"$CODEX_HOME/args.${CB#block:}")|$(jq -r '.agent, .session_id' "$SD/rex-${S}_$CP.json" | paste -sd, -)|$(jq -r .session_id "$SD/rex-${S}_$AG.json")" \
+	"--no-daemon --sandbox read-only -- resume |codex,codex-1|conv-restart"
+REX_SESSION=$SID wvr hold "$CP" "review" >"$AT/codex-hold.out" 2>&1
+waitfor '[ "$(threads)" = "$T" ]'
+REX_SESSION=$SID wvr resume codex-1 >"$AT/codex-resume.out" 2>&1
+waitfor '[ -n "$(threads | grep -vx "$T")" ]'
+CB=$(block_at "$(threads | grep -vx "$T")" 1 1)
+waitfor '[ -f "$CODEX_HOME/args.${CB#block:}" ]'
+ok "Codex resumes by ID without sending the task twice" "$(tr '\n' ' ' <"$CODEX_HOME/args.${CB#block:}")" \
+	"--no-daemon --sandbox read-only resume codex-1 "
+REX_SESSION=$SID wvr close --yes "$(num "$CB")" >/dev/null 2>&1
+waitfor '[ "$(threads)" = "$T" ]'
 # --- a newer weaver installed under the home board: it starts again in
 # it, the same process, and follows Rex as before, with one rex events of
 # its own: the old one ended with it, none left running or unreaped
 BP=$(pgrep -f "^$AT/bin/wvr home$")
-touch "$AT/bin/wvr"
+# Replace the binary as install.sh does. Touching a running executable
+# in place can cause macOS to kill subsequent launches.
+cp "$AT/bin/wvr" "$AT/bin/.wvr.new" && mv -f "$AT/bin/.wvr.new" "$AT/bin/wvr" || exit 1
 waitfor '[ "$(ps -o command= -p "$BP")" = "$AT/bin/wvr ls" ]' 150
 R session rename "$T" demo-helper >/dev/null
 waitfor '[ "$(label "$T")" = "01 Greeting" ]' 50

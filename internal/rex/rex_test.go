@@ -1239,3 +1239,23 @@ esac
 		t.Errorf("the message came after the fallback:\n%s", b)
 	}
 }
+
+func TestRexKeepsAgentChoice(t *testing.T) {
+	server(t)
+	dir := t.TempDir()
+	t.Setenv("WEAVER_AGENT", "codex")
+	out := dir + "/choice"
+	if _, err := Start(dir, "default-agent", dir, []string{"/bin/sh", "-c", `echo "$WEAVER_AGENT" > "$1"; exec sleep 10`, "sh", out}); err != nil {
+		t.Fatal(err)
+	}
+	for range 50 {
+		if b, err := os.ReadFile(out); err == nil {
+			if strings.TrimSpace(string(b)) != "codex" {
+				t.Fatalf("agent in new Rex terminal: %q", b)
+			}
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("no choice reported")
+}

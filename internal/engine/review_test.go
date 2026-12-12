@@ -73,7 +73,7 @@ func TestHookPromptCarriesReviewComments(t *testing.T) {
 		}
 		rc, notes := Hook(e, js, "sync", mux.PaneID(pane), pid)
 		var out bytes.Buffer
-		if err := reply(&out, rc, notes); err != nil {
+		if err := reply(&out, claudeCLI, "UserPromptSubmit", rc, notes); err != nil {
 			t.Fatal(err)
 		}
 		return notes.Text
@@ -91,7 +91,7 @@ func TestHookPromptCarriesReviewComments(t *testing.T) {
 	}
 	// Its output not written (Claude Code gone, its pipe closed): not given.
 	js, _ := json.Marshal(map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "c", "cwd": wt, "prompt": "lost"})
-	if rc, notes := Hook(e, js, "sync", "5", me); notes.Text == "" || reply(failing{}, rc, notes) == nil {
+	if rc, notes := Hook(e, js, "sync", "5", me); notes.Text == "" || reply(failing{}, claudeCLI, "UserPromptSubmit", rc, notes) == nil {
 		t.Errorf("a prompt whose output failed: %q", notes.Text)
 	}
 	n := prompt("5", "read my review")
@@ -111,31 +111,6 @@ func TestHookPromptCarriesReviewComments(t *testing.T) {
 type failing struct{}
 
 func (failing) Write([]byte) (int, error) { return 0, os.ErrClosed }
-
-// The hook's output: the bell alone as ever, the notes as the prompt's
-// additionalContext, both in one object.
-func TestHookOutput(t *testing.T) {
-	if got := hookOutput(false, ""); got != "" {
-		t.Errorf("neither: %q", got)
-	}
-	if got := hookOutput(true, ""); got != `{"terminalSequence":"\u0007"}` {
-		t.Errorf("the bell: %s", got)
-	}
-	for _, ring := range []bool{false, true} {
-		var out struct {
-			Specific struct {
-				Event   string `json:"hookEventName"`
-				Context string `json:"additionalContext"`
-			} `json:"hookSpecificOutput"`
-			Bell string `json:"terminalSequence"`
-		}
-		got := hookOutput(ring, "notes")
-		if err := json.Unmarshal([]byte(got), &out); err != nil || out.Specific.Event != "UserPromptSubmit" ||
-			out.Specific.Context != "notes" || (out.Bell == "\a") != ring {
-			t.Errorf("ring %v: %s (%v)", ring, got, err)
-		}
-	}
-}
 
 // Your prompt to the conversation its agent moved to the background (a
 // fork, in another process) carries your review comments, once each for
@@ -160,7 +135,7 @@ func TestHookPromptInTheBackgroundCarriesReviewComments(t *testing.T) {
 		ev["cwd"] = wt
 		js, _ := json.Marshal(ev)
 		rc, notes := Hook(e, js, "sync", "5", pid)
-		if err := reply(&bytes.Buffer{}, rc, notes); err != nil {
+		if err := reply(&bytes.Buffer{}, claudeCLI, "UserPromptSubmit", rc, notes); err != nil {
 			t.Fatal(err)
 		}
 		return notes.Text

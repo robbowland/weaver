@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/robbowland/weaver/internal/adapter"
 )
 
 // mergeHooks takes out every weaver hook, whatever its form,
@@ -226,7 +228,7 @@ func TestPlanRefusesWhatItCannotKeep(t *testing.T) {
 		if err := os.WriteFile(f, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Plan(Config{Label: "c", File: f, Hooks: "config/claude-hooks.json"}, "/bin/wvr"); err == nil {
+		if _, err := Plan(adapter.CLI{Kind: "claude", Settings: f}, "/bin/wvr"); err == nil {
 			t.Errorf("%s: planned a change", name)
 		}
 	}
@@ -234,7 +236,7 @@ func TestPlanRefusesWhatItCannotKeep(t *testing.T) {
 	if err := os.WriteFile(unreadable, []byte(`{"model":"x"}`), 0o000); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Plan(Config{Label: "c", File: unreadable, Hooks: "config/claude-hooks.json"}, "/bin/wvr"); err == nil {
+	if _, err := Plan(adapter.CLI{Kind: "claude", Settings: unreadable}, "/bin/wvr"); err == nil {
 		t.Error("a file there but unreadable: planned a change, as if it were not there")
 	}
 }
@@ -255,7 +257,7 @@ func TestApplyIsAtomicAndBacksUpEach(t *testing.T) {
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	ch, err := Plan(Config{Label: "c", File: link, Hooks: "config/claude-hooks.json"}, "/bin/wvr")
+	ch, err := Plan(adapter.CLI{Kind: "claude", Settings: link}, "/bin/wvr")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,5 +326,25 @@ func TestAddLine(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(none); string(b) != "require(\"weaver\")\n" {
 		t.Errorf("made: %q", b)
+	}
+}
+
+func TestSetupCustomBinaryOnce(t *testing.T) {
+	for _, a := range adapter.All() {
+		a.Settings = t.TempDir() + "/hooks.json"
+		first, err := Plan(a, "/tmp/other bin/weaver-dev")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := first.Apply(Timestamp()); err != nil {
+			t.Fatal(err)
+		}
+		if same, err := Plan(a, "/tmp/other bin/weaver-dev"); err != nil || same.Changed() {
+			t.Errorf("%s setup repeated: %v", a.Name, err)
+		}
+		next, err := Plan(a, "/usr/local/bin/wvr")
+		if err != nil || bytes.Contains(next.new, []byte("weaver-dev")) || !bytes.Contains(next.new, []byte("/usr/local/bin/wvr")) {
+			t.Errorf("%s hooks did not move to the installed binary: %v", a.Name, err)
+		}
 	}
 }

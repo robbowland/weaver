@@ -3,6 +3,8 @@
 // changes that record.
 package agent
 
+import "cmp"
+
 // The cells of the states (State.Cell).
 const (
 	CellNeedsYou    = "[!]"
@@ -29,8 +31,19 @@ const (
 	StateStarting State = "starting"
 )
 
-// Claude is the agent weaver runs and follows, as its state names it.
-const Claude = "claude"
+// Kind identifies the CLI that owns a conversation, even when a wrapper runs it.
+type Kind string
+
+const (
+	Claude Kind = "claude"
+	Codex  Kind = "codex"
+)
+
+// Recorded takes the first known CLI from saved thread and session data.
+// Records predating agent selection belong to Claude regardless of today's default.
+func Recorded(kinds ...Kind) Kind {
+	return cmp.Or(cmp.Or(kinds...), Claude)
+}
 
 // rank orders the states of one thread's sessions, the one it shows first
 // (Record.Lead): needing you, under way, at rest.

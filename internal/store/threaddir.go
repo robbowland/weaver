@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"hash/fnv"
+	"os"
 )
 
 // NewThreadID is the ID of a thread being made (Thread.ID): random, so no
@@ -14,6 +15,18 @@ func NewThreadID() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:]) // crypto/rand's Read never fails
 	return hex.EncodeToString(b[:])
+}
+
+func (t Thread) ContextFile(stateDir string) string { return t.Dir(stateDir) + "/context" }
+
+// Context returns the work item for a thread started without a task.
+// The agent needs it again on resume and after compaction.
+func (t Thread) Context(stateDir string) string {
+	b, err := os.ReadFile(t.ContextFile(stateDir))
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 // Dir is the directory of thread t's own files under stateDir

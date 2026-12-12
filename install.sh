@@ -4,7 +4,7 @@
 # `brew install robbowland/kegs/weaver` (or --HEAD, for what is on main).
 #
 #   ./install.sh                  build wvr into ~/.local/bin, and say what is left (wvr doctor)
-#     --configure                 also add the Claude Code hooks now
+#     --configure                 also add agent hooks now
 #                                 (`wvr setup`; wvr does it itself as it starts)
 #     --dry-run                   print what would change without writing anything
 #

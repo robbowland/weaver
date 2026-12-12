@@ -20,8 +20,7 @@ import (
 
 // Mode is what a thread does with its work item: ModeWork works on it,
 // ModeReview reviews it without changing anything (a pull request), or
-// investigates it into a plan (an issue). Its agent runs held to it
-// (agent.Command).
+// investigates it into a plan (an issue).
 type Mode = agent.Mode
 
 const (

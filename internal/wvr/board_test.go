@@ -625,3 +625,30 @@ func TestBoardSameNameRepos(t *testing.T) {
 		t.Errorf("headings: %s\nwant: %s\nboard:\n%s", got, want, body)
 	}
 }
+
+// A thread held before the CLI reports a conversation has no session ID.
+// Its row must still address just that record for preview, resume and forget.
+func TestHoldBeforeFirstPrompt(t *testing.T) {
+	e := &Env{&session.Env{StateDir: t.TempDir(), LostDir: t.TempDir(), SKey: "rex-test"}}
+	for _, name := range []string{"one", "two"} {
+		th := store.Thread{ID: store.NewThreadID(), Num: 1, Name: name, Task: name, Agent: agent.Codex, Worktree: e.StateDir}
+		if err := store.Write(e.ThreadFile("1"), th); err != nil {
+			t.Fatal(err)
+		}
+		if !e.Env.Hold(e.StateFile("1"), name) {
+			t.Fatal("not held")
+		}
+	}
+	held := e.LostRows()
+	rows := e.boardRows(nil, held, 100, palette{}).rs
+	if len(rows) != 2 || rows[0].pane == "" || rows[0].pane == rows[1].pane {
+		t.Fatalf("held targets: %+v", rows)
+	}
+	target := rows[0].pane
+	if !strings.Contains(e.lostCard(target, ""), rows[0].name) {
+		t.Fatal("no preview for held thread")
+	}
+	if err := e.Resume([]string{"--forget", "--yes", target}); err != nil || len(e.LostRows()) != 1 {
+		t.Fatalf("forget %s: %v", target, err)
+	}
+}

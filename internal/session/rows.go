@@ -52,7 +52,8 @@ type Row struct {
 	Window                                                            mux.WindowID
 	Session                                                           string // the Rex session its pane is in, as Rex lists it
 	Root, Prompt, Waiting, Title, Pid, Pstart, Sfile, Last, File, Sid string
-	WindowName, SessionName, Agent, Bgtasks, Tname                    string
+	WindowName, SessionName, Bgtasks, Tname                           string
+	Agent                                                             agent.Kind
 	Since                                                             int64 // epoch s
 	Seen                                                              bool
 	Bg, Nsub, Turn                                                    int    // background tasks, subagents
@@ -176,7 +177,7 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		}
 		r.Sid = oneline.Line(s.SessionID)
 		r.WindowName, r.SessionName = oneline.Line(p.WindowName), oneline.Line(p.SessionName)
-		r.Agent = oneline.Line(s.Agent)
+		r.Agent = agent.Kind(oneline.Line(string(agent.Recorded(s.Agent, t.Agent))))
 		r.Bgtasks = oneline.Line(lead.BackgroundTasks)
 		r.Doing = oneline.Line(lead.Doing)
 		if terr == nil {
@@ -209,7 +210,7 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		}
 		rows = append(rows, Row{Pane: pane, Window: p.Window, Session: p.Session, State: agent.StateStarting,
 			Root: oneline.Line(t.Worktree), Since: since, Prompt: oneline.Line(t.Task), Sfile: f,
-			WindowName: oneline.Line(p.WindowName), SessionName: oneline.Line(p.SessionName), Agent: agent.Claude,
+			WindowName: oneline.Line(p.WindowName), SessionName: oneline.Line(p.SessionName), Agent: agent.Kind(oneline.Line(string(agent.Recorded(t.Agent)))),
 			Tname: oneline.Line(t.Name), Tnum: t.Num, Title: oneline.Line(t.Shown("")), Review: t.UnderReviews(),
 			Exited: p.Exited})
 	}
@@ -321,7 +322,7 @@ type claudeSession struct {
 // it is when it has none.
 func refined(s agent.Record, live map[string]claudeSession, now int64) agent.Record {
 	c, ok := live[string(s.Pid)]
-	if !ok || c.SessionID != s.SessionID {
+	if agent.Recorded(s.Agent) != agent.Claude || !ok || c.SessionID != s.SessionID {
 		return s
 	}
 	changed := math.Floor(c.StatusUpdatedAt / 1000)
@@ -382,6 +383,15 @@ type LostRow struct {
 	File, Sid, Name, Num, Dir, Lost, Skey, Task, Title string
 	Held, Note                                         string
 	lost                                               float64
+}
+
+// Target is the board action and preview key, even before the CLI
+// reports a conversation. Only the saved SessionID goes back to the CLI.
+func (r LostRow) Target() string {
+	if r.Sid != "" {
+		return r.Sid
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(filepath.Base(r.File), r.Skey+"_"), ".json")
 }
 
 // LostRows are the lost threads, newest first.
@@ -487,10 +497,10 @@ func (e *Env) keepLost(skey string, st agent.Record, th store.Thread) bool {
 // hold, with your note).
 func (e *Env) writeLost(skey string, st agent.Record, th store.Thread, held int64, note string) bool {
 	st.SessionID = cmp.Or(st.SessionID, th.SessionID)
-	st.Agent = cmp.Or(st.Agent, agent.Claude)
+	st.Agent = agent.Recorded(st.Agent, th.Agent)
 	id := st.SessionID
 	if id == "" {
-		id = "thread-" + strconv.FormatInt(th.Created, 10) + "-" + strconv.Itoa(th.Num)
+		id = "thread-" + cmp.Or(th.ID, strconv.FormatInt(th.Created, 10)+"-"+strconv.Itoa(th.Num))
 	}
 	f := e.LostDir + "/" + skey + "_" + id + ".json"
 	// A thread you held stays held, with your note: kept as lost later

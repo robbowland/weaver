@@ -1,4 +1,4 @@
-// Package hooks reads what Claude Code's hooks are given: its hook input.
+// Package hooks reads events from Claude Code and Codex.
 package hooks
 
 import (
@@ -13,10 +13,10 @@ import (
 	"github.com/robbowland/weaver/internal/oneline"
 )
 
-// Claude Code's hook input, read once into the members weaver uses.
-
 // Input is one hook event's input.
 type Input struct {
+	UserPrompt bool   `json:"-"`
+	EditedPath string `json:"-"`
 	Event      string `json:"hook_event_name"`
 	SessionID  string `json:"session_id"`
 	Transcript string `json:"transcript_path"`
@@ -127,22 +127,19 @@ func AsyncGate(in Input, state agent.State) bool {
 	return true
 }
 
-var (
-	reYours    = regexp.MustCompile(`^\s*(<agent-message|<task-notification|<teammate-message|<channel|Another Claude session sent a message)`)
-	reRejected = regexp.MustCompile(`doesn.t want to proceed with this tool use`)
-)
+var reRejected = regexp.MustCompile(`doesn.t want to proceed with this tool use`)
 
 // EditFile is the file an edit tool wrote (absolute), else "".
 func (in Input) EditFile() string {
-	switch in.ToolName {
-	case "Edit", "Write", "MultiEdit", "NotebookEdit":
-	default:
-		return ""
-	}
 	if in.Event != "PostToolUse" {
 		return ""
 	}
-	s := oneline.Line(in.Tool().path())
+	s := in.EditedPath
+	switch in.ToolName {
+	case "Edit", "Write", "MultiEdit", "NotebookEdit":
+		s = in.Tool().path()
+	}
+	s = oneline.Line(s)
 	if s == "" || strings.HasPrefix(s, "/") {
 		return s
 	}
@@ -166,15 +163,6 @@ func (in Input) Summary() string {
 		return in.ToolName + ": " + p[len(p)-1]
 	}
 	return in.ToolName
-}
-
-// Yours is whether a prompt is yours, not another agent's message or a
-// task's report.
-func (in Input) Yours() bool {
-	if in.Source != "" && in.Source != "user" {
-		return false
-	}
-	return !reYours.MatchString(in.Prompt)
 }
 
 // BackgroundWork are the descriptions of the background subagents and

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/mux"
@@ -44,10 +45,7 @@ func Load() *Env {
 	e.StateDir = state + "/weaver"
 	e.LostDir = e.StateDir + "/lost"
 	e.SockDir = "/tmp/weaver-" + strconv.Itoa(os.Getuid())
-	e.ClaudeDir = os.Getenv("CLAUDE_CONFIG_DIR")
-	if e.ClaudeDir == "" {
-		e.ClaudeDir = home + "/.claude"
-	}
+	e.ClaudeDir = adapter.ClaudeDir()
 	e.Self = Executable()
 	if !rex.Chosen(e.RexDir()) {
 		return e

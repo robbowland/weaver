@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/files"
@@ -25,15 +27,17 @@ import (
 	"golang.org/x/term"
 )
 
-// The hook: one of Claude Code's events (its hook input on stdin) folded
+// The hook: one of the agent's events (its hook input on stdin) folded
 // into the agent's state file. What it needs besides the state (Worktrunk,
 // the counts) runs after it in a detached `wvr hook --bg`.
 
 // hk is one hook run: the event's fields, the stored state's (o*), and what
 // it makes of them. Exported fields go to the background run.
 type hk struct {
-	Pane mux.PaneID
-	SKey string
+	Agent      agent.Kind
+	ProjectDir string `json:"-"`
+	Pane       mux.PaneID
+	SKey       string
 	// The session it acts on (its name, its home's Rex id and the one it
 	// ran in), which the background run takes rather than its
 	// environment's.
@@ -73,20 +77,10 @@ type hk struct {
 	rc int
 }
 
-// Hook is `wvr hook [--async]`: returns the bell to ring (10 needs you,
-// 11 done; 0 none), and what the event gives its agent to read (a prompt
-// of yours: your review comments it has not been given, reviewNotes).
-func Hook(e *session.Env, in []byte, mode string, pane mux.PaneID, me string) (int, Notes) {
-	var ev hooks.Input
-	if jsonx.Decode(jsonx.First(in), &ev) != nil {
-		return 0, Notes{}
-	}
-	return hook(e, ev, mode, pane, me)
-}
-
-// hook folds event ev into the state of the agent in pane.
-func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me string) (int, Notes) {
-	h := &hk{Pane: pane, Mode: mode, SKey: e.SKey, Session: e.Session, RexID: e.RexID, RexHere: e.RexHere}
+// hook folds a decoded event into the state of the agent in pane.
+func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane mux.PaneID) (int, Notes) {
+	ev, me := event.Input, event.PID
+	h := &hk{Agent: kind, ProjectDir: event.ProjectDir, Pane: pane, Mode: mode, SKey: e.SKey, Session: e.Session, RexID: e.RexID, RexHere: e.RexHere}
 	me = knownPid(me)
 	if os.MkdirAll(e.StateDir, 0o755) != nil {
 		return 0, Notes{}
@@ -96,7 +90,7 @@ func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me strin
 	// Another process than this pane's agent: its conversation going on in
 	// the background (a fork) is its thread's, whatever became of the agent,
 	// and while it is started again (its state naming none yet).
-	if me != "" && me != pk.Pid {
+	if h.Agent == agent.Claude && me != "" && me != pk.Pid {
 		if sf, ok := forkedFrom(e, h.sf, ev); ok {
 			return h.fork(e, sf, ev, me)
 		}
@@ -138,7 +132,13 @@ func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me strin
 	if err != nil {
 		old = agent.Record{} // none, or not one: it starts afresh
 	}
-	if !h.parse(ev, old) || mode == "async" && h.otherConversation(me) || h.fromAgentView() {
+	// A nested CLI can inherit the pane before its owner has reported a PID.
+	th, threadErr := store.ReadThread(e.ThreadFile(pane))
+	if threadErr == nil && agent.Recorded(th.Agent) != kind || threadErr != nil && event.RequiresThread {
+		release()
+		return 0, Notes{}
+	}
+	if !h.parse(ev, old) || h.otherConversation(me, event.CurrentOnly) || h.fromAgentView() {
 		release()
 		return 0, Notes{}
 	}
@@ -147,7 +147,9 @@ func hook(e *session.Env, ev hooks.Input, mode string, pane mux.PaneID, me strin
 	release()
 	afterWrite(e, h)
 	var notes Notes
-	if mode == "sync" && h.Event == "UserPromptSubmit" && ev.Yours() {
+	if event.StartContext {
+		notes.Text = th.Context(e.StateDir)
+	} else if mode == "sync" && ev.UserPrompt {
 		notes = reviewNotes(e, pane, h.Root)
 	}
 	return h.rc, notes
@@ -172,7 +174,7 @@ func (h *hk) parse(in hooks.Input, old agent.Record) bool {
 	h.Event = oneline.Ctl(in.Event)
 	h.Cwd = oneline.Ctl(in.Cwd)
 	h.File = oneline.Ctl(in.EditFile())
-	if in.Event == "UserPromptSubmit" && in.Yours() {
+	if in.UserPrompt {
 		h.Prompt = oneline.Ctl(oneline.Squash(in.Prompt, 120))
 	}
 	h.Tool = oneline.Ctl(in.ToolName)
@@ -252,9 +254,11 @@ func (h *hk) run(e *session.Env, me string) {
 	h.ProcStart = h.Old.ProcStart
 	if h.Pid != "" && (h.Pid != h.oPid() || h.ProcStart == "") {
 		h.ProcStart = ""
-		if l, err := files.FirstLine(e.ClaudeDir + "/sessions/" + h.Pid + ".json"); err == nil {
-			if m := reProcStart.FindStringSubmatch(l); m != nil {
-				h.ProcStart = m[1]
+		if h.Agent == agent.Claude {
+			if l, err := files.FirstLine(e.ClaudeDir + "/sessions/" + h.Pid + ".json"); err == nil {
+				if m := reProcStart.FindStringSubmatch(l); m != nil {
+					h.ProcStart = m[1]
+				}
 			}
 		}
 		// Not Claude Code (or before it writes its session file): the
@@ -280,10 +284,7 @@ func (h *hk) run(e *session.Env, me string) {
 	}
 	h.Proj = h.Old.ProjectRoot
 	if h.Proj == "" {
-		d := os.Getenv("CLAUDE_PROJECT_DIR")
-		if d == "" {
-			d = h.Start
-		}
+		d := cmp.Or(h.ProjectDir, h.Start)
 		if t, ok := git.WorkTree(d); ok {
 			h.Proj = t
 		} else {
@@ -354,10 +355,13 @@ func (h *hk) oPid() string { return string(h.Old.Pid) }
 // the pane's agent (me, when known) is on? An async hook may land late,
 // after the agent has moved on (/clear, /resume, a background subagent of
 // the conversation before still at work): its event is not this one's.
-// A sync hook never lands late, and a new agent's first event is one
-// (SessionStart), so only those move the state to another conversation.
-func (h *hk) otherConversation(me string) bool {
-	return h.Sid != "" && h.Old.SessionID != "" && h.Sid != h.Old.SessionID && (me == "" || me == h.oPid())
+// An adapter can restrict even synchronous events to the current
+// conversation when the CLI delivers them out of order.
+func (h *hk) otherConversation(me string, currentOnly bool) bool {
+	if h.Sid == "" || h.Old.SessionID == "" || h.Same {
+		return false
+	}
+	return currentOnly || h.Mode == "async" && (me == "" || me == h.oPid())
 }
 
 // fromAgentView: is the event Claude Code's agent view, open in the
@@ -386,7 +390,7 @@ func (h *hk) next() agent.Record {
 	if since == "" {
 		since = "0"
 	}
-	st := agent.Record{Agent: agent.Claude, State: h.State, TS: h.Now, Since: json.Number(since),
+	st := agent.Record{Agent: h.Agent, State: h.State, TS: h.Now, Since: json.Number(since),
 		Seen: h.Seen, SessionID: h.Sid, ProcStart: h.ProcStart, Title: h.Title, Turn: h.Turn,
 		PromptID: h.PromptID, Transcript: h.Transcript, Cwd: h.Cwd, Root: h.Root, StartCwd: h.Start, ProjectRoot: h.Proj,
 		File: h.File, Prompt: h.Prompt, Waiting: h.Waiting, Pending: h.Pending, LastMessage: h.Last,
@@ -433,7 +437,7 @@ func (h *hk) mark(st *agent.Record) {
 // afterWrite: what a new session teaches its thread, and the background
 // work when there is some.
 func afterWrite(e *session.Env, h *hk) {
-	if h.Event == "SessionStart" {
+	if h.Event == "SessionStart" || h.Old.SessionID == "" {
 		e.ThreadLearns(h.Pane, h.Sid)
 	}
 	tellChange(e, h)
@@ -478,39 +482,55 @@ func bgRun(h *hk) ([]byte, error) {
 	return json.Marshal(&bg)
 }
 
-// HookMain is `wvr hook [--async|--bg]`.
+// HookMain keeps the original Claude hook commands working.
 func HookMain(e *session.Env, args []string) {
-	mode := "sync"
-	if len(args) > 0 {
-		switch args[0] {
-		case "--async":
-			mode = "async"
-		case "--bg":
-			hookBg(e)
-			return
-		}
+	kind, mode := agent.Claude, "sync"
+	switch {
+	case len(args) == 0:
+	case len(args) == 1 && args[0] == "--bg":
+		hookBg(e)
+		return
+	case len(args) == 1 && args[0] == "--async":
+		mode = "async"
+	case len(args) == 2 && args[0] == "--agent":
+		kind = agent.Kind(args[1])
+	default:
+		return
 	}
-	// A session in the background may have the environment of a pane gone.
+	// A background session can outlive the pane that started it.
 	if (e.MyPane == "" || e.Session == "") && !inBackground() || term.IsTerminal(0) {
 		return
 	}
 	in, _ := io.ReadAll(os.Stdin)
-	rc, notes := Hook(e, in, mode, e.MyPane, os.Getenv("CLAUDE_PID"))
+	dispatch(e, kind, mode, in, os.Stdout)
+}
+
+func dispatch(e *session.Env, kind agent.Kind, mode string, in []byte, out io.Writer) {
+	a, ok := adapter.Lookup(kind)
+	if !ok {
+		return
+	}
+	ev, ok := a.Decode(in)
+	if !ok {
+		return
+	}
+	if ev.Async {
+		mode = "async"
+	}
+	rc, notes := hook(e, kind, ev, mode, e.MyPane)
 	if mode == "sync" {
-		bestEffort(reply(os.Stdout, rc, notes)) // a bell missed; the notes come again
+		bestEffort(reply(out, a, ev.Event, rc, notes))
 	}
 }
 
-// reply writes a sync hook's output to w, which Claude Code reads: the
-// bell for rc, as WEAVER_BELL asks, and notes. Only once it is written are
-// the comments notes carries recorded as given.
-func reply(w io.Writer, rc int, notes Notes) error {
+// Record review comments as given only after writing the reply.
+func reply(w io.Writer, a adapter.CLI, event string, rc int, notes Notes) error {
 	bell := os.Getenv("WEAVER_BELL")
 	if bell == "" {
 		bell = "1"
 	}
 	ring := bell == "1" && (rc == 10 || rc == 11) || bell == "needs-you" && rc == 10
-	out := hookOutput(ring, notes.Text)
+	out := a.Output(event, ring, notes.Text)
 	if out == "" {
 		return nil
 	}
@@ -519,35 +539,6 @@ func reply(w io.Writer, rc int, notes Notes) error {
 	}
 	notes.Given()
 	return nil
-}
-
-// hookOutput is a sync hook's output for Claude Code, one JSON object: the
-// bell (its terminalSequence, which Claude Code writes to the agent's
-// terminal) when ring, and notes, what a prompt carries to the agent
-// (UserPromptSubmit's additionalContext). "" for neither.
-func hookOutput(ring bool, notes string) string {
-	type specific struct {
-		Event   string `json:"hookEventName"`
-		Context string `json:"additionalContext"`
-	}
-	var out struct {
-		Specific *specific `json:"hookSpecificOutput,omitempty"`
-		Bell     string    `json:"terminalSequence,omitempty"`
-	}
-	if notes != "" {
-		out.Specific = &specific{"UserPromptSubmit", notes}
-	}
-	if ring {
-		out.Bell = "\a"
-	}
-	if out.Specific == nil && out.Bell == "" {
-		return ""
-	}
-	b, err := json.Marshal(out)
-	if err != nil {
-		return ""
-	}
-	return string(b)
 }
 
 // orEmpty is s, or an empty list for none: [] in JSON, not null.

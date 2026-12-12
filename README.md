@@ -4,7 +4,7 @@
 needs you.**
 
 weaver gives each task its own Rex session, called a *thread*: the agent
-(Claude Code) on the right and a review of its work
+(Claude Code or Codex) on the right and a review of its work
 ([tuicr](https://github.com/agavra/tuicr)) on the left, in a git worktree of
 its own. One board shows every thread and what it
 is doing. One key jumps to the agent that has waited on you longest. And your
@@ -54,8 +54,8 @@ threads come back after Rex restarts or the machine does.
 - macOS, with [Homebrew](https://brew.sh).
 - [Rex](https://www.superlogical.com/rex), the terminal weaver runs in, with
   Remote Control on in its settings (so `wvr` can show you its session).
-- [Claude Code](https://github.com/anthropics/claude-code), installed and
-  signed in.
+- [Claude Code](https://github.com/anthropics/claude-code) or [Codex CLI](https://developers.openai.com/codex/cli/),
+  installed and signed in. Codex needs `--no-daemon` and hooks (tested with 0.177.1).
 - Option sending Alt to programs, since some of weaver's keys are its
   lists' own (`alt+m` in a view): in Rex, run Change Option Key Behavior from
   its command palette and have Option send Alt (its default, Automatic,
@@ -88,11 +88,12 @@ The command is `wvr`. `brew upgrade` keeps it current.
    ```
 
    This opens weaver's Rex session on *home*, the board of your threads.
-   The first time, `wvr` adds its hooks to Claude Code. Restart any Claude
-   Code session that was already running so it picks them up.
+   The first time, `wvr` adds hooks for the agents you have set up. Restart
+   running Claude Code sessions. In Codex, review and trust Weaver’s hooks
+   in `/hooks` before starting work.
 
-2. **Start a thread.** Press `alt+N`, type what the agent should do, and press
-   `enter`. weaver creates a worktree on a new branch named after the task,
+2. **Start a thread.** Press `alt+N`, choose the agent with `alt+c`, type the task
+   and press `enter`. weaver creates a worktree on a new branch named after the task,
    opens a window with its review on the left and the agent on the right,
    gives the agent your task as its first prompt, and takes you to it.
    `shift+enter` starts it in the background instead, leaving you where you
@@ -210,9 +211,11 @@ The [guide](docs/guide.md#review) says what it is compared against.
 
 ## Configuration
 
-weaver works without configuration. Environment variables change its
-defaults, such as `WEAVER_CLAUDE="claude --model opus"` for the command a
-thread's agent runs; the [guide](docs/guide.md#settings) lists them all.
+Use `wvr new --agent codex "fix the flaky test"` for one thread or set
+`WEAVER_AGENT=codex` for new threads. When both CLIs are installed, the
+default is Claude Code. A thread keeps its agent when you resume it.
+Choose the model in that CLI. See the [guide](docs/guide.md#settings)
+for all settings.
 
 `wvr doctor` checks what weaver depends on and says how to fix anything
 missing; `wvr doctor --fix` fixes what it can.
@@ -225,8 +228,6 @@ missing; `wvr doctor --fix` fixes what it can.
 - [Design](docs/design.md): the contracts between weaver's parts, its files
   and their formats.
 - [Decisions](docs/decisions.md): why weaver is the way it is.
-
-weaver follows Claude Code through its hooks.
 
 ## Development
 

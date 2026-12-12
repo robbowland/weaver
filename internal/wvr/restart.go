@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/oneline"
@@ -167,10 +168,11 @@ func (e *Env) restartAgent(p mux.PaneID, force bool) (string, error) {
 // board's tender (Env.tend) restarts it onto the new one, as R does.
 
 // claudeInstalled is the Claude Code a thread's agent starts now: the file
-// its command (agentCmd) resolves to on $PATH, links followed, and when
+// its command resolves to on $PATH, links followed, and when
 // that file last changed; zero when there is none.
 func claudeInstalled() (string, time.Time) {
-	w := agent.Command(agentCmd(), agent.ModeWork)
+	a, _ := adapter.Lookup(agent.Claude)
+	w := strings.Fields(a.Command)
 	if len(w) == 0 {
 		return "", time.Time{}
 	}
@@ -193,7 +195,7 @@ func claudeInstalled() (string, time.Time) {
 // that (to the second its start is recorded to). An agent whose start is
 // not recorded yet (restarted, not reported since) is not.
 func outdated(r session.Row, installed time.Time) bool {
-	if installed.IsZero() || r.Exited || r.Pstart == "" {
+	if agent.Recorded(r.Agent) != agent.Claude || installed.IsZero() || r.Exited || r.Pstart == "" {
 		return false
 	}
 	t, ok := process.ParseStart(r.Pstart)

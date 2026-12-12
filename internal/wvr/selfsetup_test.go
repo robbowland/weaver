@@ -26,6 +26,7 @@ func TestSelfSetup(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
 	t.Setenv("WEAVER_SELF_SETUP", "")
 	settings := filepath.Join(home, ".claude", "settings.json")
 
@@ -53,5 +54,37 @@ func TestSelfSetup(t *testing.T) {
 	}
 	if bk, _ := filepath.Glob(settings + ".bak.*"); len(bk) != 0 {
 		t.Errorf("backups of a file that was not there: %v", bk)
+	}
+}
+
+func TestSelfSetupPreservesOtherCodexHooks(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", home+"/codex")
+	t.Setenv("CLAUDE_CONFIG_DIR", home+"/.claude")
+	t.Setenv("XDG_CONFIG_HOME", home+"/config")
+	t.Setenv("WEAVER_SELF_SETUP", "")
+	t.Setenv("PATH", home+"/my bin:/usr/bin:/bin")
+	self, hooks := home+"/my bin/wvr", home+"/codex/hooks.json"
+	for path, content := range map[string]string{
+		self:  "#!/bin/sh\n",
+		hooks: `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"personal-checks hook stop"}]}]}}`,
+	} {
+		if err := files.WriteAtomic(path, []byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(self, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e := &Env{&session.Env{Self: self}}
+	e.SelfSetup()
+	b, err := os.ReadFile(hooks)
+	if err != nil || !strings.Contains(string(b), "exec '"+self+"' hook --agent codex") || !strings.Contains(string(b), "personal-checks hook stop") {
+		t.Fatalf("Codex hooks: %s (%v)", b, err)
+	}
+	e.SelfSetup()
+	if backups, _ := filepath.Glob(hooks + ".bak.*"); len(backups) != 1 || files.Exists(home+"/.claude") {
+		t.Fatalf("expected just one Codex backup, got %v", backups)
 	}
 }

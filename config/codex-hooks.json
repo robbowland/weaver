@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "exec wvr hook --agent codex" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "exec wvr hook --agent codex" }] }],
+    "PreToolUse": [{ "matcher": "^(Bash|request_user_input)$", "hooks": [{ "type": "command", "command": "exec wvr hook --agent codex" }] }],
+    "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "exec wvr hook --agent codex" }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "exec wvr hook --agent codex" }] }],
+    "SubagentStart": [{ "hooks": [{ "type": "command", "command": "exec wvr hook --agent codex" }] }],
+    "SubagentStop": [{ "hooks": [{ "type": "command", "command": "exec wvr hook --agent codex" }] }],
+    "Interrupt": [{ "hooks": [{ "type": "command", "command": "exec wvr hook --agent codex" }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "exec wvr hook --agent codex" }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "exec wvr hook --agent codex" }] }]
+  }
+}

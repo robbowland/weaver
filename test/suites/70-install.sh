@@ -14,7 +14,7 @@ mkdir -p "$H/.claude"
 export GOMODCACHE GOCACHE
 GOMODCACHE=$(go env GOMODCACHE) GOCACHE=$(go env GOCACHE)
 inst() {
-	env HOME=$H XDG_DATA_HOME=$H/.local/share XDG_CONFIG_HOME=$H/.config CLAUDE_CONFIG_DIR=$H/.claude \
+	env HOME=$H XDG_DATA_HOME=$H/.local/share XDG_CONFIG_HOME=$H/.config CLAUDE_CONFIG_DIR=$H/.claude CODEX_HOME=$H/.codex \
 		XDG_STATE_HOME=$H/.local/state PATH="$H/.local/bin:$PATH" "$ROOT/install.sh" "$@" 2>&1
 }
 
@@ -65,7 +65,7 @@ before=$(cat "$S")
 out=$(inst --configure)
 ok "rerun: settings unchanged" "$(cat "$S")" "$before"
 ok "...no new backup" "$(ls "$H/.claude" | grep -c '^settings.json.bak\.')" "1"
-ok "...and says so" "$(printf '%s\n' "$out" | grep -c 'already runs weaver')" "1"
+ok "...and says so" "$(printf '%s\n' "$out" | grep -c '^claude: .*already runs weaver')" "1"
 # What weaver works with: wvr doctor --fix has Homebrew install what is
 # missing (a fake brew here, on a PATH with git and nothing else).
 BREW=$AT/fakebrew
@@ -77,7 +77,7 @@ FB
 chmod +x "$BREW/brew"
 ln -s "$(command -v git)" "$BREW/git"
 rm -f "$AT/brew.log"
-fixed=$(env -u REX_BIN_DIR HOME=$H XDG_DATA_HOME=$H/.local/share XDG_STATE_HOME=$H/.local/state CLAUDE_CONFIG_DIR=$H/.claude \
+fixed=$(env -u REX_BIN_DIR HOME=$H XDG_DATA_HOME=$H/.local/share XDG_STATE_HOME=$H/.local/state CLAUDE_CONFIG_DIR=$H/.claude CODEX_HOME=$H/.codex \
 	PATH="$BREW:/usr/bin:/bin" "$H/.local/bin/wvr" doctor --fix 2>&1 </dev/null)
 rc=$?
 ok "doctor --fix: Homebrew installs what weaver works with and is missing, in one go" \

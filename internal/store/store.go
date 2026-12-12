@@ -26,6 +26,7 @@ type Thread struct {
 	// "" on a record from before threads had one.
 	ID              string      `json:"id,omitempty"`
 	Num             int         `json:"num"`
+	Agent           agent.Kind  `json:"agent,omitempty"`
 	Cmd             string      `json:"cmd"`
 	Name            string      `json:"name"`
 	Task            string      `json:"task"`

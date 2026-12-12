@@ -77,9 +77,8 @@ what ran in them, a shell where each program was. `wvr` then starts the
 `weaver` session again, its threads back on their conversations, and ends
 the one Rex brought back.
 
-weaver acts only on the session it made: agents you start by hand in another
-Rex session do not report to it (adopt them, below). It follows Claude
-Code.
+weaver follows Claude Code and Codex in the threads it starts.
+You can also adopt Claude Code conversations started elsewhere.
 
 ## Threads
 
@@ -113,6 +112,7 @@ that changes it from anywhere:
 | `branch` | `alt+b` | The new worktree's branch, named from the task by default. An existing branch, here or on the remote, continues in its own worktree |
 | `base` | `alt+B` | Where a new branch starts: the remote's default branch, freshly fetched (the default); `@`, the HEAD of the checkout you are in; or any branch |
 | `mode` | `alt+m` | Work, or read-only: a review, or an investigation of a pull request or issue |
+| `agent` | `alt+c` | Switch between Claude Code and Codex |
 |  | `ctrl+e` | Write a long task in `$EDITOR` |
 |  | `esc` | Cancel |
 
@@ -121,6 +121,13 @@ directory it runs in; outside weaver's session, it starts the thread in
 weaver's session. Its options are
 `--name NAME`, `--repo DIR`, `--branch NAME`, `--base REF`, `--here` (the current checkout),
 `--edit` (write the task in `$EDITOR`) and `--no-focus`.
+
+Use `wvr new --agent codex "fix the flaky test"` or `--agent claude` to
+override `WEAVER_AGENT` for one thread. Choose the model in the CLI.
+weaver runs Codex with `--no-daemon` so each pane reports its own events.
+Codex can wait until your first prompt to report a conversation ID. If
+the board still shows no activity after that, check `/hooks` in Codex.
+weaver needs the ID to resume the conversation.
 
 ### Worktrees and branches
 
@@ -152,14 +159,14 @@ so: there, `v` opens the selected thread's review.
 
 ### Restarting an agent
 
-After you update Claude Code, running agents carry on with the old
-version. `R` on the board, or `wvr restart`, starts a thread's agent again in
-its own pane, resuming the same conversation (`claude --resume`): its window, review and number stay, and the task is never sent
-twice. `wvr restart --all` restarts every thread's agent, from any shell. An
+`R` on the board or `wvr restart` starts a thread's agent again in its
+own pane. It resumes the saved conversation with `claude --resume` or
+`codex resume`, keeps the window, review and number, and never repeats
+the original task. `wvr restart --all` restarts every thread's agent, from any shell. An
 agent that is working, or waiting on you, is left alone, since restarting it
 would stop its turn; `--force` restarts it all the same.
 
-weaver notices the update itself: a thread's agent whose process started
+weaver detects Claude Code updates automatically. A Claude process started
 before the installed `claude` last changed says `update · R` on its row. Once such an
 agent has rested for ten minutes (idle, nothing asked of you, nothing in the
 background, its helpers at rest too), the home board restarts it onto the
@@ -293,8 +300,8 @@ review on #45`, `Implement #12`).
 
 `alt+m` is the read-only version. On a pull request, it starts a thread on the
 pull request's branch whose review shows it against the branch it merges
-into, and whose agent reviews it (Claude Code in auto mode, so it can post
-review comments). On an issue, it starts an investigation that ends in a
+into. Claude Code uses auto mode so it can post review comments. Codex
+uses its read-only sandbox, which can restrict network access. On an issue, it starts an investigation that ends in a
 plan for you to approve. The agent is told the rule from the start, task
 or none: change no files and make no commits, while reading anything,
 running read-only commands, and posting review comments or replies on the
@@ -528,7 +535,7 @@ Each agent is in one of these states:
 - **interrupted**: you pressed Esc, or rejected a dialog;
 - **idle**: waiting for your next prompt.
 
-Compaction, `/clear` and resuming keep the right state. A conversation you
+In Claude Code, compaction, `/clear` and resuming keep the right state. A conversation you
 move to the background stays its thread's: its edits move the review panel,
 its subagents and tasks count on the thread's row and card, and the thread
 shows its state. When you use both it and the agent in the pane, the thread
@@ -541,7 +548,7 @@ killed without a word drops off the board. Where the hooks can't see what
 happened (Esc while the model writes, a long tool you approved), weaver
 refines the state from Claude Code's own session files.
 
-An agent that starts needing you, or finishes, rings the terminal bell. A
+Claude Code rings the terminal bell when it needs you or finishes. A
 conversation in the background rings the terminal it is open in.
 `WEAVER_BELL` changes that.
 
@@ -615,11 +622,11 @@ Dragging in a pane selects and copies, as Rex does.
 
 `wvr` sets itself up as it starts, when it is the `wvr` on your PATH:
 
-- **Hooks.** Claude Code's hooks (`~/.claude/settings.json`) run `wvr`. It
-  backs the file up before it first changes it, replaces any older weaver
-  hooks, and leaves everyone else's alone. The hooks run the binary
-  directly, without a shell; those nobody needs to wait for run in the
-  background.
+- **Hooks.** weaver merges its hooks into Claude Code's `~/.claude/settings.json`
+  and Codex's `~/.codex/hooks.json` when their configuration directories
+  exist. It backs up each file before changing it and keeps other hooks.
+  Claude Code runs the binary directly. Codex's shell runs
+  `exec wvr hook --agent codex` using the installed path.
 - **tuicr's settings and theme.** For its review panel it writes tuicr's
   Micrographics theme (`micrographics.toml` and the `Micrographics.tmTheme`
   beside it) into `~/.config/tuicr/themes/`, and, when you have no
@@ -643,7 +650,9 @@ It prints one line whenever it changes a file. `wvr setup --dry-run` shows
 what it would change, and `WEAVER_SELF_SETUP=0` turns this off.
 
 Claude Code reads hooks only when a session starts, so restart running
-sessions after the hooks change.
+sessions after the hooks change. In Codex, review the new commands in
+`/hooks` and trust the ones you want to run. `wvr doctor` checks the
+configuration file. Only Codex can confirm trust.
 
 ### Signing in
 
@@ -692,7 +701,8 @@ Environment variables change weaver's defaults.
 
 | Variable | Default | Does |
 | --- | --- | --- |
-| `WEAVER_CLAUDE` | `claude` | The command a thread's agent runs, with its arguments (`claude --model opus`) |
+| `WEAVER_AGENT` | First installed of `claude`, `codex` | Default CLI for new threads |
+| `WEAVER_CLAUDE` | `claude` | Claude Code command and arguments (`claude --model opus`) |
 | `WEAVER_TUICR` | `tuicr` | The tuicr a review runs |
 | `WEAVER_SESSION` | `weaver` | The session `wvr` shows or starts |
 | `WEAVER_RESTORE` | `1` | `0`: when the weaver session starts again after its server went, list its lost threads on home instead of resuming them |

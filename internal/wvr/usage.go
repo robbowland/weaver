@@ -43,6 +43,7 @@ const Usage = `usage: wvr [command]
                                worktree whose branch starts from the remote's default
                                branch, fetched; with no task, a form. Options: --name NAME
                                (else an item's, or its agent's title), --repo DIR,
+                               --agent claude|codex (default $WEAVER_AGENT),
                                --branch NAME, --base REF (@: this checkout's HEAD),
                                --here (the current checkout),
                                --edit (write the task in $EDITOR),
@@ -85,7 +86,7 @@ const Usage = `usage: wvr [command]
   quit [--yes]                 quit this session (outside it, "weaver") with
                                every agent and review in it, after asking; its threads are
                                kept and come back as the weaver session starts again
-  hook [--async]               Claude Code hook (reads the event JSON on stdin)
+  hook [--async|--agent NAME]  agent hook (reads the event JSON on stdin)
   review [--full] [pane-id]    open or jump to the review panel (tuicr) of the focused agent
   ls                           live dashboard of the agents in this session
   next                         jump to the next agent that needs you; repeat to cycle
@@ -95,7 +96,7 @@ const Usage = `usage: wvr [command]
   gc                           forget agents that are gone, and remove the worktrees
                                weaver left behind
   setup [--dry-run] [--bin PATH]
-                               add weaver's hooks to Claude Code, run by this binary
+                               install hooks for the available agents, run by this binary
                                (or PATH), backing up each file
                                it changes; --dry-run shows the changes only
   doctor [--fix]               what weaver works with: there, set up, and how to fix

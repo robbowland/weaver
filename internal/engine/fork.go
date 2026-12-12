@@ -140,7 +140,7 @@ func (h *hk) fork(e *session.Env, sf string, ev hooks.Input, me string) (int, No
 	// The label and the marker are the thread's: they follow its root.
 	h.Root, h.Old.Root, h.Old.Marker, h.Old.MarkedRoot = st.Root, old.Root, old.Marker, old.MarkedRoot
 	tellChange(e, h)
-	if h.Mode == "sync" && ev.Event == "UserPromptSubmit" && ev.Yours() {
+	if h.Mode == "sync" && ev.UserPrompt {
 		return h.rc, reviewNotes(e, h.Pane, st.Root)
 	}
 	return h.rc, Notes{}

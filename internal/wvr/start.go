@@ -125,9 +125,9 @@ func rexInit() string {
 // does not have: it runs keys' commands with an app's environment, not a
 // shell's. Where weaver keeps its state (its sessions' record, which the keys
 // themselves are baked with), finds its runtime and config, a thread's
-// widths, and its views.
+// widths, its views and the default agent.
 var rexSettings = []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-	"WEAVER_AGENT_WIDTH", "WEAVER_AGENT_MIN_COLS", "WEAVER_VIEWS"}
+	"WEAVER_AGENT_WIDTH", "WEAVER_AGENT_MIN_COLS", "WEAVER_VIEWS", "WEAVER_AGENT"}
 
 // luaSettings is those of rexSettings set here as a Lua table's fields,
 // each value escaped by lua (set but empty kept: WEAVER_VIEWS= means none).

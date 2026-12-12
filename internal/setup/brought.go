@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/files"
 
 	weaver "github.com/robbowland/weaver"
@@ -73,7 +74,7 @@ func BroughtFiles() []Brought {
 		{"tuicr's Micrographics theme", "config/tuicr/themes/micrographics.toml", tuicr + "/themes/micrographics.toml"},
 		{"tuicr's Micrographics syntax theme", "config/tuicr/themes/Micrographics.tmTheme", tuicr + "/themes/Micrographics.tmTheme"},
 	}
-	if claude := cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), home+"/.claude"); isDir(claude) {
+	if claude := adapter.ClaudeDir(); isDir(claude) {
 		fs = append(fs, place{"the weaver skill", "config/skills/weaver/SKILL.md", claude + "/skills/weaver/SKILL.md"})
 	}
 	var out []Brought

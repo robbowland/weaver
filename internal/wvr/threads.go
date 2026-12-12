@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/files"
@@ -63,16 +64,6 @@ func token() string {
 	var b [2]byte
 	rand.Read(b[:])
 	return strconv.FormatInt(time.Now().Unix(), 10) + strconv.Itoa(os.Getpid()) + strconv.Itoa(int(b[0])<<8|int(b[1]))
-}
-
-func uuid() string {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return ""
-	}
-	b[6] = b[6]&0x0f | 0x40
-	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
 // numLock serialises numbering threads (store.Lock: one whose holder has
@@ -440,6 +431,10 @@ func threadItem(it items.Item) *store.ThreadItem {
 // worktree (unless here), then its window. Prints where it went; its
 // window's label.
 func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
+	a, ok := adapter.Lookup(agent.Recorded(fm.Agent))
+	if !ok {
+		return "", fmt.Errorf("unknown agent %q", fm.Agent)
+	}
 	var it items.Item
 	if fm.Item != nil {
 		it = fm.Item.Item
@@ -556,8 +551,8 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 	unlock := e.numLock()
 	n, _ := e.threadNum()
 	// The command its agent runs, from here (the pane will not have this
-	// environment); its mode holds it each time it starts (agent.Command).
-	rec := store.Thread{ID: store.NewThreadID(), Num: n, Cmd: agentCmd(), Name: name, Task: task, Repo: fm.Repo, Branch: branch, Worktree: dir,
+	// environment). Each start applies its mode.
+	rec := store.Thread{ID: store.NewThreadID(), Num: n, Agent: a.Kind, Cmd: a.Command, Name: name, Task: task, Repo: fm.Repo, Branch: branch, Worktree: dir,
 		Here: fm.Where == WhereHere, WorktreeCreated: created, Created: time.Now().Unix(), Base: cmp.Or(prBase, baseBranch(fm.Repo, base)), Title: title,
 		Item: ti, Mode: fm.Mode}
 	if store.Write(d+"/thread.json", rec) != nil {
@@ -615,110 +610,106 @@ func (e *Env) agentSpawn(tok, dir string) mux.Spawn {
 // with the task. A lost thread
 // brought back: its records for this pane, then its conversation, resumed.
 // Run again: resume the agent's conversation, never send the task twice.
-// Each start of a thread's agent is told what its thread keeps for it
-// (threadContext).
+// Thread.Context supplies the work item on every start.
 func (e *Env) AgentPane(tok string) error {
 	pane := e.MyPane
 	d := e.opening(tok)
-	cmd, mode, about := agentCmd(), agent.ModeWork, ""
-	cmdOf := func(t store.Thread) {
-		if t.Cmd != "" {
-			cmd = t.Cmd
+	fresh := tok != "" && pane != "" && files.Exists(d+"/task")
+	resume := tok != "" && pane != "" && files.Exists(d+"/resume")
+	if !fresh && !resume {
+		// Enter on an exited pane resumes without repeating the original task.
+		th, err := store.ReadThread(e.ThreadFile(pane))
+		if err != nil {
+			return err
 		}
-		mode = t.Mode
-		about = threadContext(e.StateDir, t)
+		st, _ := store.ReadState(e.StateFile(pane))
+		th.Agent = cmp.Or(th.Agent, st.Agent)
+		return e.resumeAgent(th, cmp.Or(st.SessionID, th.SessionID))
+	}
+
+	// Only a readable record establishes which CLI may receive the task
+	// and what mode it must run in. Keep the handoff intact on failure.
+	th, err := store.ReadThread(d + "/thread.json")
+	if err != nil {
+		return err
 	}
 	paneNum, _ := cli.Atoi(string(pane))
 	pn := jsonx.Int(paneNum)
-	run := func(args ...string) error {
-		w := agentArgv(cmd, mode, about, args)
-		if len(w) == 0 {
-			return errors.New("no command for " + agent.Claude)
-		}
-		p, err := exec.LookPath(w[0])
+	th.Pane = &pn
+	if fresh {
+		task, err := os.ReadFile(d + "/task")
 		if err != nil {
-			return &cli.ExitError{Code: 127, Err: errors.New(w[0] + " is not installed")}
+			return err
 		}
-		rex.Close()
-		return fmt.Errorf("%s: %w", w[0], syscall.Exec(p, w, os.Environ()))
-	}
-	if tok != "" && pane != "" && files.Exists(d+"/task") {
-		task, _ := os.ReadFile(d + "/task")
-		th, therr := store.ReadThread(d + "/thread.json")
-		cmdOf(th)
-		if a := takeContext(d, e.StateDir, th, therr == nil); a != "" {
-			about = a
+		about, err := takeContext(d, e.StateDir, th)
+		if err != nil {
+			return err
 		}
-		// Claude Code starts on a session id weaver chose, named for the
-		// thread: the thread knows its conversation before its first hook,
-		// so it can be resumed (never --continue).
-		var ident []string
-		sid := uuid()
-		if sid != "" {
-			ident = append(ident, "--session-id", sid)
+		start, err := agentLaunch(th, adapter.Launch{Name: th.Name, Task: string(task), Context: about})
+		if err != nil {
+			return err
 		}
-		if th.Name != "" {
-			ident = append(ident, "-n", th.Name)
-		}
-		if therr == nil {
-			th.Pane = &pn
-			th.ConvName = th.Name
-			if sid != "" {
-				th.SessionID = sid
-			}
-			// Unwritten, the agent runs all the same: its state file tells.
-			bestEffort(store.Write(e.ThreadFile(pane), th))
+		th.SessionID, th.ConvName = start.SessionID, start.Name
+		if err := store.Write(e.ThreadFile(pane), th); err != nil {
+			return err
 		}
 		if os.Remove(d+"/task") != nil {
 			return errors.New("cannot take the task from " + d)
 		}
 		os.RemoveAll(d)
-		t := string(task)
-		if strings.TrimSpace(t) == "" {
-			return run(ident...)
-		}
-		// A task starting with "-" is not an option.
-		if strings.HasPrefix(t, "-") {
-			t = " " + t
-		}
-		return run(append(ident, t)...)
+		return runAgent(start.Args)
 	}
-	if tok != "" && pane != "" && files.Exists(d+"/resume") {
-		sid, _ := files.FirstLine(d + "/resume")
-		th, therr := store.ReadThread(d + "/thread.json")
-		cmdOf(th)
-		// Files under this pane id from another life of the session (an
-		// earlier server's, its pane numbers taken again) go first: kept as
-		// lost when they are, else forgotten. This life's are the thread's
-		// own, restarted in its pane: they stay (its review panel stays bound).
-		sf := e.StateFile(pane)
-		if old, err := store.ReadState(sf); err == nil && !sameLife(old.Where, e.Where) {
-			e.Retire(sf, string(old.Pid))
-		}
-		if therr == nil {
-			th.Pane = &pn
-			bestEffort(store.Write(e.ThreadFile(pane), th))
-		}
-		if st, err := store.ReadState(d + "/state.json"); err == nil {
-			// Its life is the session its pane runs in, from now: its
-			// thread's, never the one that asked for it.
-			st.Pane, st.Where = pn, e.Where
-			// Without it the agent's first hook starts its state afresh.
-			bestEffort(store.Write(sf, st))
-		}
-		os.RemoveAll(d)
-		return run(resumeArgs(sid)...)
+
+	sid, err := files.FirstLine(d + "/resume")
+	if err != nil {
+		return err
 	}
-	// Its pane again (enter on an exited agent): the conversation it was
-	// in, else the one weaver started it on.
-	sid := ""
-	if pane != "" {
-		st, _ := store.ReadState(e.StateFile(pane))
-		th, _ := store.ReadThread(e.ThreadFile(pane))
-		sid = cmp.Or(st.SessionID, th.SessionID)
-		cmdOf(th)
+	// Retire a previous server's records before reusing its pane number.
+	// A restart in this session keeps the panel bound to the thread.
+	sf := e.StateFile(pane)
+	if old, err := store.ReadState(sf); err == nil && !sameLife(old.Where, e.Where) {
+		e.Retire(sf, string(old.Pid))
 	}
-	return run(resumeArgs(sid)...)
+	if err := store.Write(e.ThreadFile(pane), th); err != nil {
+		return err
+	}
+	if st, err := store.ReadState(d + "/state.json"); err == nil {
+		st.Pane, st.Where = pn, e.Where
+		// Without it the agent's first hook starts its state afresh.
+		bestEffort(store.Write(sf, st))
+	}
+	os.RemoveAll(d)
+	return e.resumeAgent(th, sid)
+}
+
+func (e *Env) resumeAgent(th store.Thread, sid string) error {
+	start, err := agentLaunch(th, adapter.Launch{Resume: sid, Context: th.Context(e.StateDir)})
+	if err != nil {
+		return err
+	}
+	return runAgent(start.Args)
+}
+
+func agentLaunch(th store.Thread, in adapter.Launch) (adapter.Invocation, error) {
+	a, ok := adapter.Lookup(agent.Recorded(th.Agent))
+	if !ok {
+		return adapter.Invocation{}, fmt.Errorf("unknown agent %q", th.Agent)
+	}
+	in.Mode, in.Command = th.Mode, cmp.Or(th.Cmd, a.Command)
+	start := a.Launch(in)
+	if len(start.Args) == 0 {
+		return start, fmt.Errorf("no command for %s", a.Kind)
+	}
+	return start, nil
+}
+
+func runAgent(w []string) error {
+	p, err := exec.LookPath(w[0])
+	if err != nil {
+		return &cli.ExitError{Code: 127, Err: errors.New(w[0] + " is not installed")}
+	}
+	rex.Close()
+	return fmt.Errorf("%s: %w", w[0], syscall.Exec(p, w, os.Environ()))
 }
 
 // sameLife: is a state of life w (older ones have no session id) of life
@@ -727,66 +718,17 @@ func sameLife(w, here agent.Where) bool {
 	return w == here || w.Session == "" && w.Server == here.Server
 }
 
-// resumeArgs are the arguments that resume conversation sid; none, a
-// fresh start, when it is not known (never another conversation's guess:
-// --continue, resume --last).
-func resumeArgs(sid string) []string {
-	if sid == "" {
-		return nil
-	}
-	return []string{"--resume", sid}
-}
-
-// agentArgv is a thread's agent's command line: cmd held to mode
-// (agent.Command), told about (threadContext) as Claude Code's
-// --append-system-prompt when there is something to tell, then args. Nil
-// for no command.
-func agentArgv(cmd string, mode agent.Mode, about string, args []string) []string {
-	w := agent.Command(cmd, mode)
-	if len(w) == 0 {
-		return nil
-	}
-	if about != "" {
-		w = append(w, "--append-system-prompt", about)
-	}
-	return append(w, args...)
-}
-
-// contextFile is where thread th keeps what its agent is told as it
-// starts, under weaver's state directory stateDir.
-func contextFile(stateDir string, th store.Thread) string { return th.Dir(stateDir) + "/context" }
-
-// threadContext is what thread th's agent is told each time it starts:
-// for a thread started on a work item with no task, the item and what to
-// do with it, a review's read-only rule with it (items.Context); "" for
-// nothing. Every start passes it, a resume too: Claude Code keeps the
-// system prompt a conversation began with until it is compacted, then
-// renders it again from the options of the agent running then.
-func threadContext(stateDir string, th store.Thread) string {
-	b, err := os.ReadFile(contextFile(stateDir, th))
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
-
-// takeContext is what a new thread's meeting place d holds for its agent
-// to be told (threadCreate's items.Context), moved to the thread's own
-// directory when its record was read (keep), where each later start finds
-// it; "" for nothing.
-func takeContext(d, stateDir string, th store.Thread, keep bool) string {
+// takeContext keeps the work item for later starts and for agents that
+// read it from the thread in their first hook.
+func takeContext(d, stateDir string, th store.Thread) (string, error) {
 	b, err := os.ReadFile(d + "/context")
-	if err != nil || len(b) == 0 {
-		return ""
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
 	}
-	if keep {
-		f := contextFile(stateDir, th)
-		// Unkept, this start is told all the same; a later one is not.
-		if os.MkdirAll(filepath.Dir(f), 0o755) == nil {
-			bestEffort(os.WriteFile(f, b, 0o644))
-		}
+	if err != nil {
+		return "", err
 	}
-	return string(b)
+	return string(b), files.WriteAtomic(th.ContextFile(stateDir), b)
 }
 
 // threadRestore brings lost thread lf back (threadReopen), its record
@@ -850,8 +792,18 @@ func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, err
 	}
 	// One running elsewhere is refused, not resumed beside it: two
 	// processes would interleave one conversation.
-	if pid := e.ClaudeRunning()[sid]; sid != "" && pid != "" {
-		return "", fmt.Errorf("%s runs in Claude Code (pid %s) outside this session: /exit it there, then resume it", nm, pid)
+	th.Agent = agent.Recorded(th.Agent, st.Agent)
+	a, ok := adapter.Lookup(th.Agent)
+	if !ok {
+		return "", fmt.Errorf("unknown agent %q", th.Agent)
+	}
+	if !a.Installed() {
+		return "", fmt.Errorf("%s is not installed", th.Agent)
+	}
+	if th.Agent == agent.Claude && sid != "" {
+		if pid := e.ClaudeRunning()[sid]; pid != "" {
+			return "", fmt.Errorf("%s runs in Claude Code (pid %s) outside this session: /exit it there, then resume it", nm, pid)
+		}
 	}
 	unlock := e.numLock()
 	n, used := e.threadNum()
@@ -859,7 +811,7 @@ func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, err
 		n = th.Num
 	}
 	t2 := th
-	t2.Cmd, t2.Num, t2.Pane = agentCmd(), n, nil
+	t2.Cmd, t2.Num, t2.Pane = a.Command, n, nil
 	if err := e.writeResume(d, t2, st, sid); err != nil {
 		unlock()
 		return "", fmt.Errorf("%s: %v", nm, err)
@@ -878,6 +830,8 @@ func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, err
 // state as a resumed agent starts it (agent.Record.Resumed), its life the
 // pane's to give, and the session id.
 func (e *Env) writeResume(d string, th store.Thread, st agent.Record, sid string) error {
+	th.Agent = agent.Recorded(th.Agent, st.Agent)
+	st.Agent = th.Agent
 	if store.Write(d+"/thread.json", th) != nil ||
 		store.Write(d+"/state.json", st.Resumed(time.Now().Unix(), agent.Where{})) != nil ||
 		os.WriteFile(d+"/resume", []byte(sid+"\n"), 0o644) != nil {
@@ -960,7 +914,7 @@ func (e *Env) Resume(args []string) error {
 		}
 	} else {
 		for _, r := range rows {
-			if which != r.Sid && which != r.Name && which != r.Num {
+			if which != r.Target() && which != r.Name && which != r.Num {
 				if len(which) < sidPrefix || !strings.HasPrefix(r.Sid, which) {
 					continue
 				}

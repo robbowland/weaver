@@ -45,6 +45,7 @@ func TestOutdated(t *testing.T) {
 		want bool
 	}{
 		{session.Row{Pstart: started(installed.Add(-time.Hour))}, true},
+		{session.Row{Agent: "codex", Pstart: started(installed.Add(-time.Hour))}, false},
 		{session.Row{Pstart: "Thu Nov  5 22:35:28 2026"}, true},
 		{session.Row{Pstart: "Thu Nov  5 22:35:29 2026"}, false}, // the same second
 		{session.Row{Pstart: started(installed.Add(time.Minute))}, false},

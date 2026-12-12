@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/robbowland/weaver/internal/adapter"
+	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/rex"
 	"github.com/robbowland/weaver/internal/setup"
@@ -314,24 +316,15 @@ func (e *Env) checks() []check {
 		tuicrCheck(),
 		tool("Worktrunk", "wt", "worktrunk", needed, ""),
 	)
-	// Claude Code, its hooks running weaver.
-	c := check{name: "Claude Code", weight: needed, found: "not installed",
-		remedy: byHand{"install Claude Code (github.com/anthropics/claude-code)"}}
-	if onPath("claude") {
-		c.found, c.remedy = "its hooks do not run weaver", nil
-		for _, cf := range setup.Configs() {
-			ch, err := setup.Plan(cf, e.hookBin())
-			switch {
-			case err != nil:
-				c.found, c.remedy = err.Error(), byHand{"fix " + tildify(cf.File) + ", then wvr setup"}
-			case ch.Changed():
-				c.remedy = selfFix{"wvr setup", func() error { return applyHooks(ch, cf) }}
-			default:
-				c.ok, c.found = true, "hooks in "+tildify(cf.File)
-			}
+	kind := defaultAgent()
+	if _, ok := adapter.Lookup(kind); !ok {
+		cs = append(cs, check{name: "WEAVER_AGENT", weight: needed, found: "choose " + agentChoices()})
+	}
+	for _, cf := range adapter.All() {
+		if cf.Kind == kind || cf.Installed() {
+			cs = append(cs, e.agentCheck(cf, kind))
 		}
 	}
-	cs = append(cs, c)
 	// The views, and what work items need.
 	gh := tool("gh", "gh", "gh", optional, "")
 	if gh.ok && !e.signedIn("github") {
@@ -356,6 +349,31 @@ func (e *Env) checks() []check {
 	return append(cs, self)
 }
 
+func (e *Env) agentCheck(cf adapter.CLI, selected agent.Kind) check {
+	c := check{name: cf.Name, weight: optional}
+	if cf.Kind == selected {
+		c.weight = needed
+	}
+	if !cf.Installed() {
+		c.found, c.remedy = "not installed", byHand{"install " + c.name + " or change WEAVER_AGENT"}
+		return c
+	}
+	ch, err := setup.Plan(cf, e.hookBin())
+	switch {
+	case err != nil:
+		c.found, c.remedy = err.Error(), byHand{"fix " + tildify(cf.Settings) + ", then wvr setup"}
+	case ch.Changed():
+		c.found = "its hooks do not run weaver"
+		c.remedy = selfFix{"wvr setup", func() error { return applyHooks(ch, cf) }}
+	default:
+		c.ok, c.found = true, "hooks in "+tildify(cf.Settings)
+		if cf.TrustHint != "" {
+			c.found += " (" + cf.TrustHint + ")"
+		}
+	}
+	return c
+}
+
 // hookBin is the wvr the agents' hooks run: the one on PATH, else this.
 func (e *Env) hookBin() string {
 	if p, err := exec.LookPath("wvr"); err == nil {
@@ -365,16 +383,16 @@ func (e *Env) hookBin() string {
 }
 
 // applyHooks writes the hooks change ch to the agent's file cf.
-func applyHooks(ch setup.Change, cf setup.Config) error {
+func applyHooks(ch setup.Change, cf adapter.CLI) error {
 	backup, err := ch.Apply(setup.Timestamp())
 	if err != nil {
 		return err
 	}
-	msg := "wvr: " + tildify(cf.File) + " runs weaver's hooks now"
+	msg := "wvr: " + tildify(cf.Settings) + " runs weaver's hooks now"
 	if backup != "" {
 		msg += " (the old one is " + tildify(backup) + ")"
 	}
-	fmt.Println(msg)
+	fmt.Println(msg + ", " + cf.AfterSetup)
 	return nil
 }
 

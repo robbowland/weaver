@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,8 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/hooks"
+	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
@@ -28,7 +31,7 @@ func TestHookRecordsNoUnknownPid(t *testing.T) {
 		dir := t.TempDir()
 		e := &session.Env{StateDir: dir + "/state", ClaudeDir: dir + "/claude", SockDir: dir + "/sock",
 			Session: "s", SKey: "rex-s", Self: "/usr/bin/true"}
-		hook(e, hooks.Input{Event: "SessionStart", SessionID: "conv", Cwd: dir, Source: "startup"}, "sync", "5", c.pid)
+		hook(e, agent.Claude, adapter.Hook{PID: c.pid, Input: hooks.Input{Event: "SessionStart", SessionID: "conv", Cwd: dir, Source: "startup"}}, "sync", "5")
 		st, err := store.ReadState(e.StateFile("5"))
 		if err != nil {
 			t.Fatalf("pid %s: no state: %v", c.pid, err)
@@ -86,9 +89,89 @@ func hookEnv(t *testing.T) *session.Env {
 		Session: "s", SKey: "rex-s", Self: "/usr/bin/true"}
 }
 
+var claudeCLI, _ = adapter.Lookup(agent.Claude)
+
+func Hook(e *session.Env, in []byte, mode string, pane mux.PaneID, me string) (int, Notes) {
+	ev, ok := claudeCLI.Decode(in)
+	if !ok {
+		return 0, Notes{}
+	}
+	ev.PID = me
+	return hook(e, claudeCLI.Kind, ev, mode, pane)
+}
+
 func hookJSON(t *testing.T, e *session.Env, mode, js string) {
 	t.Helper()
 	Hook(e, []byte(js), mode, "5", strconv.Itoa(os.Getpid()))
+}
+
+func TestCodexThreadFollowsItsOwnConversation(t *testing.T) {
+	e := hookEnv(t)
+	e.MyPane = "5"
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	wt := t.TempDir()
+	th := store.Thread{Agent: agent.Codex, ID: "thread", Worktree: wt}
+	if err := os.MkdirAll(th.Dir(e.StateDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(th.ContextFile(e.StateDir), []byte("Review PR 42"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	send := func(event string) agent.Record {
+		t.Helper()
+		out.Reset()
+		raw := []byte(`{"cwd":"` + wt + `","session_id":"c1","hook_event_name":` + event + `}`)
+		dispatch(e, agent.Codex, "sync", raw, &out)
+		st, _ := store.ReadState(e.StateFile("5"))
+		return st
+	}
+	if st := send(`"SessionStart","source":"startup"`); st.SessionID != "" || out.Len() != 0 {
+		t.Fatal("unmanaged Codex claimed the thread")
+	}
+	if err := store.Write(e.ThreadFile("5"), th); err != nil {
+		t.Fatal(err)
+	}
+	dispatch(e, agent.Claude, "sync", []byte(`{"session_id":"nested","hook_event_name":"SessionStart"}`), &out)
+	if _, err := store.ReadState(e.StateFile("5")); err == nil {
+		t.Fatal("nested CLI claimed a Codex pane before its first prompt")
+	}
+	st := send(`"SessionStart","source":"startup"`)
+	saved, _ := store.ReadThread(e.ThreadFile("5"))
+	if saved.SessionID != "c1" || st.Agent != agent.Codex || st.State != agent.StateIdle || !strings.Contains(out.String(), "Review PR 42") {
+		t.Fatalf("start: %+v, saved %q, output %q", st, saved.SessionID, out.String())
+	}
+	tuicrComment(t, wt, "r1", "abc.go", "12", "Explain the change")
+	st = send(`"UserPromptSubmit","turn_id":"turn1","prompt":"<channel> What does this XML mean?"`)
+	if st.PromptID != "turn1" || st.Turn != 1 || !strings.Contains(out.String(), "Explain the change") {
+		t.Fatalf("prompt: %+v, output %q", st, out.String())
+	}
+	const bash = `,"tool_name":"Bash","tool_use_id":"t","tool_input":{"command":"git status"}`
+	if st = send(`"PreToolUse"` + bash); st.State != agent.StateWorking || st.Doing != "git status" {
+		t.Fatalf("command: %+v", st)
+	}
+	if st = send(`"PermissionRequest"` + bash); st.State != agent.StateNeedsYou || out.Len() != 0 {
+		t.Fatalf("permission: %+v, output %q", st, out.String())
+	}
+	if st = send(`"PostToolUse"` + bash); st.State != agent.StateWorking || st.Doing != "" {
+		t.Fatalf("answer: %+v", st)
+	}
+	st = send(`"PostToolUse","tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Update File: abc.go\n*** End Patch"}`)
+	if st.File != wt+"/abc.go" {
+		t.Errorf("file: %q", st.File)
+	}
+	if st = send(`"Interrupt","turn_id":"turn1"`); st.State != agent.StateInterrupted {
+		t.Fatalf("interrupt: %+v", st)
+	}
+	send(`"UserPromptSubmit","turn_id":"turn2","prompt":"finish"`)
+	if out.Len() != 0 {
+		t.Errorf("review repeated: %q", out.String())
+	}
+	dispatch(e, agent.Codex, "sync", []byte(`{"session_id":"old","hook_event_name":"SessionEnd"}`), &out)
+	if st = send(`"Stop","turn_id":"turn2","last_assistant_message":"done"`); st.State != agent.StateDone || st.Turn != 2 || st.LastMessage != "done" || out.Len() != 0 {
+		t.Fatalf("stop: %+v, output %q", st, out.String())
+	}
 }
 
 // A batch that resolved without the call a dialog waits on (a batch

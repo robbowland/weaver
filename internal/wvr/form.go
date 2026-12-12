@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/files"
@@ -38,6 +39,7 @@ import (
 // it (empty: from the task), Where (worktree | here), the base (empty: the default), Mode (review: read-only; empty: work) and
 // the work item it starts from.
 type form struct {
+	Agent  agent.Kind `json:"agent,omitempty"`
 	Name   string     `json:"name,omitempty"`
 	Repo   string     `json:"repo"`
 	Here   string     `json:"here"`
@@ -63,7 +65,7 @@ func formName(fm form) string {
 }
 
 func loadForm(f string) form {
-	fm := form{Where: WhereWorktree}
+	fm := form{Where: WhereWorktree, Agent: agent.Claude}
 	bestEffort(store.Read(f, &fm)) // none yet: the defaults
 	return fm
 }
@@ -94,17 +96,25 @@ func formPath(p string) string {
 	return t
 }
 
-// agentCmd is the command a thread's agent runs: $WEAVER_CLAUDE, else
-// claude.
-func agentCmd() string { return cmp.Or(os.Getenv("WEAVER_CLAUDE"), agent.Claude) }
-
-func agentInstalled() bool {
-	w := strings.Fields(agentCmd())
-	if len(w) == 0 {
-		return false
+// Only new threads take the default. Older records without an agent are Claude's.
+func defaultAgent() agent.Kind {
+	if k := os.Getenv("WEAVER_AGENT"); k != "" {
+		return agent.Kind(k)
 	}
-	_, err := exec.LookPath(w[0])
-	return err == nil
+	for _, a := range adapter.All() {
+		if a.Installed() {
+			return a.Kind
+		}
+	}
+	return agent.Claude
+}
+
+func agentChoices() string {
+	var names []string
+	for _, a := range adapter.All() {
+		names = append(names, string(a.Kind))
+	}
+	return strings.Join(names, " or ")
 }
 
 // fetchFile is where repo's fetch keeps its state: .pid while it runs, .rc
@@ -308,13 +318,14 @@ func (e *Env) formFields(sf, task string) []formField {
 			e.baseRow(fm, m, add)
 		}
 	}
+	add("agent", "agent", string(fm.Agent))
 	return fs
 }
 
 // formStart is the form's first row, the one enter starts the thread from:
 // what it would start, in a line.
 func formStart(fm form, task string) string {
-	what := agent.Claude
+	what := string(fm.Agent)
 	if fm.Mode == items.ModeReview {
 		what += ", read-only,"
 	}
@@ -354,7 +365,7 @@ func formGhost(fm form) string {
 // line between groups only (what it is, where it works, who works):
 // nearness says what belongs together, and a terminal's least gap is a
 // whole line, twice a row's height.
-var formGroup = map[string]int{"name": 1, "from": 1, "mode": 1, "repo": 2, "where": 2, "branch": 2, "base": 2}
+var formGroup = map[string]int{"name": 1, "from": 1, "mode": 1, "repo": 2, "where": 2, "branch": 2, "base": 2, "agent": 3}
 
 func (e *Env) FormRows(sf, task string) string {
 	var b strings.Builder
@@ -389,12 +400,12 @@ func formFocus(id string) string {
 
 // formKeys are each row's key, for the footer: the row's action from
 // anywhere in the form.
-var formKeys = map[string]string{"name": "alt-n", "repo": "ctrl-r", "where": "alt-w", "branch": "alt-b", "base": "alt-B", "mode": "alt-m"}
+var formKeys = map[string]string{"name": "alt-n", "repo": "ctrl-r", "where": "alt-w", "branch": "alt-b", "base": "alt-B", "mode": "alt-m", "agent": "alt-c"}
 
 // formDoes is what enter does on each of the form's rows that has a
 // choice (start starts).
 var formDoes = map[string]string{"name": "NAME THE THREAD", "repo": "PICK THE REPOSITORY", "where": "PICK WHERE IT WORKS", "branch": "NAME THE BRANCH",
-	"base": "PICK WHERE IT STARTS", "mode": "SWITCH WORK / READ-ONLY"}
+	"base": "PICK WHERE IT STARTS", "mode": "SWITCH WORK / READ-ONLY", "agent": "SWITCH AGENT"}
 
 // formEnter is what enter does on row id, with the key that does it from
 // anywhere ("" on a row with nothing to do).
@@ -540,8 +551,8 @@ func checkThread(task string, fm form) string {
 	if strings.TrimSpace(task) == "" && fm.Item == nil {
 		return "say what the agent should do"
 	}
-	if !agentInstalled() {
-		return agent.Claude + " is not installed"
+	if a, ok := adapter.Lookup(fm.Agent); !ok || !a.Installed() {
+		return string(fm.Agent) + " is not installed"
 	}
 	if fm.Where == WhereHere {
 		if st, err := os.Stat(fm.Here); err != nil || !st.IsDir() {
@@ -581,15 +592,18 @@ func (e *Env) New(args []string) error {
 	var task []string
 	nofocus, edit := false, false
 	mode := items.ModeWork
+	kind := defaultAgent()
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch a {
-		case "--name", "--repo", "--from", "--branch", "-b", "--base", "--pr", "--issue":
+		case "--agent", "--name", "--repo", "--from", "--branch", "-b", "--base", "--pr", "--issue":
 			if i+1 >= len(args) {
 				return errors.New(a + " needs a value")
 			}
 			v := args[i+1]
 			switch a {
+			case "--agent":
+				kind = agent.Kind(v)
 			case "--name":
 				nameArg = oneline.Line(strings.TrimSpace(v))
 			case "--repo":
@@ -630,6 +644,9 @@ func (e *Env) New(args []string) error {
 			task = append(task, a)
 		}
 	}
+	if _, ok := adapter.Lookup(kind); !ok {
+		return fmt.Errorf("unknown agent %q, choose %s", kind, agentChoices())
+	}
 	// From a terminal outside it, into the weaver session.
 	if err := e.toWeaverSession(); err != nil {
 		return err
@@ -663,7 +680,7 @@ func (e *Env) New(args []string) error {
 	if where == "" {
 		where = WhereWorktree
 	}
-	fm := form{Name: nameArg, Branch: branch, Where: where, Base: base}
+	fm := form{Agent: kind, Name: nameArg, Branch: branch, Where: where, Base: base}
 	fm.Mode = mode
 	if r, c, ok := git.RepoOf(start); ok {
 		fm.Repo, fm.Here = r, c
@@ -1037,7 +1054,7 @@ func (e *Env) newForm(sf, query, errs string) (string, bool, error) {
 // (.at) for the reload's load to land on (_form land).
 func formAct(q, qs, id string) string {
 	ex := "execute"
-	if id == "mode" {
+	if id == "mode" || id == "agent" {
 		ex = "execute-silent"
 	}
 	return "execute-silent(printf '%s' {1} >" + qs + ".at)+" + ex + "(" + q + " _form " + id + " " + qs + " {q})+reload(" + q + " _form rows " + qs + " {q})" +
@@ -1110,6 +1127,15 @@ func (e *Env) Form(op, sf, q string) {
 		fm.save(sf)
 	case "label":
 		fmt.Print(newFormLabel(fm))
+	case "agent":
+		agents := adapter.All()
+		for i, a := range agents {
+			if fm.Agent == a.Kind {
+				fm.Agent = agents[(i+1)%len(agents)].Kind
+				break
+			}
+		}
+		fm.save(sf)
 	case "mode":
 		if fm.Mode == items.ModeReview {
 			fm.Mode = items.ModeWork

@@ -1,6 +1,5 @@
-// Package engine is weaver's hook engine: what each event of Claude Code's
-// hooks does to the agent's state file, in the hook and then in a
-// background run.
+// Package engine updates the agent's state from hook events and refreshes
+// Rex in the background.
 package engine
 
 // bestEffort marks an error left unhandled on purpose: what failed (a

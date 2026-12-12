@@ -86,7 +86,7 @@ func (e *Env) RowOf(p mux.PaneID) (Row, int64, bool) {
 // Called is what row r's agent is called everywhere it is shown: what its
 // thread is shown as (Title: store.Thread.Shown), else its prompt.
 func (r Row) Called() string {
-	return cmp.Or(r.Title, r.Prompt, "new "+cmp.Or(r.Agent, agent.Claude)+" session")
+	return cmp.Or(r.Title, r.Prompt, "new "+string(agent.Recorded(r.Agent))+" session")
 }
 
 // Called is what lost thread l is called, as it was when live: what it

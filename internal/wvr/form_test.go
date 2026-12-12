@@ -84,6 +84,25 @@ func TestFormFooter(t *testing.T) {
 	}
 }
 
+func TestNewRejectsUnknownAgent(t *testing.T) {
+	err := new(Env).New([]string{"--agent", "other", "do this"})
+	if err == nil || !strings.Contains(err.Error(), "claude or codex") {
+		t.Fatalf("wvr new --agent other: %v", err)
+	}
+}
+
+func TestFormSwitchesAgentAndKeepsBranch(t *testing.T) {
+	sf := t.TempDir() + "/form"
+	e := &Env{&session.Env{}}
+	form{Branch: "fix", Where: WhereWorktree}.save(sf)
+	for _, want := range []string{"codex", "claude"} {
+		e.Form("agent", sf, "")
+		if rows := e.FormRows(sf, "task"); !strings.Contains(rows, want+" in a new worktree, on fix") {
+			t.Fatalf("want %s on fix, got %s", want, rows)
+		}
+	}
+}
+
 // fzf's alt-enter is weaver's alt+⏎, both ways.
 func TestKeyLabelEnter(t *testing.T) {
 	if l := keyLabel(formBackground); l != "alt+⏎" || fzfKey(l) != formBackground {
@@ -149,5 +168,24 @@ func TestBehindKeepsAFailedTask(t *testing.T) {
 	}
 	if _, err := os.Stat(jobs[0]); !os.IsNotExist(err) {
 		t.Errorf("the job file, its task kept in the log: %v, want it gone", err)
+	}
+}
+
+func TestDefaultAgent(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("WEAVER_AGENT", "")
+	t.Setenv("WEAVER_CLAUDE", "")
+	for _, name := range []string{"codex", "claude"} {
+		if err := os.Symlink("/usr/bin/true", dir+"/"+name); err != nil {
+			t.Fatal(err)
+		}
+		if got := defaultAgent(); string(got) != name {
+			t.Errorf("%s installed, chose %s", name, got)
+		}
+	}
+	t.Setenv("WEAVER_AGENT", "codex")
+	if got := defaultAgent(); got != "codex" {
+		t.Errorf("explicit default: %s", got)
 	}
 }

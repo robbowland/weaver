@@ -16,18 +16,20 @@ import (
 	"time"
 
 	weaver "github.com/robbowland/weaver"
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/cli"
+	"github.com/robbowland/weaver/internal/session"
 )
 
 // reOurs is a hook of weaver's written as one command line (wvr by name or
 // path, run as a hook): "wvr hook --async", "/some path/bin/wvr hook".
-var reOurs = regexp.MustCompile(`^(.*/)?wvr hook( |$)`)
+var reOurs = regexp.MustCompile(`^(exec )?('(.*/)?wvr'|(.*/)?wvr) hook( |$)`)
 
-// ourNames are weaver's names.
-var ourNames = map[string]bool{"wvr": true}
+// A custom --bin can have any name. Both CLIs display this message
+// while the hook runs. It also identifies the hook after a path change.
+const customHookStatus = "Updating the Weaver board"
 
-// Run is `wvr setup [--dry-run] [--bin PATH]`: weaver's hooks into Claude
-// Code's settings, run by this binary's path (or PATH), each file backed up before
+// Run adds Weaver's hooks to the agents' settings, each file backed up before
 // it changes; the files it brings to other programs written (BroughtFiles);
 // its files unpacked. `wvr` does the same as it starts (SelfSetup); this
 // shows the changes.
@@ -55,13 +57,18 @@ func Run(args []string, self string, out io.Writer) error {
 	ts := Timestamp()
 	// Each configuration's problem is said as it comes; the others go on.
 	var failed error
-	for _, c := range Configs() {
+	var next []string
+	for _, c := range adapter.All() {
+		if !isDir(filepath.Dir(c.Settings)) && !c.Installed() {
+			continue
+		}
 		ch, err := Plan(c, bin)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "weaver: "+err.Error())
 			failed = cli.ErrSaid
 			continue
 		}
+		next = append(next, c.AfterSetup)
 		ch.Show(out)
 		if dry || !ch.Changed() {
 			continue
@@ -96,10 +103,9 @@ func Run(args []string, self string, out io.Writer) error {
 	if dry || failed != nil {
 		return failed
 	}
-	fmt.Fprint(out, `
-Done. To pick it up:
-  - restart any Claude Code sessions that are already running: they read hooks at start
-`)
+	for _, step := range next {
+		fmt.Fprintln(out, "  - "+step)
+	}
 	return nil
 }
 
@@ -111,15 +117,15 @@ type Change struct {
 	existed     bool
 }
 
-// Plan is what putting weaver's hooks (the embedded file hooks), run by
+// Plan is what putting weaver's embedded hooks, run by
 // bin, into the agent's hooks file f would change.
-func Plan(c Config, bin string) (Change, error) {
-	add, err := weaver.Files.ReadFile(c.Hooks)
+func Plan(c adapter.CLI, bin string) (Change, error) {
+	add, err := weaver.Files.ReadFile("config/" + string(c.Kind) + "-hooks.json")
 	if err != nil {
 		return Change{}, err
 	}
-	ch := Change{label: c.Label, file: c.File}
-	ch.old, err = os.ReadFile(c.File)
+	ch := Change{label: string(c.Kind), file: c.Settings}
+	ch.old, err = os.ReadFile(c.Settings)
 	switch {
 	case err == nil:
 		ch.existed = true
@@ -128,10 +134,10 @@ func Plan(c Config, bin string) (Change, error) {
 	default:
 		// There, but not to be read (its permissions, a disk's error): never
 		// taken for none, which would write weaver's hooks alone over it.
-		return Change{}, fmt.Errorf("cannot read %s: %v", c.File, err)
+		return Change{}, fmt.Errorf("cannot read %s: %v", c.Settings, err)
 	}
 	if ch.new, err = mergeHooks(ch.old, add, bin); err != nil {
-		return Change{}, fmt.Errorf("cannot parse %s: %v", c.File, err)
+		return Change{}, fmt.Errorf("cannot parse %s: %v", c.Settings, err)
 	}
 	return ch, nil
 }
@@ -302,11 +308,12 @@ func mergeHooks(settings, add []byte, bin string) ([]byte, error) {
 			var keep []json.RawMessage
 			for _, h := range hs {
 				var c struct {
-					Command any `json:"command"`
-					Args    any `json:"args"`
+					Command any    `json:"command"`
+					Args    any    `json:"args"`
+					Status  string `json:"statusMessage"`
 				}
 				// A hook that is not an object is not weaver's: kept.
-				if json.Unmarshal(h, &c) == nil && isOurs(c.Command, c.Args) {
+				if json.Unmarshal(h, &c) == nil && isOurs(c.Command, c.Args, c.Status) {
 					continue
 				}
 				keep = append(keep, h)
@@ -341,8 +348,13 @@ func mergeHooks(settings, add []byte, bin string) ([]byte, error) {
 						switch {
 						case c == "wvr":
 							c = bin
+						case strings.HasPrefix(c, "exec wvr "):
+							c = "exec " + session.Quote(bin) + c[len("exec wvr"):]
 						case strings.HasPrefix(c, "wvr "):
 							c = bin + c[3:]
+						}
+						if filepath.Base(bin) != "wvr" {
+							ho = ho.set("statusMessage", quote(customHookStatus))
 						}
 						hs[i] = json.RawMessage(ho.set("command", quote(c)).String())
 					}
@@ -368,14 +380,14 @@ func mergeHooks(settings, add []byte, bin string) ([]byte, error) {
 // or path, spaces and all) with hook its first argument, or one command
 // line saying that (reOurs). Another program named wvr, or wvr run
 // otherwise, is yours.
-func isOurs(command, args any) bool {
+func isOurs(command, args any, status string) bool {
 	s, ok := command.(string)
 	if !ok {
 		return false
 	}
 	if as, ok := args.([]any); ok && len(as) > 0 {
 		first, _ := as[0].(string)
-		return ourNames[filepath.Base(s)] && first == "hook"
+		return (filepath.Base(s) == "wvr" || status == customHookStatus) && first == "hook"
 	}
-	return reOurs.MatchString(s)
+	return reOurs.MatchString(s) || status == customHookStatus && strings.Contains(s, " hook --agent ")
 }

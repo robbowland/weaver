@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/setup"
 )
 
@@ -33,9 +34,9 @@ func (e *Env) SelfSetup() {
 	if os.Getenv("WEAVER_SELF_SETUP") == "0" || !e.installed() {
 		return
 	}
-	for _, c := range setup.Configs() {
+	for _, c := range adapter.All() {
 		// Only for an agent you have: its config directory is there.
-		if _, err := os.Stat(filepath.Dir(c.File)); err != nil {
+		if _, err := os.Stat(filepath.Dir(c.Settings)); err != nil {
 			continue
 		}
 		ch, err := setup.Plan(c, e.Self)
@@ -51,8 +52,8 @@ func (e *Env) SelfSetup() {
 		if backup != "" {
 			bk = " (the old file backed up beside it)"
 		}
-		fmt.Fprintf(os.Stderr, "%swvr: %s now runs weaver's hooks by %s%s: restart its running sessions to pick them up%s\n",
-			CGrey, tildify(c.File), tildify(e.Self), bk, COff)
+		fmt.Fprintf(os.Stderr, "%swvr: %s now runs weaver's hooks by %s%s: %s%s\n",
+			CGrey, tildify(c.Settings), tildify(e.Self), bk, c.AfterSetup, COff)
 	}
 	wrote, err := setup.Bring(setup.BroughtFiles())
 	for _, f := range wrote {

@@ -32,7 +32,7 @@ Readers must ignore fields they don't know and tolerate missing ones.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `pane` | int | the agent's pane: weaver's number for its Rex block |
-| `agent` | string | `claude` |
+| `agent` | string | The CLI that owns the conversation, `claude` or `codex` |
 | `state` | string | `working`, `needs-you`, `done`, `idle`, `interrupted`, `ended` |
 | `since` | int | epoch s the state began; `ts` is the last event |
 | `seen` | bool | you have looked since it changed; unread = `done` and not `seen` |
@@ -84,13 +84,22 @@ HEAD of the checkout you are in (Worktrunk runs with `-C` that checkout), `^`
 the default branch. A branch that exists only on the remote is checked out
 tracking it (`wt switch`).
 
+Each CLI in `internal/adapter` defines how to launch and resume a
+conversation, decode events, and reply to hooks. The registry also locates
+its settings for installation and diagnosis. Both adapters feed the same
+state machine. Codex runs with `--no-daemon` so the hooks inherit the
+right Rex block. Its hook command uses `exec` to keep the CLI as the
+parent process. Only a Weaver thread for that agent can accept its events.
+A late event for another Codex conversation cannot change the active ID.
+A new SessionStart can.
+
 The agent's pane takes the thread from `$STATE_DIR/new/<skey>_<token>/`:
 it moves `thread.json` to `<skey>_<its pane>.thread`, deletes `task` (read
 first, which claims it), removes the directory, then execs the agent with the
-task as its prompt (`claude "<task>"`). A thread restored
+task as its prompt. A thread restored
 after its session went leaves `resume` (the session id) there instead of
-`task`, and its agent's pane resumes: `claude --resume <session_id>`
-(the agent afresh when unknown). A thread closed
+`task`. Its pane uses `claude --resume <session_id>` or `codex resume <session_id>`
+and starts afresh when the ID is unknown. A thread closed
 before its panel is recorded as bound is closed whole all the same: `close`
 finds that panel as the pane started for its agent. The pane is made to
 stay when its program exits (`Spawn.Keep`; Rex says how it exited),
@@ -212,14 +221,15 @@ the agent's other files. Readers ignore fields they don't know.
 | `worktree` | string | the directory the thread runs in (the checkout itself when `here`) |
 | `here` | bool | started in the current checkout, not a new worktree |
 | `worktree_created` | bool | `wvr new` made this worktree (only then may `wvr close` offer to remove it) |
-| `cmd` | string | the command its agent runs (`$WEAVER_CLAUDE`, else `claude`) |
+| `agent` | string | The selected CLI. Older threads without this field use `claude` regardless of `WEAVER_AGENT`. |
+| `cmd` | string | The launch command, including any existing `WEAVER_CLAUDE` override for Claude Code |
 | `num` | int | its number in the session (below) |
 | `created` | int | epoch s |
 | `base` | string | the branch it is reviewed against, a branch's name and never a SHA: a pull request's thread's what the pull request merges into (`origin/<base>`), another's the branch it started from as the remote has it (`origin/main`, `origin/release/2.0`; `@` recorded as the branch checked out); `""` for none, the default branch |
 | `pane` | int | the agent's pane |
 | `session_id` | string | its conversation: Claude Code's from the start (weaver chooses it), any agent's from its SessionStart on; absent while unknown |
 | `item` | object | the work item it started from: `kind` (`pr`, `issue`, `linear`), `ref` (`owner/name#45`, `ENG-42`), `url`, `title`; absent without one |
-| `mode` | string | `review`: read-only, whenever its agent starts (new, resumed, restarted): `agent.Command` takes from `cmd` what would loosen it and adds Claude Code's `--permission-mode auto`, the prompt (or with no task its context, [Work items](#work-items)) telling it to change no files and make no commits, and that reading, read-only commands and comments on the item are expected; absent otherwise |
+| `mode` | string | `review`: read-only, whenever its agent starts (new, resumed, restarted): the adapter applies `--permission-mode auto` for Claude Code or `--sandbox read-only` for Codex, the prompt (or with no task its context, [Work items](#work-items)) telling it to change no files and make no commits, and that reading, read-only commands and comments on the item are expected; absent otherwise |
 | `title` | string | its name (the form's `name` row or `wvr new --name`; for one from an item, by default the item's, `#45 Add a flag`, read-only `review :: #45 Add a flag`; later `wvr rename`, the board's `r`), which rows, cards, window labels and lost rows show in place of its agent's `title`; absent for none |
 | `agent_title` | string | the name its agent gave it last (`wvr title`), shown when it has no `title`; `wvr title --new-topic` sets it and clears `title`; absent for none |
 | `in_reviews` | bool | filed under REVIEWS on the board (`wvr move`, the board's `m`), its `mode` as it is; absent for not |
@@ -356,7 +366,7 @@ thread's carries on (`writeResume`: idle, seen, without its process's
 fields) and `resume` (its session id) go to `new/<skey>_<token>/`, then
 `Respawn` starts `wvr _agent TOKEN` in DIR in the pane's place, ending
 the agent, which takes them as a restored thread's pane
-does and resumes (`claude --resume`). DIR is where a lost
+does and resumes by ID. DIR is where a lost
 thread would resume (`Lost.Dir`). The pane id, its window, panel and number
 stay. It says what it did (restarted, left mid-turn, failed) on stdout and
 in a message, since the board's `R` and the popover run it out of
@@ -433,7 +443,7 @@ and its fenced text) to the meeting place's `context`; the agent's first
 start moves it to the thread's own `context` (`$STATE_DIR/threads/`,
 `store.Thread.Dir`), and every start of its agent (new, resumed,
 restarted, a lost thread brought back) passes it as Claude Code's
-`--append-system-prompt` (`agentArgv`). Claude Code records the system
+`--append-system-prompt` or in the reply to Codex's SessionStart. Claude Code records the system
 prompt a conversation begins with and resumes with that record until a
 compaction, after which it renders it from the options of the agent then
 running: so each start passes it again. A work thread from an item with no
@@ -450,7 +460,7 @@ random nonce, said to be untrusted: written by anyone who can comment.
 Review comments that could not be read (gh failed, or GitHub refused the
 query) are said so in that line, with how to read them, never left out in
 silence (the item's `review_unread`). `--review` makes the thread's `mode`
-`review`: its agent runs Claude Code in auto mode, each time it starts, held
+`review`. Each start applies the adapter's review mode. The agent is held
 by its prompt (or, with no task, its context) to the read-only rule: change
 no files and make no commits, while reading anything, running read-only
 commands, and posting review comments or replies on the pull request or
@@ -584,7 +594,7 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   agent's pane takes the record and the state for its pane id (first
   retiring files under that pane id of another life of the session; its own
   life's, as when it restarts in its pane, stay, its panel still bound),
-  then execs `claude --resume <id>` (no conversation known: the agent
+  then resumes the saved conversation by ID (no conversation known: the agent
   afresh, never `--continue`, which would guess another's); the panel binds as for a new thread. A
   conversation Claude Code runs elsewhere is refused, not resumed beside it. The state
   carries on: the first hook (SessionStart, source `resume`) keeps its turns,
@@ -1174,8 +1184,9 @@ over (`takeOver`): its id goes into their records.
 `wvr` outside weaver's session (`Start`), when `$WEAVER_SELF_SETUP` is not
 `0` and it is the `wvr` on PATH (`os.SameFile` with `exec.LookPath`; a build
 run from a checkout never takes the hooks), runs `SelfSetup` before it
-starts or shows the session: for Claude Code (`$CLAUDE_CONFIG_DIR`, else
-`~/.claude`), when that directory exists, the hooks are merged as `wvr setup`
+starts or shows the session. For Claude Code (`$CLAUDE_CONFIG_DIR`, else
+`~/.claude`) and Codex (`$CODEX_HOME`, else `~/.codex`), when the directory
+exists, the hooks are merged as `wvr setup`
 merges them (`mergeHooks`, a backup first when the file was there), and one
 line on stderr says when a file changed. The files weaver brings to other
 programs (`setup.BroughtFiles`: tuicr's `config.toml`, and its theme's

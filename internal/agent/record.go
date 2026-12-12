@@ -12,7 +12,7 @@ import (
 // hook writes it, in this order.
 type Record struct {
 	Pane            jsonx.Int   `json:"pane"`
-	Agent           string      `json:"agent"`
+	Agent           Kind        `json:"agent"`
 	State           State       `json:"state"`
 	TS              int64       `json:"ts"`
 	Since           json.Number `json:"since"`

@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/files"
@@ -735,6 +736,9 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 			name: name, fact: fact, where: where, age: age(now - since), root: a.Root, since: since, stage: st,
 			working: need == session.NeedWait, old: need == session.NeedNothing && st == stageIdle && now-since > idleOld}
 		r.label = name + " · " + w.Name() + " · turn " + strconv.Itoa(a.Turn)
+		if agent.Recorded(a.Agent) != agent.Claude {
+			r.label += " · " + string(a.Agent)
+		}
 		if a.Tnum > 0 {
 			r.num = strconv.Itoa(a.Tnum)
 			bs.nums = true
@@ -770,7 +774,7 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 			sec, fact, glyph, was = secHeld, cmp.Or(l.Note, "held · ⏎ resumes"), paint(GHeld, p.grey, p.dim, p.off), "held"
 		}
 		where := git.WhereOf(l.Dir).Name()
-		r := boardRow{sec: sec, key: fmt.Sprintf("%011d%08d", 10000000000-since, len(bs.rs)), pane: l.Sid,
+		r := boardRow{sec: sec, key: fmt.Sprintf("%011d%08d", 10000000000-since, len(bs.rs)), pane: l.Target(),
 			glyph: glyph, lost: true, name: name, fact: fact, where: where, since: since,
 			age: age(now - since), root: l.Dir, label: name + " · " + where + " · " + was,
 			stale: sec == secHeld && now-since > heldStale}
@@ -1200,6 +1204,9 @@ func rowFact(a session.Row, now int64) string {
 	case a.State == agent.StateInterrupted:
 		return string(agent.StateInterrupted)
 	case a.NotReporting(now):
+		if cli, ok := adapter.Lookup(a.Agent); ok && cli.TrustHint != "" {
+			return cli.TrustHint
+		}
 		return "not reporting"
 	case a.State == agent.StateStarting:
 		// Its agent reports within seconds.
