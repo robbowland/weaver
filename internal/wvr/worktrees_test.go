@@ -177,7 +177,7 @@ func TestSweepKeepsBackupAfterLateFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	real, err := exec.LookPath("wt")
+	worktrunk, err := exec.LookPath("wt")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestSweepKeepsBackupAfterLateFailure(t *testing.T) {
 	if err := os.WriteFile(bin+"/wt", []byte("#!/bin/sh\n\"$REAL_WT\" \"$@\" && exit 17\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("REAL_WT", real)
+	t.Setenv("REAL_WT", worktrunk)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 
 	dir := t.TempDir()
