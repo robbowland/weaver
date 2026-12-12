@@ -160,7 +160,7 @@ func (l *lives) serverWent(skey string, ts int64, w agent.Where) (gone, known bo
 // as lost with the rest when its session goes, as quitting does to every
 // thread: its state forgets why it ended. Not one whose window you have
 // closed since (a thread closed), which no row shows. What it returns
-// puts the reasons back (the quit failed).
+// restores the reasons only in sessions still running after a failed quit.
 func (e *Env) KeepExited(rows []Row) (undo func()) {
 	was := map[string]string{}
 	for _, r := range rows {
@@ -174,9 +174,11 @@ func (e *Env) KeepExited(rows []Row) (undo func()) {
 		})
 	}
 	return func() {
+		var answer rex.Answer
 		for f, reason := range was {
 			store.UpdateState(f, func(st *agent.Record) {
-				if st.EndReason == "" {
+				gone, known := answer.Lost(st.Where)
+				if known && !gone && st.EndReason == "" {
 					st.EndReason = reason
 				}
 			})

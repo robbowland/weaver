@@ -433,7 +433,8 @@ func TestGCWithHomeClosedAlone(t *testing.T) {
 // shown exited), kept as lost, as quit's card says; the quit failing, as
 // it was.
 func TestExitedThreadOnQuit(t *testing.T) {
-	for _, quit := range []bool{false, true} {
+	for _, outcome := range []string{"close", "quit", "partial quit"} {
+		quit := outcome != "close"
 		rextest.Server(t, rex.Bin())
 		dir := t.TempDir()
 		e := &Env{StateDir: dir + "/state", LostDir: dir + "/lost"}
@@ -474,6 +475,7 @@ func TestExitedThreadOnQuit(t *testing.T) {
 			SessionID: "conv", Pid: json.Number(dead), EndReason: "prompt_input_exit", Where: agent.Where{Server: home.Life().Server, Session: q.Session}}); err != nil {
 			t.Fatal(err)
 		}
+		var undoPartial func()
 		if quit {
 			rows, _ := e.AgentRows()
 			undo := e.KeepExited(rows)
@@ -485,15 +487,19 @@ func TestExitedThreadOnQuit(t *testing.T) {
 			if st, _ := store.ReadState(sf); st.EndReason != "prompt_input_exit" {
 				t.Errorf("the quit failed: end_reason %q, want it back", st.EndReason)
 			}
-			e.KeepExited(rows)
+			undoPartial = e.KeepExited(rows)
 		}
 		if err := e.Mux().CloseSession(p); err != nil {
 			t.Fatal(err)
 		}
+		if outcome == "partial quit" {
+			// A later session failed to close. This one is already gone.
+			undoPartial()
+		}
 		e.Retire(sf, dead)
 		ls, _ := os.ReadDir(e.LostDir)
 		if want := map[bool]int{false: 0, true: 1}[quit]; len(ls) != want {
-			t.Errorf("quit %v: %d lost records, want %d", quit, len(ls), want)
+			t.Errorf("%s: %d lost records, want %d", outcome, len(ls), want)
 		}
 	}
 }
