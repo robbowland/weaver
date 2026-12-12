@@ -625,8 +625,9 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   (clean, its HEAD merged into a default branch or pushed), its ignored
   files kept first as close keeps them, with `wt remove
   --no-delete-branch`. At startup a failure after backup takes priority
-  over the removal count. If the status line cuts off a backup name,
-  `$STATE_DIR/hook.log` lists the full paths and the errors.
+  over the removal count. The status line names the backup directory
+  and points to `$STATE_DIR/hook.log` if Weaver could save the full
+  paths and errors there.
   Close's `keep` takes a worktree off the list.
 - **Dashboard:** lost threads (of every session) last, under `LOST`, glyph
   `[-]`, without a number or a 1-9 key and not counted in the title; their item

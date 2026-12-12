@@ -46,7 +46,7 @@ func (e *Env) Home() error {
 		bestEffort(os.MkdirAll(e.StateDir, 0o755))
 		sock := e.SockDir + "/" + e.SKey + ".fzf." + strconv.Itoa(os.Getpid()) + ".sock"
 		c := exec.Command(e.Self, "_boot", sock)
-		if log, err := os.OpenFile(e.StateDir+"/hook.log", os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644); err == nil {
+		if log, err := e.openHookLog(); err == nil {
 			c.Stderr = log
 		}
 		c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

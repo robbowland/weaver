@@ -240,29 +240,32 @@ func TestBootReportsBackupAfterLateFailure(t *testing.T) {
 	t.Setenv("WEAVER_VIEWS", "")
 	t.Setenv("HOME", filepath.Dir(e.StateDir))
 	wt := lateRemovalFailure(t, e)
-	log, err := os.Create(e.StateDir + "/hook.log")
-	if err != nil {
-		t.Fatal(err)
-	}
-	func() {
-		stderr := os.Stderr
-		defer func() { os.Stderr = stderr }()
-		os.Stderr = log
-		e.Boot(strings.TrimPrefix(os.Getenv("REX_SERVER"), "unix://"))
-	}()
-	if err := log.Close(); err != nil {
-		t.Fatal(err)
-	}
+	e.Boot(strings.TrimPrefix(os.Getenv("REX_SERVER"), "unix://"))
 	backups, err := os.ReadDir(e.StateDir + "/trash")
 	if err != nil || len(backups) != 1 {
 		t.Fatalf("expected one backup: %v, %v", backups, err)
 	}
-	report, err := os.ReadFile(log.Name())
+	report, err := os.ReadFile(e.StateDir + "/hook.log")
 	if err != nil || !strings.Contains(string(report), "~/state/trash/"+backups[0].Name()) {
 		t.Errorf("missing full recovery path in startup log: %q, %v", report, err)
 	}
 	msg := messages(t, e.RexID)
 	if files.Exists(wt) || !strings.Contains(msg, "wt remove") || !strings.Contains(msg, "hook.log") {
+		t.Errorf("checkout remains %v, status %q", files.Exists(wt), msg)
+	}
+}
+
+func TestBootNamesTheBackupDirectoryWhenLoggingFails(t *testing.T) {
+	e, _, _, _ := closing(t)
+	t.Setenv("WEAVER_VIEWS", "")
+	t.Setenv("HOME", filepath.Dir(e.StateDir))
+	wt := lateRemovalFailure(t, e)
+	if err := os.Mkdir(e.StateDir+"/hook.log", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.Boot(strings.TrimPrefix(os.Getenv("REX_SERVER"), "unix://"))
+	msg := messages(t, e.RexID)
+	if files.Exists(wt) || strings.Contains(msg, "hook.log") || !strings.Contains(msg, "~/state/trash") {
 		t.Errorf("checkout remains %v, status %q", files.Exists(wt), msg)
 	}
 }

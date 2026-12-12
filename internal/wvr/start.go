@@ -165,16 +165,32 @@ func (e *Env) Boot(sock string) {
 	}
 	e.PushStatusAndLabels()
 	e.StartViews()
-	removed, recoveries := e.SweepWorktrees(os.Stderr)
+	var report strings.Builder
+	removed, recoveries := e.SweepWorktrees(&report)
 	if len(recoveries) > 0 {
-		where := recoveries[0]
-		if len(recoveries) > 1 {
-			where = filepath.Dir(where)
+		msg := "weaver: wt remove failed"
+		if e.logRecovery(report.String()) {
+			msg += " (see hook.log)"
 		}
-		e.Mux().SayToSession(6000, "weaver: wt remove failed (see hook.log), files in "+tildify(where))
+		e.Mux().SayToSession(6000, msg+", files in "+tildify(filepath.Dir(recoveries[0])))
 	} else if n := len(removed); n > 0 {
 		e.Mux().SayToSession(4000, fmt.Sprintf("weaver: removed %d old worktree%s, nothing in them lost (their branches stay)", n, plural(n)))
 	}
+}
+
+func (e *Env) openHookLog() (*os.File, error) {
+	return os.OpenFile(e.StateDir+"/hook.log", os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+}
+
+// Rex clips long paths. Only point to the log if it has the full report.
+func (e *Env) logRecovery(report string) bool {
+	log, err := e.openHookLog()
+	if err != nil {
+		return false
+	}
+	_, err = log.WriteString(report)
+	closeErr := log.Close()
+	return err == nil && closeErr == nil
 }
 
 // Sweep is `wvr gc`: what is gone or left behind (agents' states, old
