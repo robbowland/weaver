@@ -730,7 +730,10 @@ func sameLife(w, here agent.Where) bool {
 func takeContext(d, stateDir string, th store.Thread) (string, error) {
 	b, err := os.ReadFile(d + "/context")
 	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
+		if th.Item != nil {
+			return "", nil // the work item and its rules are already in the task
+		}
+		return th.Context(stateDir), nil
 	}
 	if err != nil {
 		return "", err

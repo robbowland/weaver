@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"hash/fnv"
 	"os"
+
+	"github.com/robbowland/weaver/internal/agent"
 )
 
 // NewThreadID is the ID of a thread being made (Thread.ID): random, so no
@@ -19,14 +21,16 @@ func NewThreadID() string {
 
 func (t Thread) ContextFile(stateDir string) string { return t.Dir(stateDir) + "/context" }
 
-// Context returns the work item for a thread started without a task.
-// The agent needs it again on resume and after compaction.
+// Context supplies the work item or review rule on start, resume and compaction.
 func (t Thread) Context(stateDir string) string {
 	b, err := os.ReadFile(t.ContextFile(stateDir))
-	if err != nil {
-		return ""
+	if err == nil {
+		return string(b)
 	}
-	return string(b)
+	if t.Mode == agent.ModeReview {
+		return agent.ReviewRule
+	}
+	return ""
 }
 
 // Dir is the directory of thread t's own files under stateDir

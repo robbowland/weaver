@@ -493,6 +493,15 @@ waitfor '[ -f "$AT/args.${NB#block:}" ]' 50
 ok "restart: the agent again in its pane on its conversation, its thread and session kept through a board's refresh" \
 	"$(grep -c restarted "$AT/restart-agent.out")|$(threads | wc -l | tr -d ' ')|$([ -f "$SD/rex-${S}_$AG.thread" ] && echo thread)|$(tr '\n' ' ' <"$AT/args.${NB#block:}" 2>/dev/null)" \
 	"1|1|thread|--resume conv-restart " || sed 's/^/  restart: /' "$AT/restart-agent.out"
+# --- a review without a work item
+(cd "$AT/repo" && REX_SESSION=$SID wvr new --agent claude --review --here --name Review 'inspect changes' >"$AT/review.out" 2>&1)
+waitfor '[ -n "$(threads | grep -vx "$T")" ]'
+RB=$(block_at "$(threads | grep -vx "$T")" 1 1)
+waitfor '[ -f "$AT/args.${RB#block:}" ]'
+ok "standalone Claude review carries the read-only rule and the task" \
+	"$(grep -c 'change no files and make no commits' "$AT/args.${RB#block:}")|$(tail -1 "$AT/args.${RB#block:}")" "1|inspect changes"
+REX_SESSION=$SID wvr close --yes "$(num "$RB")" >/dev/null 2>&1
+waitfor '[ "$(threads)" = "$T" ]'
 # --- a Codex review alongside Claude, held and resumed under the Claude default
 export CODEX_HOME="$AT/selected profile"
 mkdir -p "$CODEX_HOME"

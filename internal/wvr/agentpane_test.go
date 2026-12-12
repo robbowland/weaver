@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/items"
@@ -22,7 +23,7 @@ func TestThreadContextFollowsTheThread(t *testing.T) {
 	if err := os.WriteFile(d+"/context", []byte(about), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	th := store.Thread{Name: "pr-45", Worktree: "/w/pr-45", Created: 1700000000, Mode: agent.ModeReview}
+	th := store.Thread{Item: &store.ThreadItem{Ref: "o/r#45"}, Name: "pr-45", Worktree: "/w/pr-45", Created: 1700000000, Mode: agent.ModeReview}
 	if got, err := takeContext(d, state, th); err != nil || got != about {
 		t.Fatalf("first start told %q", got)
 	}
@@ -37,6 +38,25 @@ func TestThreadContextFollowsTheThread(t *testing.T) {
 	}
 	if got, err := takeContext(t.TempDir(), state, th); err != nil || got != "" {
 		t.Errorf("no context: %q (%v)", got, err)
+	}
+}
+
+func TestStandaloneReviewOnStartAndResume(t *testing.T) {
+	state := t.TempDir()
+	th := store.Thread{ID: store.NewThreadID(), Mode: agent.ModeReview, Agent: agent.Claude, Cmd: "claude"}
+	first, err := takeContext(t.TempDir(), state, th)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []adapter.Launch{
+		{Task: "inspect changes", Context: first},
+		{Resume: "conversation", Context: th.Context(state)},
+	} {
+		start, err := agentLaunch(th, in)
+		args := strings.Join(start.Args, " ")
+		if err != nil || !strings.Contains(args, "change no files and make no commits") || strings.Contains(args, "posting") {
+			t.Errorf("standalone review: %s (%v)", args, err)
+		}
 	}
 }
 

@@ -310,7 +310,7 @@ func issueInstructions(m Mode) string {
 // of the work, while reading, looking and saying what it finds, posting
 // (what it may post, and where) included, are its job.
 func readOnly(posting string) string {
-	return "This thread is read-only: change no files and make no commits. Reading anything, running read-only commands, " +
+	return agent.ReviewRule + " Reading anything, running read-only commands, " +
 		"and posting " + posting + " are expected."
 }
 
