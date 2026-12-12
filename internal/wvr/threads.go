@@ -682,6 +682,11 @@ func (e *Env) AgentPane(tok string) error {
 		return err
 	}
 	if err := store.Write(sf, st); err != nil {
+		// A partial restore would let GC save a second copy without the
+		// hold or note. A restart has no claim and keeps its own record.
+		if files.Exists(d + "/lost.json") {
+			return errors.Join(err, os.Remove(e.ThreadFile(pane)))
+		}
 		return err
 	}
 	// Only the receiving pane knows when both records are in place.

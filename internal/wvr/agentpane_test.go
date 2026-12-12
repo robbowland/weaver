@@ -10,6 +10,8 @@ import (
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/items"
 	"github.com/robbowland/weaver/internal/jsonx"
+	"github.com/robbowland/weaver/internal/rex"
+	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
 )
@@ -61,16 +63,17 @@ func TestStandaloneReviewOnStartAndResume(t *testing.T) {
 }
 
 func TestResumeKeepsTheHandoffUntilStateIsSaved(t *testing.T) {
-	e := &Env{&session.Env{StateDir: t.TempDir(), MyPane: "5", SKey: "rex-test"}}
+	rextest.Server(t, rex.Bin())
+	e := &Env{&session.Env{StateDir: t.TempDir(), LostDir: t.TempDir(), SockDir: t.TempDir(), MyPane: "5", SKey: "rex-test"}}
 	d := e.opening("9")
 	if err := os.MkdirAll(d, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	th := store.Thread{Agent: agent.Claude, Cmd: e.StateDir + "/absent", SessionID: "conv"}
+	th := store.Thread{ID: store.NewThreadID(), Num: 1, Agent: agent.Claude, Cmd: e.StateDir + "/absent", SessionID: "conv"}
 	if err := e.writeResume(d, th, agent.Record{SessionID: "conv"}, "conv"); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Write(d+"/lost.json", store.Lost{Thread: th, Held: 1}); err != nil {
+	if err := store.Write(d+"/lost.json", store.Lost{SKey: e.SKey, Thread: th, Held: 1, Note: "next"}); err != nil {
 		t.Fatal(err)
 	}
 	// A directory in the way prevents installing the state file.
@@ -79,6 +82,14 @@ func TestResumeKeepsTheHandoffUntilStateIsSaved(t *testing.T) {
 	}
 	if err := e.AgentPane("9"); err == nil || !files.Exists(d+"/lost.json") {
 		t.Errorf("failed state write consumed the hold: %v", err)
+	}
+	// Storage recovers after the session ends.
+	if err := os.Remove(e.StateFile(e.MyPane)); err != nil {
+		t.Fatal(err)
+	}
+	e.GC()
+	if ls := lostRecords(t, e); len(ls) != 0 {
+		t.Fatalf("GC recovered the failed resume a second time: %+v", ls)
 	}
 }
 
