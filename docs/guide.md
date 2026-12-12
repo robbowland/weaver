@@ -439,9 +439,9 @@ the machine restarts while a thread's agent runs, weaver keeps the thread as
 - Lost threads it doesn't bring back by itself (from another session, or
   with `WEAVER_RESTORE=0`) are listed last on the board, under LOST: `enter`
   resumes one in a session of its own, and `x` forgets it.
-- `wvr resume` lists lost threads. `wvr resume NAME` (a number, a name or a
-  session id) brings one back, `--all` brings back every one, and `--forget
-  NAME` drops one.
+- `wvr resume` lists lost and held threads. Use the listed ID with
+  `wvr resume ID` or `wvr resume --forget ID`. A unique name, number or
+  session ID also works. `wvr resume --all` skips held threads.
 
 An agent you ended yourself (`/exit`), or whose window you closed while the
 session ran on, is not lost.

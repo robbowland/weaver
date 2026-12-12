@@ -59,7 +59,7 @@ const Usage = `usage: wvr [command]
                                its agent and review close, its worktree stays, and it waits
                                under HELD until you resume it
   resume [--all] [which]       threads lost when their session went (a crash, or quit), or
-                               held: alone, list them; with a name, number or session id,
+                               held. Use the listed ID, name, number or session ID to
                                bring that one back in a session of its own resuming
                                its conversation; --all, every lost one. --forget [--yes] which:
                                drop one

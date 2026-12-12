@@ -639,6 +639,7 @@ func TestHoldBeforeFirstPrompt(t *testing.T) {
 			t.Fatal("not held")
 		}
 	}
+	checkListedTargets(t, e)
 	held := e.LostRows()
 	rows := e.boardRows(nil, held, 100, palette{}).rs
 	if len(rows) != 2 || rows[0].pane == "" || rows[0].pane == rows[1].pane {

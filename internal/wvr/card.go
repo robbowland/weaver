@@ -496,23 +496,16 @@ func card(s agent.Record, r session.Row, from string, w int, head, ab string, ch
 
 // lostCard is a lost thread's card: what was asked and last said, where,
 // and the keys that act on it.
-func (e *Env) lostCard(sid, title string) string {
-	m, _ := filepath.Glob(e.LostDir + "/*_" + sid + ".json")
-	f := ""
-	for _, g := range m {
-		if st, err := os.Stat(g); err == nil && st.Mode().IsRegular() {
-			f = g
-			break
-		}
-	}
-	if f == "" {
+func (e *Env) lostCard(target, title string) string {
+	r, err := selectLost(e.LostRows(), target, false)
+	if err != nil || r.File == "" {
 		return ""
 	}
 	out := ""
 	if title != "" {
 		out = titleLine(title)
 	}
-	lo, err := store.ReadLost(f)
+	lo, err := store.ReadLost(r.File)
 	if err != nil {
 		return out
 	}

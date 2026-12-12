@@ -582,8 +582,10 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   lost threads brought back) nor `wvr resume --all` takes a held thread;
   `wvr resume WHICH` and the board's `enter` do, as a lost one's, and `x`
   forgets it.
-- **Resume:** `wvr resume [--all] [WHICH]` (WHICH: a session id or its first
-  4+ characters, a thread name, or a number; alone it lists them). Each is
+- **Resume:** `wvr resume` lists a Weaver ID for each thread, even before
+  the CLI reports a conversation. `wvr resume WHICH` accepts that ID, a
+  session ID or its first 4+ characters, a name or a number. An ambiguous
+  selection leaves the records untouched. Each selected thread is
   claimed by moving its record into `new/<skey>_<token>/` (so two resumes never
   take one), then opened like a new thread's tab in `lost_dir`: `start_cwd`,
   else the thread's worktree, else `root`, else `cwd`. (`start_cwd` moves with
@@ -758,7 +760,7 @@ is behind an update, then its fact.
 ### Items
 
 `wvr _rows` prints one item per line, TAB-separated: `id pane tab prev next label display`. `id` is `a<pane>` for an
-agent, `l<session id>` a lost thread, `m<section>` a fold row, `h<section>` a
+agent, `l<Weaver ID>` a lost thread, `m<section>` a fold row, `h<section>` a
 heading, `s<section>.<stage>` a project's stage sub-heading (`working`,
 `pr`, `idle`) and `g<section>` the gap above it, where a section is `needs`,
 `p<repository>` (its name, any character but letters, digits, `.`, `-` and

@@ -389,13 +389,16 @@ func claudeLive(dir string) map[string]claudeSession {
 // Note when you put it on hold.
 type LostRow struct {
 	File, Sid, Name, Num, Dir, Lost, Skey, Task, Title string
-	Held, Note                                         string
+	Held, Note, ThreadID                               string
 	lost                                               float64
 }
 
 // Target is the board action and preview key, even before the CLI
 // reports a conversation. Only the saved SessionID goes back to the CLI.
 func (r LostRow) Target() string {
+	if r.ThreadID != "" {
+		return "thread-" + r.ThreadID
+	}
 	if r.Sid != "" {
 		return r.Sid
 	}
@@ -430,7 +433,7 @@ func (e *Env) LostRows() []LostRow {
 		if lo.Thread.Num > 0 {
 			num = strconv.Itoa(lo.Thread.Num)
 		}
-		r := LostRow{File: f, Sid: oneline.Line(st.SessionID), Name: oneline.Line(lo.Thread.Name), Num: num,
+		r := LostRow{File: f, ThreadID: lo.Thread.ID, Sid: oneline.Line(st.SessionID), Name: oneline.Line(lo.Thread.Name), Num: num,
 			Dir: oneline.Line(lo.Dir()), Lost: strconv.Itoa(int(lo.Lost)), Skey: oneline.Line(lo.Key()),
 			// Shown as it was shown, else as asked.
 			Task: oneline.Line(lo.Task()), Title: oneline.Line(lo.Thread.Shown(st.Title)),

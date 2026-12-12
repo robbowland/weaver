@@ -117,6 +117,54 @@ func TestPaneArgsOfCommands(t *testing.T) {
 	}
 }
 
+func TestHeldThreadSelectors(t *testing.T) {
+	e, _, _, _ := closing(t)
+	e.ClaudeDir = t.TempDir()
+	e.Self = filepath.Join(t.TempDir(), "wvr")
+	if err := os.WriteFile(e.Self, []byte("#!/bin/sh\nexec /bin/sleep 20\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Dir(e.Self)
+	if err := os.Symlink(e.Self, filepath.Join(bin, "codex")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	for _, sid := range []string{"01a267dc-6fde-7920-b774-d7d68f3252f8", "01a267dc-6ff4-7693-8a73-b90937d13d26"} {
+		th := store.Thread{ID: store.NewThreadID(), Num: 2, Name: "same", Agent: agent.Codex, Worktree: t.TempDir(), SessionID: sid}
+		lo := store.Lost{Thread: th, State: agent.Record{Agent: agent.Codex, SessionID: sid}, SKey: e.SKey, Held: 1}
+		if err := store.Write(e.LostDir+"/"+e.SKey+"_"+sid+".json", lo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, action := range []func([]string) error{e.Resume, e.Adopt} {
+		if err := action([]string{"01a267dc"}); err == nil || !strings.Contains(err.Error(), "names 2") || len(e.LostRows()) != 2 {
+			t.Fatalf("ambiguous prefix: %v, %d records left", err, len(e.LostRows()))
+		}
+	}
+	checkListedTargets(t, e)
+	rows := e.LostRows()
+	if err := e.Adopt([]string{rows[1].Target()}); err != nil {
+		t.Fatal(err)
+	}
+	if left := e.LostRows(); len(left) != 1 || left[0].Sid != rows[0].Sid {
+		t.Fatalf("adopted the wrong thread: %+v", left)
+	}
+}
+
+func checkListedTargets(t *testing.T, e *Env) {
+	t.Helper()
+	list := stdout(t, func() {
+		if err := e.Resume(nil); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, row := range e.LostRows() {
+		if strings.Count(list, row.Target()) != 1 {
+			t.Errorf("no unique selector for %s in %s", row.Target(), list)
+		}
+	}
+}
+
 // An agent is adopted only between turns and with nothing running in the
 // background: its pane closes, and what runs in it (a background command,
 // a subagent) would end with it.

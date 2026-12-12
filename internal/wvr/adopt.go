@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -160,25 +161,67 @@ func (e *Env) adoptPane(p mux.PaneID) (string, error) {
 	return e.resumeThread(sid)
 }
 
+func matchesSession(sid, which string) bool {
+	return sid != "" && (sid == which || len(which) >= sidPrefix && strings.HasPrefix(sid, which))
+}
+
+// A Weaver ID selects its own record even if another thread has that name.
+func selectLost(rows []session.LostRow, which string, byName bool) (session.LostRow, error) {
+	var found session.LostRow
+	n := 0
+	for _, r := range rows {
+		if r.ThreadID != "" && which == r.Target() {
+			return r, nil
+		}
+		if which == r.Target() || matchesSession(r.Sid, which) || byName && (r.Name == which || r.Num == which) {
+			found = r
+			n++
+		}
+	}
+	if n > 1 {
+		return session.LostRow{}, fmt.Errorf("%s names %d lost threads: use the ID from wvr resume", which, n)
+	}
+	return found, nil
+}
+
 // adoptConversation makes conversation which (its session id, or its
 // first 4+ characters) a thread: one a session lost is resumed as lost
 // threads are; one an agent here runs is adopted from its pane
 // (adoptPane); one that runs nowhere is resumed (resumeThread).
 func (e *Env) adoptConversation(which string) (string, error) {
-	match := func(sid string) bool {
-		return sid != "" && (sid == which || len(which) >= sidPrefix && strings.HasPrefix(sid, which))
+	lost, err := selectLost(e.LostRows(), which, false)
+	if err != nil {
+		return "", err
 	}
-	for _, r := range e.LostRows() {
-		if match(r.Sid) {
-			return e.threadRestore(r.File, false)
-		}
+	if lost.File != "" && which == lost.Target() {
+		return e.threadRestore(lost.File, false)
 	}
+	var pane mux.PaneID
+	var sid string
 	for _, f := range e.SessionFiles("json") {
-		if st, err := store.ReadState(f); err == nil && match(st.SessionID) && st.State != agent.StateEnded {
-			return e.adoptPane(session.PaneOfFile(f))
+		st, err := store.ReadState(f)
+		if err != nil || st.State == agent.StateEnded || !matchesSession(st.SessionID, which) {
+			continue
+		}
+		if pane != "" || lost.File != "" {
+			return "", fmt.Errorf("%s names multiple agents: give a full ID", which)
+		}
+		pane, sid = session.PaneOfFile(f), st.SessionID
+	}
+	if lost.File == "" && pane == "" {
+		return e.resumeThread(which)
+	}
+	// The same Claude conversation may also have a transcript.
+	for _, f := range e.transcripts(which) {
+		id := strings.TrimSuffix(filepath.Base(f), ".jsonl")
+		if id != sid && id != lost.Sid {
+			return "", fmt.Errorf("%s names multiple conversations: give a full ID", which)
 		}
 	}
-	return e.resumeThread(which)
+	if lost.File != "" {
+		return e.threadRestore(lost.File, false)
+	}
+	return e.adoptPane(pane)
 }
 
 // resumeThread resumes conversation which (its session id, or its first

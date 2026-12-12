@@ -880,7 +880,7 @@ func (e *Env) ResumeSession() {
 // Resume is `wvr resume [--all | --forget [--yes]] [WHICH]`.
 func (e *Env) Resume(args []string) error {
 	all, drop, yes, which := false, false, false, ""
-	usage := "usage: wvr resume [--all | --forget [--yes]] [session-id | name | number]"
+	usage := "usage: wvr resume [--all | --forget [--yes]] [id | session-id | name | number]"
 	for _, a := range args {
 		switch a {
 		case "--all":
@@ -910,9 +910,9 @@ func (e *Env) Resume(args []string) error {
 			if r.Held != "" {
 				held = "  held: " + cmp.Or(r.Note, "-")
 			}
-			fmt.Printf("%3s  %-32s %-28s %4s ago  %s%s\n", r.Num, r.Name, wh, age(now-lost), oneline.Cut(r.Sid, 8), held)
+			fmt.Printf("%3s  %-32s %-28s %4s ago  %s%s\n", r.Num, r.Name, wh, age(now-lost), r.Target(), held)
 		}
-		fmt.Println("wvr resume NAME (a number, or a session id) brings one back; --all, every one")
+		fmt.Println("wvr resume ID (or name, number or session ID) brings one back. --all skips held threads.")
 		return nil
 	}
 	var match []string
@@ -924,12 +924,11 @@ func (e *Env) Resume(args []string) error {
 			}
 		}
 	} else {
-		for _, r := range rows {
-			if which != r.Target() && which != r.Name && which != r.Num {
-				if len(which) < sidPrefix || !strings.HasPrefix(r.Sid, which) {
-					continue
-				}
-			}
+		r, err := selectLost(rows, which, true)
+		if err != nil {
+			return err
+		}
+		if r.File != "" {
 			match = append(match, r.File)
 		}
 	}
@@ -939,9 +938,6 @@ func (e *Env) Resume(args []string) error {
 			n = "named " + which + " "
 		}
 		return fmt.Errorf("no lost thread %s(wvr resume lists them)", n)
-	}
-	if !all && len(match) != 1 {
-		return fmt.Errorf("%s names %d lost threads: give its session id (wvr resume lists them)", which, len(match))
 	}
 	if drop {
 		if all {
