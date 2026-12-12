@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/rex"
@@ -99,6 +100,72 @@ func TestSweepWorktrees(t *testing.T) {
 	e.forgetWorktree(wt("young"))
 	if n := len(e.worktreesMade()); n != 3 {
 		t.Errorf("kept on purpose: %d left on the list, want 3", n)
+	}
+}
+
+func TestSweepKeepsCheckoutsThroughResume(t *testing.T) {
+	ownWorktrunk(t)
+	repo, wt := ghRepo(t)
+	dir := t.TempDir()
+	e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost"}}
+	for _, d := range []string{e.LostDir, dir + "/new/rex-a_1", dir + "/new/rex-b_2"} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * time.Hour).Unix()
+	ws := []madeWorktree{{wt, repo, old}}
+	for _, name := range []string{"pending", "resuming", "claimed", "adopted", "entered", "original", "linked"} {
+		path := wt + "-" + name
+		gitRun(t, repo, "worktree", "add", "-q", "-b", name, path)
+		if err := os.Mkdir(path+"/src", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		ws = append(ws, madeWorktree{path, repo, old})
+	}
+	e.editWorktrees(func([]madeWorktree) []madeWorktree { return ws })
+	if err := os.Symlink(wt+"-linked/src", dir+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	for f, record := range map[string]any{
+		dir + "/rex-c_4.thread":          store.Thread{Worktree: dir + "/link"},
+		dir + "/new/rex-a_1/state.json":  agent.Record{StartCwd: wt + "-resuming/src"},
+		dir + "/new/rex-a_1/thread.json": store.Thread{Worktree: wt + "-pending"},
+		dir + "/new/rex-b_2/lost.json":   store.Lost{Thread: store.Thread{Worktree: wt + "-claimed"}},
+		dir + "/rex-c_3.thread":          store.Thread{Worktree: wt + "-adopted/src"},
+		e.LostDir + "/rex-a_thread-4.json": store.Lost{
+			Thread: store.Thread{Worktree: wt + "-original"},
+			State:  agent.Record{StartCwd: wt + "-entered/src"}, Held: 1,
+		},
+	} {
+		if err := store.Write(f, record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removed := e.SweepWorktrees(io.Discard)
+	if len(removed) != 1 || removed[0] != wt || files.Exists(wt) {
+		t.Errorf("removed %q, want only the unused sibling %s", removed, wt)
+	}
+	for _, w := range ws[1:] {
+		if !files.Exists(w.dir) {
+			t.Errorf("removed a thread's checkout %s", w.dir)
+		}
+	}
+}
+
+func TestRemovalWaitsForReadableThreadRecords(t *testing.T) {
+	ownWorktrunk(t)
+	repo, wt := ghRepo(t)
+	dir := t.TempDir()
+	e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost"}}
+	if err := os.MkdirAll(dir+"/new/rex-a_1", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/new/rex-a_1/lost.json", []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.removeWorktree(wt, repo, io.Discard); err == nil || !files.Exists(wt) {
+		t.Errorf("did not retain checkout with unreadable records: %v", err)
 	}
 }
 

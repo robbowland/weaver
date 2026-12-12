@@ -505,10 +505,13 @@ branch against what the pull request merges into (its record's `base`).
 it, it is a linked worktree (not the main checkout), not locked, `git status
 --porcelain --untracked-files=all` is empty (whatever status is set to show),
 HEAD is an ancestor of `origin/HEAD`, `upstream/HEAD`, `main` or `master`, or
-of its upstream with nothing unpushed, and nothing else uses it
-(`worktreeUsers`, which the sweep asks too: a thread of any session working
-there, a lost one, a pane of the session in it; not the thread being
-closed's). It checks again after the agent has exited, and never forces:
+of its upstream with nothing unpushed, and nothing else uses it.
+Close and the sweep check every registered Weaver session. A pane in the
+checkout or any subdirectory keeps it, as does a thread that uses it or
+will resume there, including opening, closing, lost and held threads.
+The close card excludes the panes being closed. Removal checks again
+after the agent exits, with no exclusions. If Weaver cannot read a thread
+record or check the panes, the checkout stays.
 Worktrunk (`wt remove --no-delete-branch --foreground`) refuses a dirty
 worktree itself. Its ignored files, which removing it would take (an
 `.env`, local settings; not whole ignored directories a build makes again,

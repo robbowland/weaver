@@ -1,7 +1,6 @@
 package wvr
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -253,63 +252,45 @@ func copyFile(from, to string) error {
 	return os.WriteFile(to, b, st.Mode().Perm())
 }
 
-// A checkout stays in use while its thread closes or waits to be resumed.
-type worktreeThread struct {
-	thread store.Thread
-	file   string
-	lost   bool
-}
-
-func (e *Env) worktreeThreads() ([]worktreeThread, error) {
-	var threads []worktreeThread
-	open, err := os.ReadDir(e.StateDir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+// A thread can reach the checkout by a symlink, or depend on a link
+// inside it. Check both the recorded path and the physical directory.
+func worktreeContains(dir string) func(string) bool {
+	dir = filepath.Clean(dir)
+	physical, _ := filepath.EvalSymlinks(dir)
+	within := func(root, path string) bool {
+		return path == root || strings.HasPrefix(path, root+"/")
 	}
-	for _, d := range open {
-		if filepath.Ext(d.Name()) != ".thread" {
-			continue
+	return func(path string) bool {
+		if path == "" {
+			return false
 		}
-		f := filepath.Join(e.StateDir, d.Name())
-		th, err := store.ReadThread(f)
-		if err != nil {
-			return nil, err
+		if within(dir, filepath.Clean(path)) {
+			return true
 		}
-		threads = append(threads, worktreeThread{thread: th, file: f})
+		resolved, err := filepath.EvalSymlinks(path)
+		return err == nil && physical != "" && within(physical, resolved)
 	}
-	lost, err := os.ReadDir(e.LostDir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	for _, d := range lost {
-		if filepath.Ext(d.Name()) != ".json" {
-			continue
-		}
-		f := filepath.Join(e.LostDir, d.Name())
-		l, err := store.ReadLost(f)
-		if err != nil {
-			return nil, err
-		}
-		threads = append(threads, worktreeThread{thread: l.Thread, lost: true})
-	}
-	return threads, nil
 }
 
 // Only the close card excludes panes. Removal checks again with no exclusions.
 func (e *Env) worktreeUsers(dir string, except ...mux.PaneID) ([]string, error) {
-	threads, err := e.worktreeThreads()
+	threads, err := e.ThreadRecords()
 	if err != nil {
 		return nil, err
 	}
+	inside := worktreeContains(dir)
 	var us []string
 	for _, t := range threads {
-		if t.thread.Worktree != dir {
+		if !inside(t.Thread.Worktree) && !inside(t.ResumeDir) {
 			continue
 		}
-		if t.lost {
-			us = append(us, fmt.Sprintf("lost thread %02d", t.thread.Num))
-		} else if session.KeyOfFile(t.file) != e.SKey || !slices.Contains(except, session.PaneOfFile(t.file)) {
-			us = append(us, fmt.Sprintf("thread %02d", t.thread.Num))
+		switch {
+		case t.Lost:
+			us = append(us, fmt.Sprintf("lost thread %02d", t.Thread.Num))
+		case t.PaneFile == "":
+			us = append(us, fmt.Sprintf("opening thread %02d", t.Thread.Num))
+		case session.KeyOfFile(t.PaneFile) != e.SKey || !slices.Contains(except, session.PaneOfFile(t.PaneFile)):
+			us = append(us, fmt.Sprintf("thread %02d", t.Thread.Num))
 		}
 	}
 	ps, err := rex.WeaverPanes(e.RexDir())
@@ -323,7 +304,7 @@ func (e *Env) worktreeUsers(dir string, except ...mux.PaneID) ([]string, error) 
 		if p.Cwd == "" {
 			return nil, fmt.Errorf("unknown directory for pane %s", p.ID)
 		}
-		if p.Cwd == dir || strings.HasPrefix(p.Cwd, dir+"/") {
+		if inside(p.Cwd) {
 			us = append(us, "pane "+string(p.ID))
 		}
 	}
@@ -334,7 +315,7 @@ func (e *Env) worktreeUsers(dir string, except ...mux.PaneID) ([]string, error) 
 // nothing in would be lost (an hour after they were made, so as not to
 // race a thread being opened), and says what it removed to out.
 func (e *Env) SweepWorktrees(out io.Writer) []string {
-	threads, err := e.worktreeThreads()
+	threads, err := e.ThreadRecords()
 	if err != nil {
 		return nil
 	}
@@ -342,7 +323,7 @@ func (e *Env) SweepWorktrees(out io.Writer) []string {
 	// Threads' worktrees from before the list (or from a lost list) join it.
 	var missing []madeWorktree
 	for _, record := range threads {
-		t := record.thread
+		t := record.Thread
 		if t.Worktree != "" && t.WorktreeCreated && !t.Here && !hasDir(ws, t.Worktree) && !hasDir(missing, t.Worktree) {
 			missing = append(missing, madeWorktree{t.Worktree, t.Repo, time.Now().Unix()})
 		}
