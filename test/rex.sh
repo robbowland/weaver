@@ -566,7 +566,15 @@ for t in $(threads); do
 	R window new -s "$t" slow --focus=false --shell=none -- sh -c "trap '' HUP TERM INT; sleep 3" >/dev/null
 done
 LOSTBEFORE=$(ls "$SD/lost" 2>/dev/null)
-REX_SESSION=$SID wvr quit --yes >/dev/null 2>&1
+# One agent exits while the quit card is open in a different terminal.
+QB=$(R run -s "$SID" --focus=false --shell=none --json -c "$AT" -- wvr quit | jq -r '.block_ids[0]')
+waitfor 'R capture -s "$SID" -b "$QB" | grep -q "n keep"' || { echo "FAIL the quit card did not open"; exit 1; }
+AGB=$(block_at "$T" 1 1)
+QID=quit-${AGB#block:}
+hookj "$(printf '{"session_id":"%s","transcript_path":"/dev/null","cwd":"%s","hook_event_name":"SessionEnd","reason":"prompt_input_exit"}' "$QID" "$AT/repo")"
+R send -s "$T" -b "$AGB" $'exit\r'
+waitfor 'board | grep -q exited' || { echo "FAIL the agent did not exit"; exit 1; }
+R send -s "$SID" -b "$QB" y
 waitfor '[ -z "$(sid)" ]' 100
 # Kept, by its number: its record where it was, for the next start to
 # take for lost, or a lost record the quit wrote, when a look saw its
@@ -581,6 +589,14 @@ kept() {
 ok "quit: home and the threads' sessions have gone, both threads kept" \
 	"$([ -z "$(sid)" ] && echo gone)|$(threads | wc -l | tr -d ' ')|$(kept)" "gone|0|2" ||
 	{ ls "$SD"/rex-"${S}"_*.thread 2>/dev/null; ls "$SD/lost" | grep -vxF "$LOSTBEFORE"; } | sed 's/^/  kept: /'
+
+wvr >"$AT/reopen.out" 2>&1
+SID=$(sid)
+waitfor 'grep -Fqx "$QID" "$AT"/args.*' 100
+ok "quit: the agent that exited while the card was open resumes on its conversation" \
+	"$(grep -Flx "$QID" "$AT"/args.* | wc -l | tr -d ' ')" "1"
+REX_SESSION=$SID wvr quit --yes >/dev/null 2>&1
+ok "quit --yes ends the reopened session" "$(sid)" ""
 
 echo "-- $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

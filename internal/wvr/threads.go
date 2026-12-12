@@ -1579,14 +1579,9 @@ func (e *Env) Quit(args []string) error {
 	if err := e.toWeaverSession(); err != nil {
 		return err
 	}
-	name := e.Session
-	// The session's threads as they are now: for the card, and for the
-	// ones whose agent you exited to come back with the rest.
 	rows, now, known := e.AgentRowsKnown()
-	if !known {
-		return errors.New("could not check the threads to keep before quitting")
-	}
-	if !yes {
+	if known && !yes {
+		name := e.Session
 		t, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 		if err != nil {
 			return errors.New("quit needs a terminal to ask, or --yes")
@@ -1624,6 +1619,11 @@ func (e *Env) Quit(args []string) error {
 		if c != 0 {
 			return cli.ErrCancelled
 		}
+		// An agent may have exited while the card was open.
+		rows, _, known = e.AgentRowsKnown()
+	}
+	if !known {
+		return errors.New("could not check the threads to keep before quitting")
 	}
 	return e.quitNow(rows)
 }
@@ -1647,8 +1647,7 @@ func (e *Env) quitLoses(rows []session.Row, now int64) (work, bg, editing int) {
 	return work, bg, editing
 }
 
-// quitNow quits the session, rows its agents as they were when you chose
-// to.
+// quitNow needs the session's current rows to keep exited threads.
 func (e *Env) quitNow(rows []session.Row) error {
 	// Quitting is not closing: a thread whose agent you exited comes back
 	// with the rest, as the card says (unless the quit fails).
