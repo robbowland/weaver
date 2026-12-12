@@ -166,7 +166,14 @@ func (e *Env) Boot(sock string) {
 	}
 	e.PushStatusAndLabels()
 	e.StartViews()
-	if n := len(e.SweepWorktrees(io.Discard)); n > 0 {
+	removed, recoveries := e.SweepWorktrees(io.Discard)
+	if len(recoveries) > 0 {
+		where := recoveries[0]
+		if len(recoveries) > 1 {
+			where = filepath.Dir(where)
+		}
+		e.Mux().SayToSession(6000, "weaver: wt remove failed, ignored files in "+tildify(where))
+	} else if n := len(removed); n > 0 {
 		e.Mux().SayToSession(4000, fmt.Sprintf("weaver: removed %d old worktree%s, nothing in them lost (their branches stay)", n, plural(n)))
 	}
 }

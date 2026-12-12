@@ -77,7 +77,7 @@ func TestSweepWorktrees(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	removed := e.SweepWorktrees(io.Discard)
+	removed, _ := e.SweepWorktrees(io.Discard)
 	if len(removed) != 1 || removed[0] != wt("done") || files.Exists(wt("done")) {
 		t.Fatalf("removed %q, want only %s (gone from disk)", removed, wt("done"))
 	}
@@ -144,7 +144,7 @@ func TestSweepKeepsCheckoutsThroughResume(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	removed := e.SweepWorktrees(io.Discard)
+	removed, _ := e.SweepWorktrees(io.Discard)
 	if len(removed) != 1 || removed[0] != wt || files.Exists(wt) {
 		t.Errorf("removed %q, want only the unused sibling %s", removed, wt)
 	}
@@ -206,7 +206,8 @@ func TestGCDefersRemovalOnUnreadableRecords(t *testing.T) {
 	}
 }
 
-func TestSweepKeepsBackupAfterLateFailure(t *testing.T) {
+func lateRemovalFailure(t *testing.T, e *Env) string {
+	t.Helper()
 	ownWorktrunk(t)
 	repo, wt := ghRepo(t)
 	for f, content := range map[string]string{repo + "/.git/info/exclude": "local.txt\n", wt + "/local.txt": "only copy"} {
@@ -225,13 +226,30 @@ func TestSweepKeepsBackupAfterLateFailure(t *testing.T) {
 	t.Setenv("REAL_WT", worktrunk)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 
-	dir := t.TempDir()
-	e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost"}}
 	e.editWorktrees(func([]madeWorktree) []madeWorktree {
 		return []madeWorktree{{wt, repo, time.Now().Add(-2 * time.Hour).Unix()}}
 	})
+	return wt
+}
+
+func TestBootReportsBackupAfterLateFailure(t *testing.T) {
+	e, _, _, _ := closing(t)
+	t.Setenv("WEAVER_VIEWS", "")
+	t.Setenv("HOME", filepath.Dir(e.StateDir))
+	wt := lateRemovalFailure(t, e)
+	e.Boot(strings.TrimPrefix(os.Getenv("REX_SERVER"), "unix://"))
+	msg := messages(t, e.RexID)
+	if files.Exists(wt) || !strings.Contains(msg, "wt remove") || !strings.Contains(msg, "~/state/trash/feat-") {
+		t.Errorf("checkout remains %v, status %q", files.Exists(wt), msg)
+	}
+}
+
+func TestSweepKeepsBackupAfterLateFailure(t *testing.T) {
+	dir := t.TempDir()
+	e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost"}}
+	wt := lateRemovalFailure(t, e)
 	var out strings.Builder
-	if removed := e.SweepWorktrees(&out); len(removed) != 0 || files.Exists(wt) {
+	if removed, _ := e.SweepWorktrees(&out); len(removed) != 0 || files.Exists(wt) {
 		t.Fatalf("expected a failed command after deletion, reported %q, output %q", removed, out.String())
 	}
 	backups, err := os.ReadDir(dir + "/trash")

@@ -309,13 +309,12 @@ func (e *Env) worktreeUsers(dir string, except ...mux.PaneID) ([]string, error) 
 	return us, nil
 }
 
-// SweepWorktrees removes the worktrees weaver made that nothing uses and
-// nothing in would be lost (an hour after they were made, so as not to
-// race a thread being opened), and says what it removed to out.
-func (e *Env) SweepWorktrees(out io.Writer) []string {
+// SweepWorktrees reports removals and the backups kept after a failed
+// command. Only unused, clean worktrees at least an hour old can go.
+func (e *Env) SweepWorktrees(out io.Writer) (removed, recoveries []string) {
 	threads, err := e.ThreadRecords()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	ws := e.worktreesMade()
 	// Threads' worktrees from before the list (or from a lost list) join it.
@@ -337,7 +336,7 @@ func (e *Env) SweepWorktrees(out io.Writer) []string {
 		})
 		ws = e.worktreesMade()
 	}
-	var removed, gone []string
+	var gone []string
 	for _, w := range ws {
 		if !files.Exists(w.dir) {
 			gone = append(gone, w.dir)
@@ -349,6 +348,7 @@ func (e *Env) SweepWorktrees(out io.Writer) []string {
 		kept, err := e.removeWorktree(w.dir, w.repo, io.Discard)
 		if err != nil {
 			if kept != "" {
+				recoveries = append(recoveries, kept)
 				fmt.Fprintln(out, "weaver: "+err.Error())
 			}
 			continue
@@ -364,5 +364,5 @@ func (e *Env) SweepWorktrees(out io.Writer) []string {
 			return ws
 		})
 	}
-	return removed
+	return removed, recoveries
 }
