@@ -303,6 +303,8 @@ func TestRetireRechecksItsAgent(t *testing.T) {
 	}
 	e.Session, e.SKey, e.RexID = "demo", rex.Key("demo"), s.ID
 	f := e.Mux()
+	// Weaver can prepare the resume a second before Rex opens the pane.
+	prepared := time.Now().Add(-time.Second).Unix()
 	_, p, _, err := f.OpenSession("demo/t", mux.NewWindow{Spawn: mux.Spawn{Argv: sleep, Dir: "/"}, Label: "main", Background: true})
 	if err != nil {
 		t.Fatal(err)
@@ -320,9 +322,9 @@ func TestRetireRechecksItsAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	dead := strconv.Itoa(deadPid(t))
-	state := func(pid string) {
+	state := func(pid string, ts int64) {
 		t.Helper()
-		if err := store.Write(sf, agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateIdle, TS: time.Now().Unix(),
+		if err := store.Write(sf, agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateIdle, TS: ts,
 			SessionID: "conv", Pid: json.Number(pid), Where: life}); err != nil {
 			t.Fatal(err)
 		}
@@ -334,14 +336,19 @@ func TestRetireRechecksItsAgent(t *testing.T) {
 	}
 	// Judged on the dead agent's pid, retired after a new agent took the
 	// pane (its state names no pid): kept.
-	state("")
+	state("", prepared)
 	e.Retire(sf, dead)
 	if !running() || !files.Exists(sf) || !files.Exists(e.PaneFile(p, "thread")) {
 		t.Fatalf("a thread retired for an agent its pane no longer runs: session %v, state %v, record %v",
 			running(), files.Exists(sf), files.Exists(e.PaneFile(p, "thread")))
 	}
+	e.GC()
+	if !running() || !files.Exists(sf) || !files.Exists(e.ThreadFile(p)) {
+		t.Fatalf("GC retired a live resume: session %v, state %v, record %v",
+			running(), files.Exists(sf), files.Exists(e.ThreadFile(p)))
+	}
 	// Its state still naming the dead agent: the thread closed.
-	state(dead)
+	state(dead, time.Now().Unix())
 	e.Retire(sf, dead)
 	if running() || files.Exists(sf) || files.Exists(e.PaneFile(p, "thread")) {
 		t.Errorf("a thread whose agent was killed in its pane: session %v, state %v, record %v",

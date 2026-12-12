@@ -77,9 +77,8 @@ func (l *lives) madeAfter(f string, ts int64) bool {
 	return a.running && known && ts > 0 && made > ts
 }
 
-// kept: is the pane of st, the state of an agent that has died, kept (its
-// agent exited, its thread to be started again or closed: the board's to
-// show, not to retire), or can that not be told?
+// kept reports whether Rex still shows the pane or cannot say. A pane
+// can outlive its agent or be waiting for the agent's first hook.
 func (l *lives) kept(skey string, st agent.Record) bool {
 	a := l.life(skey)
 	switch {

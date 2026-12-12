@@ -553,13 +553,12 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   neither the hook nor a resumed thread's agent (`AgentPane`, retiring
   another life's files under its pane) keeps anything, and their writes
   replace that pane's old files all the same; on Rex that is practically
-  never another thread's, since its pane numbers are never given twice. Files with no pid to test are an earlier server's
-  when the running session of their name was created after them: `GC`
-  retires a state without a pid created before its last event `ts`, and
-  keeps as lost a thread record whose agent never reported (no state)
-  written before the session was made, as the pane's first event does
-  (`LoseStaleThread`), so a new pane of that number never takes it for its
-  own, and the thread is never dropped. A thread record learns its
+  never another thread's, since its pane numbers are never given twice.
+  A resumed agent can have state before Rex creates its session. Until
+  the first hook reports a pid, `GC` checks whether Rex still shows
+  the pane before retiring state older than the session. When there is
+  no state, a thread record written before the session started stays
+  recoverable as lost (`LoseStaleThread`). A thread record learns its
   conversation at its agent's SessionStart (`session_id`: Claude Code's
   changes with /clear), so it can be resumed whether or
   not its agent's state survives.

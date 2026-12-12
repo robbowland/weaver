@@ -16,11 +16,8 @@ import (
 	"github.com/robbowland/weaver/internal/store"
 )
 
-// GC forgets agents that are gone: a dead agent is retired (its thread
-// kept as lost when its session went), a state without a pid is retired an
-// hour after its session went, or at once when its session was made since
-// (an earlier server's, whose pane number a new pane takes), an ended one
-// forgotten an hour after it ended; then old files and dead sockets.
+// GC retires agents that are gone, saving threads lost with their session.
+// It also removes old files and dead sockets.
 func (e *Env) GC() {
 	e.gcAgents()
 	e.gcFiles()
@@ -36,17 +33,18 @@ func (e *Env) gcAgents() {
 		pk := Peek(f)
 		pid, start, st, ts := pk.Pid, pk.Start, pk.State, pk.TS
 		skey := KeyOfFile(f)
-		switch {
-		case pid != "":
-			if !process.StillRuns(pid, start, nil) {
-				if rec, err := store.ReadState(f); err == nil && l.kept(skey, rec) {
-					continue
-				}
-				l.retire(f, pid)
+		var missing bool
+		if pid != "" {
+			missing = !process.StillRuns(pid, start, nil)
+		} else {
+			missing = l.madeAfter(f, ts) || (!l.running(skey, ts) && now-ts > 3600)
+		}
+		if missing {
+			// A resumed thread can have state before Rex opens its pane.
+			if rec, err := store.ReadState(f); err == nil && l.kept(skey, rec) {
 				continue
 			}
-		case l.madeAfter(f, ts), !l.running(skey, ts) && now-ts > 3600:
-			l.retire(f, "")
+			l.retire(f, pid)
 			continue
 		}
 		if st == agent.StateEnded && now-ts > 3600 {
