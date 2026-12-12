@@ -530,6 +530,15 @@ waitfor '[ "$(threads)" = "$T" ]'
 # it, the same process, and follows Rex as before, with one rex events of
 # its own: the old one ended with it, none left running or unreaped
 BP=$(pgrep -f "^$AT/bin/wvr home$")
+home=$(view | jq -r '.windows[0].layers[0].blocks[0].block_id')
+board_fzf() { pgrep -P "$BP" -x fzf; }
+before=$(board_fzf)
+R send-key -s "$SID" -b "$home" ctrl+c
+waitfor '[ -n "$(board_fzf)" ] && [ "$(board_fzf)" != "$before" ]'
+R session rename "$T" after-interrupt >/dev/null
+waitfor '[ "$(label "$T")" = "01 Greeting" ]' 100
+ok "home: Ctrl+C restarts fzf and Rex label changes still reach the board" \
+	"$([ -n "$before" ] && [ -n "$(board_fzf)" ] && [ "$(board_fzf)" != "$before" ] && echo restarted)|$(label "$T")" "restarted|01 Greeting"
 # Replace the binary as install.sh does. Touching a running executable
 # in place can cause macOS to kill subsequent launches.
 cp "$AT/bin/wvr" "$AT/bin/.wvr.new" && mv -f "$AT/bin/.wvr.new" "$AT/bin/wvr" || exit 1

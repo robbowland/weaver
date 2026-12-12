@@ -86,6 +86,7 @@ func (e *Env) follow() (unfollow func()) {
 		}
 	}
 	go func() {
+		defer close(done)
 		for range push {
 			sideWork.RLock()
 			e.PushStatusAndLabels()
@@ -93,7 +94,7 @@ func (e *Env) follow() (unfollow func()) {
 		}
 	}()
 	go func() {
-		defer close(done)
+		defer close(push)
 		for ctx.Err() == nil {
 			e.Mux().Follow(ctx, changed)
 			select {
@@ -228,34 +229,36 @@ func (e *Env) ls(peek, at string) (string, error) {
 	if home {
 		unfollow = e.follow()
 	}
-	clean := func() {
-		unfollow()
+	cleanFzf := func() {
 		for _, f := range side {
 			os.Remove(f)
 		}
 	}
+	closeBoard := func() {
+		unfollow()
+		cleanFzf()
+		os.Remove(base + ".born")
+	}
+	defer closeBoard()
+
 	sig := make(chan os.Signal, 4)
 	signal.Notify(sig, syscall.SIGHUP, syscall.SIGTERM, os.Interrupt)
+	defer func() {
+		signal.Stop(sig)
+		close(sig)
+	}()
 	go func() {
 		for s := range sig {
-			switch s {
-			case syscall.SIGHUP:
-				clean()
-				os.Remove(base + ".born")
-				rex.Close()
-				os.Exit(129)
-			case syscall.SIGTERM:
-				clean()
-				os.Remove(base + ".born")
-				rex.Close()
-				os.Exit(143)
+			if s == os.Interrupt {
+				continue // Ctrl+C restarts fzf while the board keeps following Rex.
 			}
-			// ctrl-c is fzf's (it ends with 130); the board carries on.
+			closeBoard()
+			rex.Close()
+			if s == syscall.SIGHUP {
+				os.Exit(129)
+			}
+			os.Exit(143)
 		}
-	}()
-	defer func() {
-		clean()
-		os.Remove(base + ".born")
 	}()
 	// The home board outlives installs of weaver (installs.go): when it
 	// started and from which, for _chrome to tell that a newer weaver is
@@ -270,11 +273,7 @@ func (e *Env) ls(peek, at string) (string, error) {
 		e.PushStatusAndLabels()
 	}
 	for {
-		for _, f := range side {
-			if files.Exists(f) {
-				os.Remove(f)
-			}
-		}
+		cleanFzf()
 		os.Setenv("FZF_SOCK", sock)
 		rows := e.Rows("")
 		// The popover opens on its thread: shown, when it was folded away.
@@ -362,7 +361,7 @@ func (e *Env) ls(peek, at string) (string, error) {
 			rc = x.ExitCode()
 		}
 		out := strings.TrimRight(string(outb), "\n")
-		clean()
+		cleanFzf()
 		if home {
 			// The home board does not end: ctrl-c starts it again. Not
 			// without its terminal (the pane or the session closed).
@@ -377,9 +376,8 @@ func (e *Env) ls(peek, at string) (string, error) {
 			// A newer weaver is installed (_chrome ended the board for it):
 			// the board starts again in it, whose keys know its rows.
 			if next, ok := e.successor(base + ".born"); ok {
-				unfollow()
-				os.Remove(base + ".born")
-				bestEffort(startAgainIn(next, "ls"))
+				closeBoard()
+				return "", startAgainIn(next, "ls")
 			}
 			time.Sleep(200 * time.Millisecond)
 			continue
@@ -445,7 +443,7 @@ func (e *Env) ls(peek, at string) (string, error) {
 		bestEffort(exec.Command(e.Self, "_goto", pane, tab).Run())
 		if key == "ctrl-e" {
 			rex.Close()
-			syscall.Exec(e.Self, []string{e.Self, "review", pane}, os.Environ())
+			return "", syscall.Exec(e.Self, []string{e.Self, "review", pane}, os.Environ())
 		}
 		return "", nil
 	}
