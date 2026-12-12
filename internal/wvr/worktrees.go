@@ -124,7 +124,7 @@ func (e *Env) removeWorktree(dir, repo string, out io.Writer) (string, error) {
 
 // keepIgnored copies worktree dir's ignored files (an .env, local
 // settings: git does not have them, and a worktree removed takes them) to
-// $STATE_DIR/trash/<name>-<when>/, kept a month; not whole ignored
+// $STATE_DIR/trash/<name>-<when>-<suffix>/, kept a month; not whole ignored
 // directories, which a build makes again (node_modules/, .venv/), nor
 // Finder's .DS_Store. Where, "" when there were none.
 func (e *Env) keepIgnored(dir string) (string, error) {
@@ -141,7 +141,14 @@ func (e *Env) keepIgnored(dir string) (string, error) {
 	if len(fs) == 0 {
 		return "", nil
 	}
-	to := filepath.Join(e.StateDir, "trash", filepath.Base(dir)+"-"+time.Now().Format("20060102-150405"))
+	trash := filepath.Join(e.StateDir, "trash")
+	if err := os.MkdirAll(trash, 0o700); err != nil {
+		return "", err
+	}
+	to, err := os.MkdirTemp(trash, filepath.Base(dir)+"-"+time.Now().Format("20060102-150405")+"-*")
+	if err != nil {
+		return "", err
+	}
 	for _, f := range fs {
 		if err := copyFile(filepath.Join(dir, f), filepath.Join(to, f)); err != nil {
 			os.RemoveAll(to)

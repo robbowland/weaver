@@ -99,6 +99,34 @@ func TestSweepWorktrees(t *testing.T) {
 	}
 }
 
+func TestIgnoredFilesSurviveAnotherBackup(t *testing.T) {
+	dir := t.TempDir()
+	e := &Env{&session.Env{StateDir: dir}}
+	backups := map[string]string{}
+	for _, value := range []string{"one", "two"} {
+		wt := filepath.Join(t.TempDir(), "repo.feature")
+		if out, err := exec.Command("git", "init", "-q", wt).CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v\n%s", err, out)
+		}
+		if err := os.WriteFile(wt+"/.git/info/exclude", []byte(".env\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(wt+"/.env", []byte(value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		kept, err := e.keepIgnored(wt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		backups[value] = kept
+	}
+	for value, kept := range backups {
+		if b, err := os.ReadFile(kept+"/.env"); err != nil || string(b) != value {
+			t.Errorf("backup of %q contains %q (%v)", value, b, err)
+		}
+	}
+}
+
 // A thread's worktree is Worktrunk's: made where Worktrunk puts one, from
 // its base, and found again, not made, for a branch that has one.
 func TestThreadWorktree(t *testing.T) {
