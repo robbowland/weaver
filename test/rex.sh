@@ -494,6 +494,9 @@ ok "restart: the agent again in its pane on its conversation, its thread and ses
 	"$(grep -c restarted "$AT/restart-agent.out")|$(threads | wc -l | tr -d ' ')|$([ -f "$SD/rex-${S}_$AG.thread" ] && echo thread)|$(tr '\n' ' ' <"$AT/args.${NB#block:}" 2>/dev/null)" \
 	"1|1|thread|--resume conv-restart " || sed 's/^/  restart: /' "$AT/restart-agent.out"
 # --- a Codex review alongside Claude, held and resumed under the Claude default
+export CODEX_HOME="$AT/selected profile"
+mkdir -p "$CODEX_HOME"
+wvr setup >"$AT/selected-setup.out" || exit 1
 (cd "$AT/repo" && REX_SESSION=$SID wvr new --agent codex --review --here --name Review 'resume' >"$AT/codex.out" 2>&1)
 waitfor '[ -n "$(threads | grep -vx "$T")" ]'
 CT=$(threads | grep -vx "$T")
@@ -506,11 +509,11 @@ ok "Codex starts read-only with its own ID, leaving the Claude conversation alon
 	"--no-daemon --sandbox read-only -- resume |codex,codex-1|conv-restart"
 REX_SESSION=$SID wvr hold "$CP" "review" >"$AT/codex-hold.out" 2>&1
 waitfor '[ "$(threads)" = "$T" ]'
-REX_SESSION=$SID wvr resume codex-1 >"$AT/codex-resume.out" 2>&1
+CODEX_HOME=$AT/codex REX_SESSION=$SID wvr resume codex-1 >"$AT/codex-resume.out" 2>&1
 waitfor '[ -n "$(threads | grep -vx "$T")" ]'
 CB=$(block_at "$(threads | grep -vx "$T")" 1 1)
 waitfor '[ -f "$CODEX_HOME/args.${CB#block:}" ]'
-ok "Codex resumes by ID without sending the task twice" "$(tr '\n' ' ' <"$CODEX_HOME/args.${CB#block:}")" \
+ok "Codex resumes by ID in the original profile without repeating the task" "$(tr '\n' ' ' <"$CODEX_HOME/args.${CB#block:}")" \
 	"--no-daemon --sandbox read-only resume codex-1 "
 REX_SESSION=$SID wvr close --yes "$(num "$CB")" >/dev/null 2>&1
 waitfor '[ "$(threads)" = "$T" ]'

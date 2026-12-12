@@ -100,7 +100,7 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 			trusted = true
 		}
 	}
-	live := e.claudeLive()
+	profiles := map[string]map[string]claudeSession{}
 	have := map[string]bool{}
 	for _, f := range jsons {
 		have[f] = true
@@ -133,6 +133,14 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 			continue
 		}
 		e.dropGoneForks(f, &s)
+		var live map[string]claudeSession
+		if agent.Recorded(s.Agent, t.Agent) == agent.Claude {
+			dir := cmp.Or(t.Profile, e.ClaudeDir)
+			if profiles[dir] == nil {
+				profiles[dir] = claudeLive(dir)
+			}
+			live = profiles[dir]
+		}
 		for i, k := range s.Forks {
 			s.Forks[i] = refined(k, live, now)
 		}
@@ -341,11 +349,10 @@ func refined(s agent.Record, live map[string]claudeSession, now int64) agent.Rec
 	return s
 }
 
-// ClaudeRunning are the conversations Claude Code runs on this machine,
-// anywhere: the pid of the process in each, by session id.
-func (e *Env) ClaudeRunning() map[string]string {
+// ClaudeRunning maps active conversation IDs in this profile to their pids.
+func ClaudeRunning(dir string) map[string]string {
 	m := map[string]string{}
-	for pid, c := range e.claudeLive() {
+	for pid, c := range claudeLive(dir) {
 		if c.SessionID != "" && process.StillRuns(pid, c.ProcStart, nil) {
 			m[c.SessionID] = pid
 		}
@@ -355,9 +362,9 @@ func (e *Env) ClaudeRunning() map[string]string {
 
 // claudeLive are the Claude Code sessions running on this machine, from
 // their ~/.claude/sessions/<pid>.json files (each one line), by pid.
-func (e *Env) claudeLive() map[string]claudeSession {
+func claudeLive(dir string) map[string]claudeSession {
 	m := map[string]claudeSession{}
-	ents, err := os.ReadDir(e.ClaudeDir + "/sessions")
+	ents, err := os.ReadDir(dir + "/sessions")
 	if err != nil {
 		return m
 	}
@@ -365,7 +372,7 @@ func (e *Env) claudeLive() map[string]claudeSession {
 		if !strings.HasSuffix(d.Name(), ".json") {
 			continue
 		}
-		l, err := files.FirstLine(e.ClaudeDir + "/sessions/" + d.Name())
+		l, err := files.FirstLine(dir + "/sessions/" + d.Name())
 		if err != nil {
 			continue
 		}

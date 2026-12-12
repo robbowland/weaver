@@ -222,6 +222,7 @@ the agent's other files. Readers ignore fields they don't know.
 | `here` | bool | started in the current checkout, not a new worktree |
 | `worktree_created` | bool | `wvr new` made this worktree (only then may `wvr close` offer to remove it) |
 | `agent` | string | The selected CLI. Older threads without this field use `claude` regardless of `WEAVER_AGENT`. |
+| `profile` | string | The CLI settings directory used for this thread, including on restart and resume |
 | `cmd` | string | The launch command, including any existing `WEAVER_CLAUDE` override for Claude Code |
 | `num` | int | its number in the session (below) |
 | `created` | int | epoch s |

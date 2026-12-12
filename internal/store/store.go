@@ -28,6 +28,7 @@ type Thread struct {
 	Num             int         `json:"num"`
 	Agent           agent.Kind  `json:"agent,omitempty"`
 	Cmd             string      `json:"cmd"`
+	Profile         string      `json:"profile,omitempty"`
 	Name            string      `json:"name"`
 	Task            string      `json:"task"`
 	Repo            string      `json:"repo"`

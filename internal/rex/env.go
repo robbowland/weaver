@@ -7,10 +7,28 @@ import (
 	"strings"
 	"time"
 
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/process"
 )
+
+// LaunchSettings carries the caller's settings to both key commands and
+// login shells. Rex may have started with different CLI profiles.
+func LaunchSettings(yield func(string, string) bool) {
+	for _, key := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+		"WEAVER_AGENT_WIDTH", "WEAVER_AGENT_MIN_COLS", "WEAVER_VIEWS", "WEAVER_AGENT"} {
+		value, set := os.LookupEnv(key)
+		if (set || key == "XDG_STATE_HOME" || key == "WEAVER_AGENT") && !yield(key, value) {
+			return
+		}
+	}
+	for _, a := range adapter.All() {
+		if !yield(a.ProfileVar, a.ProfileDir()) {
+			return
+		}
+	}
+}
 
 // Here is where weaver runs, as Rex tells it (sessionHere, $REX_BLOCK):
 // the session, its home (itself, but for a thread's session), weaver's

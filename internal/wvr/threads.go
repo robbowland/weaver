@@ -555,7 +555,7 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 	n, _ := e.threadNum()
 	// The command its agent runs, from here (the pane will not have this
 	// environment). Each start applies its mode.
-	rec := store.Thread{ID: store.NewThreadID(), Num: n, Agent: a.Kind, Cmd: a.Command, Name: name, Task: task, Repo: fm.Repo, Branch: branch, Worktree: dir,
+	rec := store.Thread{ID: store.NewThreadID(), Num: n, Agent: a.Kind, Cmd: a.Command, Profile: a.ProfileDir(), Name: name, Task: task, Repo: fm.Repo, Branch: branch, Worktree: dir,
 		Here: fm.Where == WhereHere, WorktreeCreated: created, Created: time.Now().Unix(), Base: cmp.Or(prBase, baseBranch(fm.Repo, base)), Title: title,
 		Item: ti, Mode: fm.Mode}
 	if store.Write(d+"/thread.json", rec) != nil {
@@ -660,7 +660,7 @@ func (e *Env) AgentPane(tok string) error {
 			return errors.New("cannot take the task from " + d)
 		}
 		os.RemoveAll(d)
-		return runAgent(start.Args)
+		return runAgent(start)
 	}
 
 	sid, err := files.FirstLine(d + "/resume")
@@ -690,7 +690,7 @@ func (e *Env) resumeAgent(th store.Thread, sid string) error {
 	if err != nil {
 		return err
 	}
-	return runAgent(start.Args)
+	return runAgent(start)
 }
 
 func agentLaunch(th store.Thread, in adapter.Launch) (adapter.Invocation, error) {
@@ -700,19 +700,23 @@ func agentLaunch(th store.Thread, in adapter.Launch) (adapter.Invocation, error)
 	}
 	in.Mode, in.Command = th.Mode, cmp.Or(th.Cmd, a.Command)
 	start := a.Launch(in)
+	if th.Profile != "" {
+		start.Env = append(start.Env, a.ProfileVar+"="+th.Profile)
+	}
 	if len(start.Args) == 0 {
 		return start, fmt.Errorf("no command for %s", a.Kind)
 	}
 	return start, nil
 }
 
-func runAgent(w []string) error {
-	p, err := exec.LookPath(w[0])
-	if err != nil {
-		return &cli.ExitError{Code: 127, Err: errors.New(w[0] + " is not installed")}
+func runAgent(start adapter.Invocation) error {
+	cmd := exec.Command(start.Args[0], start.Args[1:]...)
+	if cmd.Err != nil {
+		return &cli.ExitError{Code: 127, Err: errors.New(start.Args[0] + " is not installed")}
 	}
+	cmd.Env = append(os.Environ(), start.Env...)
 	rex.Close()
-	return fmt.Errorf("%s: %w", w[0], syscall.Exec(p, w, os.Environ()))
+	return fmt.Errorf("%s: %w", cmd.Args[0], syscall.Exec(cmd.Path, cmd.Args, cmd.Environ()))
 }
 
 // sameLife: is a state of life w (older ones have no session id) of life
@@ -803,8 +807,9 @@ func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, err
 	if !a.Installed() {
 		return "", fmt.Errorf("%s is not installed", th.Agent)
 	}
+	th.Profile = cmp.Or(th.Profile, a.ProfileDir())
 	if th.Agent == agent.Claude && sid != "" {
-		if pid := e.ClaudeRunning()[sid]; pid != "" {
+		if pid := session.ClaudeRunning(th.Profile)[sid]; pid != "" {
 			return "", fmt.Errorf("%s runs in Claude Code (pid %s) outside this session: /exit it there, then resume it", nm, pid)
 		}
 	}

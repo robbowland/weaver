@@ -189,7 +189,7 @@ func (e *Env) resumeThread(which string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if pid := e.ClaudeRunning()[c.ID]; pid != "" {
+	if pid := session.ClaudeRunning(e.ClaudeDir)[c.ID]; pid != "" {
 		return "", fmt.Errorf("%s runs in Claude Code (pid %s) outside this session: /exit it there, then adopt it", cmp.Or(c.Title, c.ID), pid)
 	}
 	repo, _, _ := git.RepoOf(c.Start)
@@ -223,7 +223,7 @@ func (e *Env) pickConversation() string {
 			threads[s.SessionID] = true
 		}
 	}
-	running := e.ClaudeRunning()
+	running := session.ClaudeRunning(e.ClaudeDir)
 	now := time.Now().Unix()
 	var b strings.Builder
 	n := 0

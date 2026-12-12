@@ -1246,13 +1246,16 @@ func TestRexKeepsAgentChoice(t *testing.T) {
 	server(t)
 	dir := t.TempDir()
 	t.Setenv("WEAVER_AGENT", "codex")
+	t.Setenv("CODEX_HOME", dir+"/codex profile")
+	t.Setenv("CLAUDE_CONFIG_DIR", dir+"/claude")
+	t.Setenv("XDG_STATE_HOME", dir+"/state")
 	out := dir + "/choice"
-	if _, err := Start(dir, "default-agent", dir, []string{"/bin/sh", "-c", `echo "$WEAVER_AGENT" > "$1"; exec sleep 10`, "sh", out}); err != nil {
+	if _, err := Start(dir, "default-agent", dir, []string{"/bin/sh", "-c", `echo "$WEAVER_AGENT|$CODEX_HOME|$CLAUDE_CONFIG_DIR|$XDG_STATE_HOME" > "$1"; exec sleep 10`, "sh", out}); err != nil {
 		t.Fatal(err)
 	}
 	for range 50 {
 		if b, err := os.ReadFile(out); err == nil {
-			if strings.TrimSpace(string(b)) != "codex" {
+			if strings.TrimSpace(string(b)) != "codex|"+dir+"/codex profile|"+dir+"/claude|"+dir+"/state" {
 				t.Fatalf("agent in new Rex terminal: %q", b)
 			}
 			return

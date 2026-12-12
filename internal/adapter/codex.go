@@ -12,9 +12,11 @@ import (
 )
 
 func codex() CLI {
+	const profile = "CODEX_HOME"
 	return CLI{
 		Kind: agent.Codex, Name: "Codex", Command: "codex",
-		Settings:   cmp.Or(os.Getenv("CODEX_HOME"), os.Getenv("HOME")+"/.codex") + "/hooks.json",
+		ProfileVar: profile,
+		Settings:   cmp.Or(os.Getenv(profile), os.Getenv("HOME")+"/.codex") + "/hooks.json",
 		AfterSetup: "review and trust Weaver's hooks in Codex /hooks",
 		TrustHint:  "check /hooks in Codex",
 		Launch:     launchCodex,

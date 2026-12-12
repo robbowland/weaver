@@ -93,7 +93,7 @@ func TestLoadsWeaver(t *testing.T) {
 // where wvr writes them (Rex's server has an app's environment): as Lua
 // fields, escaped; set but empty kept, unset left out.
 func TestLuaSettings(t *testing.T) {
-	for _, k := range rexSettings {
+	for k := range rex.LaunchSettings {
 		t.Setenv(k, "")
 		if err := os.Unsetenv(k); err != nil {
 			t.Fatal(err)
@@ -101,8 +101,10 @@ func TestLuaSettings(t *testing.T) {
 	}
 	t.Setenv("XDG_STATE_HOME", `/a "b"\c`)
 	t.Setenv("WEAVER_VIEWS", "")
+	t.Setenv("HOME", "/home")
+	t.Setenv("CODEX_HOME", "/codex profile")
 	lua := func(s string) string { return "<" + s + ">" }
-	want := `XDG_STATE_HOME = "</a "b"\c>", WEAVER_VIEWS = "<>"`
+	want := `XDG_STATE_HOME = "</a "b"\c>", WEAVER_VIEWS = "<>", WEAVER_AGENT = "<>", CLAUDE_CONFIG_DIR = "</home/.claude>", CODEX_HOME = "</codex profile>"`
 	if got := luaSettings(lua); got != want {
 		t.Errorf("luaSettings = %s, want %s", got, want)
 	}

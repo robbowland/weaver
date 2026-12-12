@@ -121,22 +121,10 @@ func rexInit() string {
 	return filepath.Join(conf, "rex", "init.lua")
 }
 
-// rexSettings are the variables a wvr run by a key reads that Rex's server
-// does not have: it runs keys' commands with an app's environment, not a
-// shell's. Where weaver keeps its state (its sessions' record, which the keys
-// themselves are baked with), finds its runtime and config, a thread's
-// widths, its views and the default agent.
-var rexSettings = []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-	"WEAVER_AGENT_WIDTH", "WEAVER_AGENT_MIN_COLS", "WEAVER_VIEWS", "WEAVER_AGENT"}
-
-// luaSettings is those of rexSettings set here as a Lua table's fields,
-// each value escaped by lua (set but empty kept: WEAVER_VIEWS= means none).
 func luaSettings(lua func(string) string) string {
 	var f []string
-	for _, k := range rexSettings {
-		if v, ok := os.LookupEnv(k); ok {
-			f = append(f, k+` = "`+lua(v)+`"`)
-		}
+	for k, v := range rex.LaunchSettings {
+		f = append(f, k+` = "`+lua(v)+`"`)
 	}
 	return strings.Join(f, ", ")
 }

@@ -4,6 +4,7 @@ package adapter
 
 import (
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/robbowland/weaver/internal/agent"
@@ -15,6 +16,7 @@ import (
 type CLI struct {
 	Kind                    agent.Kind
 	Name, Command, Settings string
+	ProfileVar              string
 	AfterSetup, TrustHint   string
 	Launch                  func(Launch) Invocation
 	Decode                  func([]byte) (Hook, bool)
@@ -31,6 +33,15 @@ func Lookup(k agent.Kind) (CLI, bool) {
 		}
 	}
 	return CLI{}, false
+}
+
+// ProfileDir is where setup found this CLI's hooks. A pane may start in another directory.
+func (a CLI) ProfileDir() string {
+	dir := filepath.Dir(a.Settings)
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return dir
 }
 
 func (a CLI) Installed() bool {
@@ -51,7 +62,7 @@ type Launch struct {
 
 // Invocation includes the identity, if any, known before the first hook.
 type Invocation struct {
-	Args            []string
+	Args, Env       []string
 	SessionID, Name string
 }
 

@@ -87,10 +87,8 @@ func layout(sp mux.Spawn, label string) map[string]any {
 		if self, err := os.Executable(); err == nil {
 			cmd = append(cmd, "WEAVER_WVR="+self)
 		}
-		// The popup and board run in new login shells, which may have
-		// a different default from the wvr that opened them.
-		if k, ok := os.LookupEnv("WEAVER_AGENT"); ok {
-			cmd = append(cmd, "WEAVER_AGENT="+k)
+		for key, value := range LaunchSettings {
+			cmd = append(cmd, key+"="+value)
 		}
 		opts["command"] = append(append(cmd, sp.Env...), sp.Argv...)
 	}
