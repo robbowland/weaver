@@ -638,9 +638,10 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   background tasks or subagents run on after its turn, `BackgroundWork`,
   and no review `editing`) and that is known (`AgentRowsKnown`: Rex said
   which panes the session has), and otherwise opens `wvr quit`'s card in a
-  popup, which says so when it is not known.
-  `wvr quit [--yes]` kills the session you are in (outside it,
-  `$WEAVER_SESSION`) after a card, every time: the threads kept,
+  popup. If Rex cannot list the panes or Weaver cannot save the exited
+  threads for recovery, quit stops before closing any session.
+  `wvr quit` ends the session you are in (outside it, `$WEAVER_SESSION`).
+  `--yes` skips the card. The card lists the threads kept,
   the turns under way, the agents with work in the background, and the
   reviews where nvim is open (`editing`: an
   nvim among the panel's processes, which tuicr's `e` started, whose

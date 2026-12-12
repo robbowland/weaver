@@ -78,12 +78,16 @@ func (e *Env) AgentRows() ([]Row, int64) {
 	return rows, now
 }
 
-// AgentRowsKnown is AgentRows, and false when they are not known: Rex did
-// not say which panes the session has, so none were read, whatever runs.
+// AgentRowsKnown also reports whether Rex listed the panes and Weaver
+// could read their records. Quit needs a complete list for recovery.
 func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 	now := time.Now().Unix()
-	jsons := e.SessionFiles("json")
-	threads := e.SessionFiles("thread")
+	entries, err := os.ReadDir(e.StateDir)
+	if err != nil {
+		return nil, now, errors.Is(err, os.ErrNotExist)
+	}
+	jsons := e.sessionFiles(entries, "json")
+	threads := e.sessionFiles(entries, "thread")
 	if len(jsons)+len(threads) == 0 {
 		return nil, now, true
 	}
@@ -112,10 +116,14 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 	}
 	var gones []gone
 	var pids []int
+	complete := true
 	for _, f := range jsons {
 		s, err := store.ReadState(f)
 		if err != nil {
-			continue // gone, or corrupt
+			if byID[PaneOfFile(f)] != nil {
+				complete = false
+			}
+			continue
 		}
 		t, terr := store.ReadThread(strings.TrimSuffix(f, ".json") + ".thread")
 		p := byID[paneOfNum(s.Pane)]
@@ -126,6 +134,9 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 				pids = append(pids, n)
 			}
 			continue
+		}
+		if terr != nil && !errors.Is(terr, os.ErrNotExist) {
+			complete = false
 		}
 		// An agent that ended in a pane that runs on (an adopted shell's) is
 		// gone from the board; one whose pane it left is shown, exited.
@@ -206,6 +217,9 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		}
 		t, err := store.ReadThread(f)
 		if err != nil || t.Pane == nil {
+			if byID[PaneOfFile(f)] != nil {
+				complete = false
+			}
 			continue
 		}
 		pane := paneOfNum(*t.Pane)
@@ -245,7 +259,7 @@ func (e *Env) AgentRowsKnown() ([]Row, int64, bool) {
 		out = append(out, r)
 	}
 	rollUp(out)
-	return out, now, true
+	return out, now, complete
 }
 
 // dropGoneForks takes out of state s, file f's, the conversations in the

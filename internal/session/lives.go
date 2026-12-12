@@ -1,6 +1,7 @@
 package session
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/robbowland/weaver/internal/agent"
@@ -155,25 +156,12 @@ func (l *lives) serverWent(skey string, ts int64, w agent.Where) (gone, known bo
 	return l.rex.ServerGone(w)
 }
 
-// KeepExited has each thread of rows (the session's, as a look just
-// took them) whose agent you ended, its pane kept and shown exited, kept
-// as lost with the rest when its session goes, as quitting does to every
-// thread: its state forgets why it ended. Not one whose window you have
-// closed since (a thread closed), which no row shows. What it returns
-// restores the reasons only in sessions still running after a failed quit.
-func (e *Env) KeepExited(rows []Row) (undo func()) {
+// KeepExited prepares exited threads for recovery before Rex ends their
+// sessions. If any state cannot be saved, leave the fleet running.
+// On a partial quit, undo restores only threads Rex still has.
+func (e *Env) KeepExited(rows []Row) (undo func(), err error) {
 	was := map[string]string{}
-	for _, r := range rows {
-		if r.Tnum == 0 || !r.Exited || !strings.HasSuffix(r.Sfile, ".json") {
-			continue
-		}
-		store.UpdateState(r.Sfile, func(st *agent.Record) {
-			if endedOnPurpose(st.EndReason) {
-				was[r.Sfile], st.EndReason = st.EndReason, ""
-			}
-		})
-	}
-	return func() {
+	undo = func() {
 		var answer rex.Answer
 		for f, reason := range was {
 			store.UpdateState(f, func(st *agent.Record) {
@@ -184,6 +172,25 @@ func (e *Env) KeepExited(rows []Row) (undo func()) {
 			})
 		}
 	}
+	for _, r := range rows {
+		if r.Tnum == 0 || !r.Exited || !strings.HasSuffix(r.Sfile, ".json") {
+			continue
+		}
+		var reason string
+		saved := store.UpdateState(r.Sfile, func(st *agent.Record) {
+			if endedOnPurpose(st.EndReason) {
+				reason, st.EndReason = st.EndReason, ""
+			}
+		})
+		if !saved {
+			undo()
+			return nil, fmt.Errorf("could not save thread %d for recovery", r.Tnum)
+		}
+		if reason != "" {
+			was[r.Sfile] = reason
+		}
+	}
+	return undo, nil
 }
 
 // retire: the agent of state file f (pid) is gone: its thread lost with

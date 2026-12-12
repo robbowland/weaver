@@ -1583,6 +1583,9 @@ func (e *Env) Quit(args []string) error {
 	// The session's threads as they are now: for the card, and for the
 	// ones whose agent you exited to come back with the rest.
 	rows, now, known := e.AgentRowsKnown()
+	if !known {
+		return errors.New("could not check the threads to keep before quitting")
+	}
 	if !yes {
 		t, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 		if err != nil {
@@ -1599,9 +1602,6 @@ func (e *Env) Quit(args []string) error {
 		back := "back when you start weaver"
 		pad := cardPlace(t, 8)
 		fmt.Fprint(t, cardRow(pad, "quit", CBold+name+COff+" "+CDim+"·"+COff+" "+CGrey+"every agent and review in it"+COff))
-		if !known {
-			fmt.Fprint(t, cardRow(pad, "", CRed+"Rex does not say what runs in it: what stops is not known"+COff))
-		}
 		if threads > 0 {
 			fmt.Fprint(t, cardRow(pad, "kept", strconv.Itoa(threads)+" thread"+plural(threads)+" "+CDim+"·"+COff+" "+CGrey+back+COff))
 		}
@@ -1652,7 +1652,10 @@ func (e *Env) quitLoses(rows []session.Row, now int64) (work, bg, editing int) {
 func (e *Env) quitNow(rows []session.Row) error {
 	// Quitting is not closing: a thread whose agent you exited comes back
 	// with the rest, as the card says (unless the quit fails).
-	undo := e.KeepExited(rows)
+	undo, err := e.KeepExited(rows)
+	if err != nil {
+		return err
+	}
 	if err := e.Mux().Quit(); err != nil {
 		undo()
 		return errors.New("could not quit " + e.Session + " in Rex")

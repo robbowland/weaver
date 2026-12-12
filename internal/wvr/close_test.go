@@ -92,6 +92,42 @@ func lostRecords(t *testing.T, e *Env) []store.Lost {
 	return out
 }
 
+func TestQuitRefusesAnUnreadableLiveThread(t *testing.T) {
+	e, p, _, _ := closing(t)
+	if err := os.WriteFile(e.StateFile(p), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Quit([]string{"--yes"}); err == nil || !e.Mux().Running() {
+		t.Errorf("quit with unreadable state: %v", err)
+	}
+}
+
+func TestQuitWaitsForRecoveryRecords(t *testing.T) {
+	e, p, _, _ := closing(t)
+	sf := e.StateFile(p)
+	if !store.UpdateState(sf, func(st *agent.Record) {
+		st.State, st.EndReason = agent.StateEnded, "prompt_input_exit"
+	}) {
+		t.Fatal("could not prepare exited thread")
+	}
+	// Another thread's state becomes unreadable after the card was shown.
+	other := e.StateFile("99")
+	if err := os.WriteFile(other, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rows := []session.Row{{Tnum: 1, Sfile: sf, Exited: true}, {Tnum: 2, Sfile: other, Exited: true}}
+	if err := e.quitNow(rows); err == nil {
+		t.Error("quit went ahead without preserving all exited threads")
+	}
+	ps, err := e.Mux().Panes()
+	if _, live := session.PaneIn(ps, p); err != nil || !live {
+		t.Errorf("quit closed a session before preparation succeeded: %v", err)
+	}
+	if st, err := store.ReadState(sf); err != nil || st.EndReason != "prompt_input_exit" {
+		t.Errorf("original exit reason %q, %v", st.EndReason, err)
+	}
+}
+
 func TestFailedCloseKeepsTheLiveThread(t *testing.T) {
 	for _, held := range []bool{false, true} {
 		e, p, sid, _ := closing(t)

@@ -132,10 +132,11 @@ func (e *Env) ActOn(skey string) {
 // SessionFiles are this session's per-pane files with extension ext:
 // <skey>_<digits>.<ext> only, so session "a" never claims session "a_b"'s.
 func (e *Env) SessionFiles(ext string) []string {
-	ents, err := os.ReadDir(e.StateDir)
-	if err != nil {
-		return nil
-	}
+	ents, _ := os.ReadDir(e.StateDir)
+	return e.sessionFiles(ents, ext)
+}
+
+func (e *Env) sessionFiles(ents []os.DirEntry, ext string) []string {
 	pre, suf := e.SKey+"_", "."+ext
 	var out []string
 	for _, d := range ents {

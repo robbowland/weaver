@@ -478,7 +478,10 @@ func TestExitedThreadOnQuit(t *testing.T) {
 		var undoPartial func()
 		if quit {
 			rows, _ := e.AgentRows()
-			undo := e.KeepExited(rows)
+			undo, err := e.KeepExited(rows)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if st, _ := store.ReadState(sf); st.EndReason != "" {
 				t.Fatalf("kept for the quit: end_reason %q", st.EndReason)
 			}
@@ -487,7 +490,10 @@ func TestExitedThreadOnQuit(t *testing.T) {
 			if st, _ := store.ReadState(sf); st.EndReason != "prompt_input_exit" {
 				t.Errorf("the quit failed: end_reason %q, want it back", st.EndReason)
 			}
-			undoPartial = e.KeepExited(rows)
+			undoPartial, err = e.KeepExited(rows)
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := e.Mux().CloseSession(p); err != nil {
 			t.Fatal(err)
