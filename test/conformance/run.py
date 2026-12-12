@@ -131,6 +131,10 @@ def run_case(wvr, path):
             p = subprocess.run(argv, input=json.dumps(ev).encode(), env=e, capture_output=True, timeout=20)
             rang = b"terminalSequence" in p.stdout
             name = "%s step %d (%s %s)" % (os.path.basename(path), i, mode, ev["hook_event_name"])
+            if p.returncode != 0:
+                detail = p.stderr.decode(errors="replace").strip()
+                fails.append(f"{name}: hook exited {p.returncode} {detail}".rstrip())
+                continue
             if "bell" in step and step["bell"] != rang:
                 fails.append("%s: bell %s, want %s" % (name, rang, step["bell"]))
             want = expand(step.get("expect", {}), at)
