@@ -2,7 +2,6 @@ package wvr
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -166,13 +165,13 @@ func (e *Env) Boot(sock string) {
 	}
 	e.PushStatusAndLabels()
 	e.StartViews()
-	removed, recoveries := e.SweepWorktrees(io.Discard)
+	removed, recoveries := e.SweepWorktrees(os.Stderr)
 	if len(recoveries) > 0 {
 		where := recoveries[0]
 		if len(recoveries) > 1 {
 			where = filepath.Dir(where)
 		}
-		e.Mux().SayToSession(6000, "weaver: wt remove failed, ignored files in "+tildify(where))
+		e.Mux().SayToSession(6000, "weaver: wt remove failed (see hook.log), files in "+tildify(where))
 	} else if n := len(removed); n > 0 {
 		e.Mux().SayToSession(4000, fmt.Sprintf("weaver: removed %d old worktree%s, nothing in them lost (their branches stay)", n, plural(n)))
 	}
