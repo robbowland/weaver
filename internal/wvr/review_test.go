@@ -22,7 +22,9 @@ import (
 // Where alt+v says the agent is (its review panel opens there): its
 // state's root, else its directory, else its thread's worktree, and the
 // file it was at under it; never a guess (weaver's own directory) when none
-// of those is there.
+// of those is there. A repository's main checkout counts only as its
+// thread's own worktree: an agent that commits a note on main there leaves
+// its panel where it was.
 func TestAgentWhere(t *testing.T) {
 	td, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -39,6 +41,19 @@ func TestAgentWhere(t *testing.T) {
 	if err := os.MkdirAll(e.StateDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	checkout, linked := td+"/repo", td+"/repo-linked"
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main", checkout},
+		{"-C", checkout, "commit", "-q", "--allow-empty", "-m", "base"},
+		{"-C", checkout, "worktree", "add", "-q", "-b", "feat", linked},
+	} {
+		if out, err := exec.Command("git", append([]string{"-c", "user.email=t@e", "-c", "user.name=t"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(checkout+"/sub", 0o755); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		name   string
 		state  *agent.Record
@@ -51,6 +66,11 @@ func TestAgentWhere(t *testing.T) {
 		{"its thread's worktree, before its first hook", nil, &store.Thread{Worktree: wt}, wt, true},
 		{"a root that has gone", &agent.Record{Root: td + "/gone"}, nil, "", false},
 		{"nothing known", nil, nil, "", false},
+		{"a linked worktree it went to", &agent.Record{Root: linked, Cwd: wt}, &store.Thread{Worktree: wt}, linked, true},
+		{"a main checkout it edited in: its directory", &agent.Record{Root: checkout, Cwd: linked}, &store.Thread{Worktree: wt}, linked, true},
+		{"a main checkout it edited in, its directory in it too: its thread's worktree", &agent.Record{Root: checkout, Cwd: checkout + "/sub"}, &store.Thread{Worktree: wt}, wt, true},
+		{"a main checkout that is its thread's worktree", &agent.Record{Root: checkout, Cwd: checkout}, &store.Thread{Worktree: checkout}, checkout, true},
+		{"a main checkout, with no thread", &agent.Record{Root: checkout, Cwd: checkout}, nil, "", false},
 	} {
 		os.Remove(e.StateFile("5"))
 		os.Remove(e.ThreadFile("5"))

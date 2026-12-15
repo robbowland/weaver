@@ -92,20 +92,27 @@ func (e *Env) focusedPane() mux.PaneID {
 	return p
 }
 
-// agentWhere is the worktree the agent in pane p is in (its state's root,
-// else its directory, else its thread's worktree); false when weaver knows
-// of no worktree it is in that is there. Its review panel opens in that worktree, so it is never a
-// guess.
+// agentWhere is the worktree the agent in pane p works in, where its review
+// panel opens: the first of its state's root, its directory and its
+// thread's worktree that is there. A repository's main checkout counts only
+// as the thread's own worktree. False when weaver knows of no such
+// worktree, so the panel never opens on a guess.
 func (e *Env) agentWhere(p mux.PaneID) (root string, known bool) {
-	if s, err := store.ReadState(e.StateFile(p)); err == nil {
-		root = cmp.Or(s.Root, s.Cwd)
-	} else if t, err := store.ReadThread(e.ThreadFile(p)); err == nil {
-		root = t.Worktree
+	s, _ := store.ReadState(e.StateFile(p))
+	th, _ := store.ReadThread(e.ThreadFile(p))
+	for _, d := range []string{s.Root, s.Cwd, th.Worktree} {
+		if st, err := os.Stat(d); err != nil || !st.IsDir() {
+			continue
+		}
+		// An agent edits a main checkout in passing (a note committed on
+		// main). What is uncommitted there is not its work, and every
+		// commit to main would start its review again.
+		if d != th.Worktree && git.IsMainCheckout(d) {
+			continue
+		}
+		return d, true
 	}
-	if st, err := os.Stat(root); err != nil || !st.IsDir() {
-		return "", false
-	}
-	return root, true
+	return "", false
 }
 
 // Review is `wvr review [--full] [PANE]` (alt+v, v on the board): go to the

@@ -107,8 +107,10 @@ panel alone in it.
 A thread's left pane is its review: `wvr _panel AGENT` records itself as
 the agent's (`.panel`: its pane and pid), then runs tuicr
 (`$WEAVER_TUICR`, else `tuicr`) in the worktree the agent works in
-(`panelDir`: `agentWhere`, where it last edited or moved to, else where the
-panel started), and again each time tuicr ends (`q`, with weaver's
+(`panelDir`: `agentWhere`, where it last edited or moved to, else its
+directory, else its thread's worktree, passing over a repository's main
+checkout that is not the thread's own; else where the panel started), and
+again each time tuicr ends (`q`, with weaver's
 `q_quits`, or `:q`), so it reads the branch afresh: tuicr takes its range
 once, as it starts. While it runs the loop looks every second whether the
 agent has gone to work in another worktree or repository, or the range was

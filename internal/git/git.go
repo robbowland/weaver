@@ -235,6 +235,18 @@ func gitDirs(root string) (gd, common string, ok bool) {
 	return gd, common, true
 }
 
+// IsMainCheckout: is dir in its repository's main checkout, not a linked
+// worktree (git worktree add)? Read from its .git without running git.
+// False outside a work tree.
+func IsMainCheckout(dir string) bool {
+	root, ok := WorkTree(dir)
+	if !ok {
+		return false
+	}
+	gd, common, ok := gitDirs(root)
+	return ok && gd == common
+}
+
 // Stamp is what the range of the branch in dir is worked out from, as its
 // git files say it without running git: its HEAD, the commit that names
 // (a loose ref), the repository's packed refs, and the directories its
