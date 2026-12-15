@@ -93,26 +93,26 @@ func (e *Env) focusedPane() mux.PaneID {
 }
 
 // agentWhere is the worktree the agent in pane p works in, where its review
-// panel opens: the first of its state's root, its directory and its
-// thread's worktree that is there. A repository's main checkout counts only
-// as the thread's own worktree. False when weaver knows of no such
-// worktree, so the panel never opens on a guess.
+// panel opens: its state's root, else its directory, else its thread's
+// worktree. A main checkout counts only when it is the thread's own
+// worktree, and the thread's worktree stands in for any other. False when
+// that is not a directory, so the panel never opens on a guess.
 func (e *Env) agentWhere(p mux.PaneID) (root string, known bool) {
-	s, _ := store.ReadState(e.StateFile(p))
 	th, _ := store.ReadThread(e.ThreadFile(p))
-	for _, d := range []string{s.Root, s.Cwd, th.Worktree} {
-		if st, err := os.Stat(d); err != nil || !st.IsDir() {
-			continue
-		}
-		// An agent edits a main checkout in passing (a note committed on
-		// main). What is uncommitted there is not its work, and every
-		// commit to main would start its review again.
-		if d != th.Worktree && git.IsMainCheckout(d) {
-			continue
-		}
-		return d, true
+	root = th.Worktree
+	if s, err := store.ReadState(e.StateFile(p)); err == nil {
+		root = cmp.Or(s.Root, s.Cwd)
 	}
-	return "", false
+	// An agent edits a main checkout in passing (a note committed on main).
+	// What is uncommitted there is not its work, and every commit to main
+	// would start its review again.
+	if root != th.Worktree && git.IsMainCheckout(root) {
+		root = th.Worktree
+	}
+	if st, err := os.Stat(root); err != nil || !st.IsDir() {
+		return "", false
+	}
+	return root, true
 }
 
 // Review is `wvr review [--full] [PANE]` (alt+v, v on the board): go to the
@@ -274,9 +274,8 @@ func (e *Env) Panel(args []string) error {
 }
 
 // panelDir is where agent a's review panel looks now: the worktree the
-// agent works in (agentWhere: where it last edited, or moved to), so the
-// panel follows it into another worktree or repository; else here, where
-// the panel started.
+// agent works in (agentWhere), so the panel follows it into another
+// worktree; else here, where the panel started.
 func (e *Env) panelDir(a mux.PaneID, here string) string {
 	if a == "" {
 		return here

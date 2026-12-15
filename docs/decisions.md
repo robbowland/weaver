@@ -352,12 +352,15 @@ can supersede an earlier one, and says so.
   there: each showed that checkout's uncommitted changes, hundreds of
   files and none of them its agent's, and each commit to main started all
   four again at once, about 5 CPU-minutes of tuicr apiece. `agentWhere`
-  passes such a checkout over for the agent's directory, then its thread's
-  worktree. Not following a checkout on its default branch was weighed and
-  dropped: telling the default branch takes git, once a second for every
-  panel whose agent is elsewhere, where a main checkout is told from its
-  `.git` alone. An agent at work in a main checkout on a branch of its own
-  is no longer followed; weaver's skill has it make a worktree.
+  gives the thread's worktree in its place, not the agent's directory,
+  which can be a subdirectory of it and would review it against the
+  default branch. A main checkout is one whose `.git` is a directory, so a
+  submodule's checkout is still followed. Not following a checkout on its
+  default branch was weighed and dropped: weaver's default-branch helpers
+  run git, once a second for every panel whose agent is elsewhere, where a
+  main checkout is told from its `.git` alone. An agent at work in a main
+  checkout on a branch of its own is no longer followed; weaver's skill
+  has it make a worktree.
 
 ## Holding threads
 
