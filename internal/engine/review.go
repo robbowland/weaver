@@ -24,9 +24,10 @@ func (n Notes) Given() {
 }
 
 // reviewNotes is what a prompt of yours carries to a thread's agent: the
-// review comments you wrote in tuicr on the thread's worktree, or on root,
-// the one its agent works in now (its review panel's), that it has not been
-// given yet (tuicr.Context: as many as fit, the rest with the next prompt).
+// review comments you wrote in tuicr on the thread's worktree, or on the
+// one its review panel shows while its agent works in root
+// (tuicr.ThreadUnread), that it has not been given yet (tuicr.Context: as
+// many as fit, the rest with the next prompt).
 // None for none, and for an agent that is no thread's: a helper beside it
 // works for the thread's agent, not for you.
 func reviewNotes(e *session.Env, pane mux.PaneID, root string) Notes {

@@ -142,13 +142,17 @@ func TestUnreadGive(t *testing.T) {
 }
 
 // A thread's unread comments: on its worktree, since it was made, less
-// those given.
+// those given. None on a main checkout another thread's agent edited in,
+// which that thread's panel never shows.
 func TestThreadUnread(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_DATA_HOME", home+"/.local/share")
 	t.Setenv("XDG_CONFIG_HOME", home+"/.config")
 	wt := t.TempDir()
+	if err := os.Mkdir(wt+"/.git", 0o755); err != nil { // a main checkout
+		t.Fatal(err)
+	}
 	r := reviews(t, wt, map[string]string{"a": sessionA})
 	if err := os.MkdirAll(filepath.Dir(Dir()), 0o755); err != nil {
 		t.Fatal(err)
@@ -167,6 +171,10 @@ func TestThreadUnread(t *testing.T) {
 	}
 	if u := ThreadUnread(state, th, wt); len(u) != 1 || u[0].ID != "r1" {
 		t.Errorf("after three given: %+v", u)
+	}
+	other := store.Thread{Created: th.Created, Worktree: t.TempDir()}
+	if u := ThreadUnread(state, other, wt); len(u) != 0 {
+		t.Errorf("a main checkout another thread's agent edited in: %+v", u)
 	}
 }
 

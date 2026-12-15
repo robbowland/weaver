@@ -45,6 +45,8 @@ func TestAgentWhere(t *testing.T) {
 	gitRun(t, checkout, "commit", "-q", "--allow-empty", "-m", "base")
 	gitRun(t, checkout, "worktree", "add", "-q", "-b", "feat", linked)
 	gitRun(t, linked, "-c", "protocol.file.allow=always", "submodule", "add", "-q", checkout, "mod")
+	nested := checkout + "/.claude/worktrees/x"
+	gitRun(t, checkout, "worktree", "add", "-q", "-b", "x", nested)
 	if err := os.MkdirAll(checkout+"/sub", 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -58,9 +60,11 @@ func TestAgentWhere(t *testing.T) {
 		{"its state's root", &agent.Record{Root: wt, Cwd: "/"}, nil, wt, true},
 		{"its directory, while it has no root", &agent.Record{Cwd: wt}, nil, wt, true},
 		{"its thread's worktree, before its first hook", nil, &store.Thread{Worktree: wt}, wt, true},
+		{"its thread's worktree, while its state has neither", &agent.Record{}, &store.Thread{Worktree: wt}, wt, true},
 		{"a root that has gone", &agent.Record{Root: td + "/gone"}, nil, "", false},
 		{"nothing known", nil, nil, "", false},
 		{"a linked worktree it went to", &agent.Record{Root: linked, Cwd: wt}, &store.Thread{Worktree: wt}, linked, true},
+		{"a linked worktree in a main checkout's folder", &agent.Record{Root: nested, Cwd: wt}, &store.Thread{Worktree: wt}, nested, true},
 		{"a submodule it edited in", &agent.Record{Root: linked + "/mod", Cwd: linked}, &store.Thread{Worktree: linked}, linked + "/mod", true},
 		{"a main checkout it edited in: its thread's worktree, not its directory under it", &agent.Record{Root: checkout, Cwd: wt + "/src"}, &store.Thread{Worktree: wt}, wt, true},
 		{"its directory in a main checkout, while it has no root", &agent.Record{Cwd: checkout + "/sub"}, &store.Thread{Worktree: wt}, wt, true},

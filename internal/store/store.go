@@ -15,6 +15,7 @@ import (
 
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/files"
+	"github.com/robbowland/weaver/internal/git"
 	"github.com/robbowland/weaver/internal/jsonx"
 	"github.com/robbowland/weaver/internal/oneline"
 )
@@ -58,6 +59,17 @@ type Thread struct {
 // UnderReviews is whether the board lists it under REVIEWS: read-only
 // (Mode review), or filed there (InReviews).
 func (t Thread) UnderReviews() bool { return t.Mode == agent.ModeReview || t.InReviews }
+
+// ReviewDir is the worktree the thread's review shows while its agent works
+// in root. That is root, unless root is in a main checkout, which gives the
+// thread's own worktree. An agent edits a main checkout in passing, such as
+// to commit a note on main, and what is uncommitted there is not its work.
+func (t Thread) ReviewDir(root string) string {
+	if git.IsMainCheckout(root) {
+		return t.Worktree
+	}
+	return root
+}
 
 // Called is what the thread is called, conv being its conversation's
 // title (Claude Code's session_title): the name you gave it, else the one

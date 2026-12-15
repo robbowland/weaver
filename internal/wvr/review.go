@@ -94,21 +94,12 @@ func (e *Env) focusedPane() mux.PaneID {
 
 // agentWhere is the worktree the agent in pane p works in, where its review
 // panel opens: its state's root, else its directory, else its thread's
-// worktree. A main checkout counts only when it is the thread's own
-// worktree, and the thread's worktree stands in for any other. False when
-// that is not a directory, so the panel never opens on a guess.
+// worktree, as the thread's review shows it (store.Thread.ReviewDir). False
+// when that is not a directory, so the panel never opens on a guess.
 func (e *Env) agentWhere(p mux.PaneID) (root string, known bool) {
 	th, _ := store.ReadThread(e.ThreadFile(p))
-	root = th.Worktree
-	if s, err := store.ReadState(e.StateFile(p)); err == nil {
-		root = cmp.Or(s.Root, s.Cwd)
-	}
-	// An agent edits a main checkout in passing (a note committed on main).
-	// What is uncommitted there is not its work, and every commit to main
-	// would start its review again.
-	if root != th.Worktree && git.IsMainCheckout(root) {
-		root = th.Worktree
-	}
+	s, _ := store.ReadState(e.StateFile(p))
+	root = th.ReviewDir(cmp.Or(s.Root, s.Cwd, th.Worktree))
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		return "", false
 	}

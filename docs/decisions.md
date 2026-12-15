@@ -354,8 +354,11 @@ can supersede an earlier one, and says so.
   four again at once, about 5 CPU-minutes of tuicr apiece. `agentWhere`
   gives the thread's worktree in its place, not the agent's directory,
   which can be a subdirectory of it and would review it against the
-  default branch. A main checkout is one whose `.git` is a directory, so a
-  submodule's checkout is still followed. Not following a checkout on its
+  default branch. The comments a prompt carries to the agent follow the
+  same rule (`store.Thread.ReviewDir`), so a main checkout's are never
+  another thread's. A main checkout is one whose `.git` is a directory, so
+  a submodule's checkout is still followed, and so is the default branch's
+  worktree in a `.bare` layout. Not following a checkout on its
   default branch was weighed and dropped: weaver's default-branch helpers
   run git, once a second for every panel whose agent is elsewhere, where a
   main checkout is told from its `.git` alone. An agent at work in a main
