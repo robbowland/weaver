@@ -105,14 +105,14 @@ func query(key, q string, vars map[string]any, v any) error {
 }
 
 // Viewer is who key signs in as: their name, and their workspace's.
-func Viewer(key string) (string, string, error) {
+func Viewer(key string) (name, workspace string, err error) {
 	var d struct {
 		Viewer struct {
 			Name         string
 			Organization struct{ Name string }
 		}
 	}
-	err := query(key, "query Viewer { viewer { name organization { name } } }", nil, &d)
+	err = query(key, "query Viewer { viewer { name organization { name } } }", nil, &d)
 	return d.Viewer.Name, d.Viewer.Organization.Name, err
 }
 
@@ -376,7 +376,7 @@ func ask(key string, s Section, after string, n int) Result {
 // of your own), a request each, at once: each one's issues, or why asking
 // for it failed (every one, without a key); the sections, then the
 // searches. Each first page as deep as held says it is held (again).
-func Fetch(held func(Section) int, search ...Section) ([]Result, []Result) {
+func Fetch(held func(Section) int, search ...Section) (sections, searches []Result) {
 	asked := append(append([]Section{}, Sections...), search...)
 	out := make([]Result, len(asked))
 	key, err := Key()

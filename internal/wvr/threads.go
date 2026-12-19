@@ -224,7 +224,7 @@ func (e *Env) fetchWait(repo string, wait time.Duration) fetchResult {
 // threadBase is the base for a new branch of repo (empty: Worktrunk's
 // default), and why it is not the fetched remote default
 // when it is not; fm's base, when set, as it is.
-func (e *Env) threadBase(repo string, fm form) (string, string) {
+func (e *Env) threadBase(repo string, fm form) (base, why string) {
 	if fm.Base != "" {
 		return fm.Base, ""
 	}

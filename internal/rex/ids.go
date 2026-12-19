@@ -223,13 +223,13 @@ func (r ids) named(name string) (string, bool) {
 
 // keyed is the Rex session weaver made last whose name is keyed skey, and
 // that name, as server pid sees it (latestOn).
-func (r ids) keyed(skey string, server int) (string, string, bool) {
+func (r ids) keyed(skey string, server int) (session, name string, found bool) {
 	return r.latestOn(func(n string) bool { return Key(n) == skey }, server)
 }
 
 // latest is the home session weaver made last of a name that matches,
 // and its name.
-func (r ids) latest(match func(name string) bool) (string, string, bool) {
+func (r ids) latest(match func(name string) bool) (session, name string, found bool) {
 	return r.latestOn(match, serverPID())
 }
 
@@ -237,7 +237,7 @@ func (r ids) latest(match func(name string) bool) (string, string, bool) {
 // server that runs made (two sharing weaver's state: its home is its
 // own); one of a server gone counts (Rex restarted: a husk to make
 // again). With no server known (0: Rex not answering), any.
-func (r ids) latestOn(match func(name string) bool, server int) (string, string, bool) {
+func (r ids) latestOn(match func(name string) bool, server int) (session, name string, found bool) {
 	var best, bestName string
 	at := -1.0
 	for _, id := range r.sessionIDs() {
