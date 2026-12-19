@@ -1,0 +1,27 @@
+id: py-agent-tool-untyped-parameter
+language: Python
+severity: error
+message: "This tool has a parameter without a type, so the schema the model sees accepts anything and nothing checks what it sends."
+note: "fix: annotate every parameter, using RunContext[Deps] for the context."
+metadata:
+  tests: skip
+  impact: design
+  why: 'Agent SDKs build the tool schema the model fills in from the annotations, so an unannotated parameter is an unchecked contract with the model.'
+  sources:
+    - 'OpenAI Agents SDK, Tools: "We use type annotations to understand the types for the arguments, and dynamically build a Pydantic model to represent the overall schema." https://openai.github.io/openai-agents-python/tools/'
+    - 'Pydantic AI, Function tools: "Function parameters are extracted from the function signature" https://pydantic.dev/docs/ai/tools-toolsets/tools/'
+    - 'skill: pydantic-ai-style/SKILL.md "Keep tools focused, typed, and named after one capability."'
+# Tests define throwaway tools.
+# A function decorated as a model-facing tool: Pydantic AI @agent.tool and @agent.tool_plain,
+# OpenAI Agents @function_tool, MCP and LangChain @tool.
+rule:
+  kind: function_definition
+  inside: { kind: decorated_definition, has: { kind: decorator, regex: '^@(?:\w+\.)*(?:tool|tool_plain|function_tool)\b' } }
+  has:
+    field: parameters
+    has:
+      any:
+        - { kind: identifier, not: { regex: "^(self|cls)$" } }
+        - kind: default_parameter
+        - { kind: list_splat_pattern }
+        - { kind: dictionary_splat_pattern }

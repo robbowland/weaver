@@ -1,0 +1,22 @@
+id: error-cause-as-second-argument
+language: Tsx
+severity: error
+message: "The second argument of `$E` is its options, so passing the caught error here compiles but drops the cause."
+note: "fix: pass `{ cause: $CAUSE }`."
+metadata:
+  impact: correctness
+  why: 'TypeScript accepts an Error where ErrorOptions go, so `new Error(msg, err)` compiles and silently loses the original error.'
+  sources:
+    - 'Google TypeScript Style Guide, ErrorOptions cause must be an Error object: "type Error happens to be assignable to ErrorOptions" https://google.github.io/styleguide/tsguide.html#erroroptions-cause-must-be-an-error-object'
+# AggregateError is left out: its second parameter is the message, and its options come third.
+utils:
+  options: { any: [{ kind: object }, { kind: undefined }] }
+rule:
+  pattern: new $E($MSG, $CAUSE)
+constraints:
+  E: { regex: "^(Error|TypeError|RangeError|SyntaxError|ReferenceError|EvalError|URIError)$" }
+  CAUSE:
+    not:
+      any:
+        - matches: options
+        - { kind: ternary_expression, all: [{ has: { field: consequence, matches: options } }, { has: { field: alternative, matches: options } }] }

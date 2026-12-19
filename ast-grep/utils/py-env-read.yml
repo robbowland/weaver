@@ -1,0 +1,42 @@
+# A read of the process environment.
+id: py-env-read
+language: Python
+rule:
+  not: { matches: py-bound-by-function }  # an effect the caller passed in
+  any:
+    - pattern: os.environ
+    - pattern: os.getenv($$$)
+    # o.environ after `import os as o`
+    - all:
+        - any: [{ pattern: $M.environ }, { pattern: $M.getenv($$$) }]
+        - inside:
+            kind: module
+            stopBy: end
+            has:
+              # See Note [Searching only statement holders for an import] in utils/py-clock-read.yml.
+              stopBy: &statement-holders
+                not:
+                  any: [{ kind: module }, { kind: block }, { kind: function_definition }, { kind: class_definition },
+                        { kind: decorated_definition }, { kind: if_statement }, { kind: elif_clause },
+                        { kind: else_clause }, { kind: for_statement }, { kind: while_statement },
+                        { kind: try_statement }, { kind: except_clause }, { kind: finally_clause },
+                        { kind: with_statement }, { kind: match_statement }, { kind: case_clause }, { kind: ERROR }]
+              pattern: import os as $M
+    # environ.get(...) after `from os import environ`, or getenv(...) after `from os import getenv`, under any alias
+    - all:
+        - kind: identifier
+        - pattern: $N
+        - any:
+            - inside: { kind: subscript, field: value }
+            - inside: { kind: attribute, field: object }
+            - inside: { kind: call, field: function }
+        - inside:
+            kind: module
+            stopBy: end
+            has:
+              stopBy: *statement-holders
+              kind: import_from_statement
+              has: { field: module_name, regex: '^os$' }
+              any:
+                - has: { kind: dotted_name, not: { nthChild: 1 }, pattern: $N, regex: '^(environ|getenv)$' }
+                - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^(environ|getenv)$' } }, { has: { field: alias, pattern: $N } }] }

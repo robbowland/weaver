@@ -1,0 +1,27 @@
+# A call or attribute read whose leading name the enclosing function binds as a parameter or a local, such as
+# `random.choice(xs)` in `def pick(xs, random: Random)`: it reaches what the caller passed in, as the effect rules
+# advise.
+id: py-bound-by-function
+language: Python
+utils:
+  binds-ROOT:
+    kind: function_definition
+    any:
+      # `random`, `random: Random`, `time=time`; a parameter's type may name the module without binding it.
+      - has:
+          field: parameters
+          has:
+            any:
+              - { kind: identifier, pattern: $ROOT }
+              - { kind: typed_parameter, has: { kind: identifier, pattern: $ROOT } }
+              - { any: [{ kind: default_parameter }, { kind: typed_default_parameter }], has: { field: name, pattern: $ROOT } }
+      # `random = Random(seed)` among the body's own statements, as in bound-by-function.
+      - has: { field: body, has: { kind: expression_statement, has: { kind: assignment, has: { field: left, pattern: $ROOT } } } }
+rule:
+  all:
+    - any:
+        - has: { field: function, has: { field: object, pattern: $ROOT } }  # random.choice(xs)
+        - has: { field: function, pattern: $ROOT }  # uuid4()
+        - has: { field: object, pattern: $ROOT }  # os.environ
+        - { kind: identifier, pattern: $ROOT }  # environ, in environ.get(...)
+    - inside: { stopBy: end, matches: binds-ROOT }

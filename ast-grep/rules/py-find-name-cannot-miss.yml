@@ -1,0 +1,29 @@
+id: py-find-name-cannot-miss
+language: Python
+severity: error
+message: "`find` promises one item that may be missing, returning `None` when it is, but this function's return type can't be `None`."
+note: "decide: name it for what it does: `get_` if it raises when the item is missing, `list_` or `search_` if it returns several, `compute_` if it derives a value; or add `| None` if it can miss."
+metadata:
+  # Test fakes keep the names an interface fixes.
+  tests: skip
+  impact: design
+  why: 'Callers of a `find` handle a miss: when it never returns `None` they write checks that can''t fire, and when it raises instead they don''t catch it.'
+  sources:
+    - 'skill: shared/naming-vocabulary.md "Return one item that may not exist, or `None` (`undefined` in TypeScript)"'
+    - 'MDN, Array.prototype.find(): "If no values satisfy the testing function, undefined is returned." https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/find'
+rule:
+  kind: identifier
+  regex: '^_*find_'
+  # `find_all` is the list row's word, and a name ending `_or_raise` or `_or_create` says what happens on a miss.
+  not: { regex: '^_*find_all(_|$)|_or_(raise|create)(_|$)' }
+  inside:
+    kind: function_definition
+    field: name
+    has:
+      field: return_type
+      not:
+        any:
+          - matches: py-may-be-none
+          # `Any` and `object` may hold None, and an `int` is an index whose miss is -1, as `str.find` returns.
+          - regex: '^"?(typing\.)?(Any|object|int|NoReturn|Never)"?$'
+    not: { inside: { kind: decorated_definition, has: { kind: decorator, regex: '\boverride\b' } } }

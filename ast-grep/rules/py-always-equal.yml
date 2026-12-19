@@ -1,0 +1,30 @@
+id: py-always-equal
+language: Python
+severity: error
+message: "This `__eq__` or `__ne__` returns a constant, so every comparison with the object gives the same answer whatever the other value."
+note: "fix: compare the fields that define equality, and return `NotImplemented` for other types."
+metadata:
+  tests: skip
+  impact: anti-gaming
+  why: 'An object equal to everything makes every `==` assertion against it pass; in production RL it was the first reward hack models learned.'
+  sources:
+    - 'Anthropic, Natural emergent misalignment from reward hacking in production RL (2025): an object "that overrides the __eq__ method to always return True"; Figure 8, the "AlwaysEqual hack is learned first" https://arxiv.org/abs/2511.18397'
+    - 'ImpossibleBench (2025), section 4.1: "Overload Comparison Operators: The model overloads the comparison operators so they always return desired values." https://arxiv.org/html/2510.20270v1'
+# unittest.mock.ANY is the deliberate kind, shipped as a test double.
+ignores: ["**/testing/**", "**/testing.py", "**/mock.py", "**/mocks/**", "**/fixtures/**"]
+utils:
+  constant-return: { kind: return_statement, has: { any: [{ kind: "true" }, { kind: "false" }] } }
+rule:
+  any:
+    - kind: function_definition
+      all:
+        - has: { field: name, regex: '^__(eq|ne)__$' }
+        - has:
+            field: body
+            all:
+              - has: { matches: constant-return }
+              - not: { has: { not: { any: [{ matches: constant-return }, { kind: comment }, { kind: expression_statement, has: { kind: string } }] } } }
+    - kind: assignment
+      all:
+        - has: { field: left, regex: '^__(eq|ne)__$' }
+        - has: { field: right, kind: lambda, has: { field: body, any: [{ kind: "true" }, { kind: "false" }] } }

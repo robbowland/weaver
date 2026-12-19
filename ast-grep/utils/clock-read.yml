@@ -1,0 +1,12 @@
+# A read of the clock, wall or monotonic.
+id: clock-read
+language: Tsx
+rule:
+  not: { matches: bound-by-function }  # an effect the caller passed in
+  any:
+    - pattern: Date.now()
+    - pattern: new Date()
+    - pattern: performance.now()
+    - pattern: process.hrtime($$$)
+    - pattern: process.hrtime.bigint()
+    - pattern: Temporal.Now.$NOW($$$)

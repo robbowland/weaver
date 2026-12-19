@@ -1,0 +1,17 @@
+id: docstring-opens-with-this
+language: Python
+severity: error
+message: "The docstring opens with \"This function/method/class\" instead of what it returns or does."
+note: "fix: start with the effect, as in \"Return the total of the rows.\""
+metadata:
+  impact: clarity
+  why: 'The opening words carry no information; the summary should say what the function returns or does.'
+  sources:
+    - 'skill: writing-technical-documentation/references/reference-and-docstrings.md "starts with "This function", "This method" or "This class""'
+rule:
+  kind: string
+  regex: "^[rRuU]?(\"\"\"|''')\\s*This (function|method|class)\\b"
+  inside:
+    kind: expression_statement
+    nthChild: 1
+    inside: { kind: block, inside: { any: [{ kind: function_definition }, { kind: class_definition }] } }

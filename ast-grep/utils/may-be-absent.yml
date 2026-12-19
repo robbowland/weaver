@@ -1,0 +1,21 @@
+# A return type annotation that admits undefined or null at its top level, or at a Promise's:
+# `X | undefined`, `Promise<X | null>`. One inside another type, as in `Array<X | undefined>`, doesn't count.
+id: may-be-absent
+language: Tsx
+rule:
+  any:
+    - has: { kind: literal_type, has: { any: [{ kind: undefined }, { kind: "null" }] } }
+    - has:
+        kind: union_type
+        has: { kind: literal_type, has: { any: [{ kind: undefined }, { kind: "null" }] }, stopBy: { not: { kind: union_type } } }
+    - has:
+        kind: generic_type
+        has: { field: name, regex: '^Promise(Like)?$' }
+        all:
+          - has:
+              field: type_arguments
+              any:
+                - has: { kind: literal_type, has: { any: [{ kind: undefined }, { kind: "null" }] } }
+                - has:
+                    kind: union_type
+                    has: { kind: literal_type, has: { any: [{ kind: undefined }, { kind: "null" }] }, stopBy: { not: { kind: union_type } } }

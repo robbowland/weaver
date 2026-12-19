@@ -1,0 +1,24 @@
+id: py-lookup-table-name
+language: Python
+severity: error
+message: "This lookup table is named for its container, `_map` or `_dict`, or as `id_to_x`; the naming vocabulary names it for what it holds and its key, such as `order_by_id`."
+note: "fix: rename it `<item>_by_<key>`, such as `order_by_id`."
+metadata:
+  tests: skip
+  impact: clarity
+  why: 'The `_by_` form says both what a lookup returns and what it takes, so a reader can use it without reading where it is filled.'
+  sources:
+    - 'skill: shared/naming-vocabulary.md "| Lookup table | `order_by_id` | `orderById` | `order_map`, `id_to_order` |"'
+    - 'Lodash, `_.keyBy`, the library word for building a table keyed by a field: "Creates an object composed of keys generated from the results of running each element of `collection` thru `iteratee`." https://lodash.com/docs/4.17.15#keyBy'
+utils:
+  # A `dict[str, Any]` is usually one record, such as a JSON body, not a table keyed by something.
+  declared-as-table:
+    any:
+      - inside: { kind: typed_parameter, has: { field: type, regex: '^(Optional\[)?(dict|Dict|Mapping|MutableMapping|defaultdict)\[', not: { regex: '\[str,\s*(Any|object)\]' } } }
+      - inside: { kind: typed_default_parameter, field: name, has: { field: type, regex: '^(Optional\[)?(dict|Dict|Mapping|MutableMapping|defaultdict)\[', not: { regex: '\[str,\s*(Any|object)\]' } } }
+      - inside: { kind: assignment, field: left, has: { field: type, regex: '^(Optional\[)?(dict|Dict|Mapping|MutableMapping|defaultdict)\[', not: { regex: '\[str,\s*(Any|object)\]' } } }
+rule:
+  kind: identifier
+  # `columns_to_select` is a list of what to do next, so only a key word before `_to_` counts.
+  regex: '_(map|dict)$|(^|_)(id|key|name)_to_[a-z]'
+  matches: declared-as-table

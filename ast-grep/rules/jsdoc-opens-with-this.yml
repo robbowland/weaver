@@ -1,0 +1,13 @@
+id: jsdoc-opens-with-this
+language: Tsx
+severity: error
+message: "The doc comment opens with \"This function/method/class\" instead of what it returns or does."
+note: "fix: start with the effect, as in \"Returns the total of the rows.\""
+metadata:
+  impact: clarity
+  why: 'The opening words carry no information; the summary should say what the function returns or does.'
+  sources:
+    - 'skill: writing-technical-documentation/references/reference-and-docstrings.md "starts with "This function", "This method" or "This class""'
+rule:
+  kind: comment
+  regex: "^/\\*\\*\\s*(\\*\\s*)?This (function|method|class)\\b"

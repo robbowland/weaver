@@ -1,0 +1,17 @@
+id: type-guard-name
+language: Tsx
+severity: error
+message: "A function returning `value is T` is a type guard but isn't named `isX`."
+note: "fix: rename it `is<Type>`, for example `isOrder`."
+metadata:
+  impact: clarity
+  why: 'Callers can''t tell from the name that calling it narrows the type.'
+  sources:
+    - 'skill: typescript-style/SKILL.md "A type guard is named `isX` and returns `value is X`, so callers narrow by"'
+rule:
+  kind: identifier
+  not: { regex: "^is[A-Z]" }
+  inside:
+    kind: function_declaration
+    field: name
+    has: { field: return_type, has: { kind: type_predicate } }

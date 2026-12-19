@@ -1,0 +1,17 @@
+id: py-agent-tool-no-return-type
+language: Python
+severity: error
+message: "This tool has no return type, so what the model receives is whatever the body happens to return."
+note: "fix: annotate the return type, preferably a narrow model or TypedDict rather than dict or Any."
+metadata:
+  tests: skip
+  impact: design
+  why: 'A tool result is a contract with the model; without a return type neither the checker nor a reader can see its shape.'
+  sources:
+    - 'skill: pydantic-ai-style/SKILL.md "Give parameters and return values narrow schemas and useful descriptions."'
+    - 'skill: python-style/SKILL.md "Type public and other useful boundaries"'
+# Tests define throwaway tools.
+rule:
+  kind: function_definition
+  inside: { kind: decorated_definition, has: { kind: decorator, regex: '^@(?:\w+\.)*(?:tool|tool_plain|function_tool)\b' } }
+  not: { has: { field: return_type, kind: type } }

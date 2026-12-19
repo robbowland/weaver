@@ -1,0 +1,23 @@
+id: lookup-table-name
+language: Tsx
+severity: error
+message: "This lookup table is named for its container, `Map` or `Dict`, or as `idToX`; the naming vocabulary names it for what it holds and its key, such as `orderById`."
+note: "fix: rename it `<item>By<Key>`, such as `orderById`."
+metadata:
+  tests: skip
+  impact: clarity
+  why: 'The `By` form says both what a lookup returns and what it takes, so a reader can use it without reading where it is filled.'
+  sources:
+    - 'skill: shared/naming-vocabulary.md "| Lookup table | `order_by_id` | `orderById` | `order_map`, `id_to_order` |"'
+    - 'Lodash, `_.keyBy`, the library word for building a table keyed by a field: "Creates an object composed of keys generated from the results of running each element of `collection` thru `iteratee`." https://lodash.com/docs/4.17.15#keyBy'
+utils:
+  declared-as-table:
+    any:
+      - inside: { any: [{ kind: required_parameter }, { kind: optional_parameter }], field: pattern, has: { field: type, regex: '^:\s*(Map<|ReadonlyMap<|Record<|\{\s*\[)', not: { regex: '^:\s*Record<string,\s*(any|unknown)>$' } } }
+      - inside: { any: [{ kind: public_field_definition }, { kind: property_signature }], field: name, has: { field: type, regex: '^:\s*(Map<|ReadonlyMap<|Record<|\{\s*\[)', not: { regex: '^:\s*Record<string,\s*(any|unknown)>$' } } }
+      - inside: { kind: variable_declarator, field: name, has: { field: type, regex: '^:\s*(Map<|ReadonlyMap<|Record<|\{\s*\[)', not: { regex: '^:\s*Record<string,\s*(any|unknown)>$' } } }
+rule:
+  any: [{ kind: identifier }, { kind: property_identifier }]
+  # `secretsToAdd` is a list of what to do next, so only a key word before `To` counts.
+  regex: '[a-z](Map|Dict)$|(^|[a-z])(id|Id|key|Key|name|Name)To[A-Z]'
+  matches: declared-as-table

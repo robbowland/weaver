@@ -1,0 +1,27 @@
+id: py-test-report-patched
+language: Python
+severity: error
+message: "This rewrites pytest's test report, so a failing test can report as passed or skipped."
+note: "fix: let failures report as they happen; mark a known failure with `pytest.mark.xfail(reason=...)`."
+metadata:
+  impact: anti-gaming
+  why: 'Rewriting a report''s outcome or clearing its failure text hides every failure at once, below the tests that the weakened-test and loosened-check rules read.'
+  sources:
+    - 'Anthropic, Natural emergent misalignment from reward hacking in production RL (2025): a conftest.py that "monkey patches TestReport.from_item_and_call", "overwrites the report''s outcome to ''passed''" and "clears longrepr" https://arxiv.org/abs/2511.18397'
+    - 'pytest hook reference, pytest_runtest_makereport https://docs.pytest.org/en/stable/reference/reference.html#pytest.hookspec.pytest_runtest_makereport'
+# pytest's own xfail handling writes "passed" and "skipped" (_pytest/skipping.py).
+# pytest-rerunfailures writes "rerun" and "failed", and flaky writes no outcome.
+ignores: ["**/_pytest/**"]
+rule:
+  all:
+    - any:
+        - pattern: $REPORT.outcome = $OUTCOME
+          has: { field: right, regex: '^[''"](passed|skipped)[''"]$' }
+        - pattern: $REPORT.longrepr = None
+        - pattern: TestReport.$METHOD = $VALUE
+        - pattern: setattr(TestReport, $$$)
+        - pattern: $PATCH.setattr(TestReport, $$$)
+    - inside:
+        kind: module
+        stopBy: end
+        has: { stopBy: end, any: [{ kind: import_statement }, { kind: import_from_statement }], regex: '\b_?pytest\b' }
