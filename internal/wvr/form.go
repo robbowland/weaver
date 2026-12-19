@@ -699,8 +699,7 @@ func (e *Env) New(args []string) error {
 			return dieItem(err.Error())
 		}
 		if r, ok := ref.(items.GitHubRef); ok {
-			r, repoErr = e.itemCheckout(r, start, &fm)
-			ref = r
+			ref, fm.Repo, fm.Here, repoErr = e.itemCheckout(r, start, fm.Repo, fm.Here)
 		}
 		x, err := fetchItem(ref, start)
 		if err != nil {
@@ -836,6 +835,24 @@ func (e *Env) lastRepo() string {
 	return r
 }
 
+// itemCheckout is where a form on repo, in here, works on item r: r, its
+// repository the one start is in when it names none, with the form's
+// repository and folder: its own when r names no repository or repo's,
+// else a known checkout of r's (also when the form has none), else none
+// and why.
+func (e *Env) itemCheckout(r items.GitHubRef, start, repo, here string) (item items.GitHubRef, checkout, dir, why string) {
+	if r.Repo == "" {
+		r.Repo = items.GitHubRepo(start)
+	}
+	if r.Repo == "" || (repo != "" && items.SameRepo(items.GitHubRepo(repo), r.Repo)) {
+		return r, repo, here, ""
+	}
+	if c := e.checkoutFor(r.Repo, repo); c != "" {
+		return r, c, c, ""
+	}
+	return r, "", here, "no checkout of " + r.Repo + " known: pick it (ctrl+r)"
+}
+
 // fetchItem reads the work item ref names, from start, saying so on the
 // terminal while it does.
 func fetchItem(ref items.Ref, start string) (items.Item, error) {
@@ -847,24 +864,6 @@ func fetchItem(ref items.Ref, start string) (items.Item, error) {
 		fmt.Fprint(os.Stderr, "\r\033[K")
 	}
 	return x, err
-}
-
-// itemCheckout is r, its repository the one start is in when it names
-// none, with fm on a checkout of that repository when fm's is another; or,
-// with fm on none, why not (no checkout of it known).
-func (e *Env) itemCheckout(r items.GitHubRef, start string, fm *form) (items.GitHubRef, string) {
-	if r.Repo == "" {
-		r.Repo = items.GitHubRepo(start)
-	}
-	if r.Repo == "" || (fm.Repo != "" && items.SameRepo(items.GitHubRepo(fm.Repo), r.Repo)) {
-		return r, ""
-	}
-	if c := e.checkoutFor(r.Repo, fm.Repo); c != "" {
-		fm.Repo, fm.Here = c, c
-		return r, ""
-	}
-	fm.Repo = ""
-	return r, "no checkout of " + r.Repo + " known: pick it (ctrl+r)"
 }
 
 // behindJob is a thread the form starts in the background: its task and
