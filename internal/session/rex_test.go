@@ -322,8 +322,9 @@ func TestRetireRechecksItsAgent(t *testing.T) {
 	dead := strconv.Itoa(deadPid(t))
 	state := func(pid string) {
 		t.Helper()
-		if err := store.Write(sf, agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateIdle, TS: time.Now().Unix(),
-			SessionID: "conv", Pid: json.Number(pid), Where: life}); err != nil {
+		rec := agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateIdle, TS: time.Now().Unix(),
+			SessionID: "conv", Pid: json.Number(pid), Where: life}
+		if err := store.Write(sf, rec); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -393,8 +394,9 @@ func TestGCWithHomeClosedAlone(t *testing.T) {
 	// The first's agent has exited (dead), its pane kept; the second's
 	// never reported.
 	n, _ := strconv.Atoi(string(ps[0]))
-	if err := store.Write(e.StateFile(ps[0]), agent.Record{Pane: jsonx.Int(n), Agent: agent.Claude, State: agent.StateIdle,
-		TS: time.Now().Unix(), SessionID: "conv-" + string(ps[0]), Pid: json.Number(strconv.Itoa(deadPid(t))), Where: life}); err != nil {
+	exited := agent.Record{Pane: jsonx.Int(n), Agent: agent.Claude, State: agent.StateIdle,
+		TS: time.Now().Unix(), SessionID: "conv-" + string(ps[0]), Pid: json.Number(strconv.Itoa(deadPid(t))), Where: life}
+	if err := store.Write(e.StateFile(ps[0]), exited); err != nil {
 		t.Fatal(err)
 	}
 	if err := home.Quit(); err != nil {
@@ -470,8 +472,9 @@ func TestExitedThreadOnQuit(t *testing.T) {
 		}
 		dead := strconv.Itoa(deadPid(t))
 		sf := e.StateFile(p)
-		if err := store.Write(sf, agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateEnded, TS: time.Now().Unix(),
-			SessionID: "conv", Pid: json.Number(dead), EndReason: "prompt_input_exit", Where: agent.Where{Server: home.Life().Server, Session: q.Session}}); err != nil {
+		ended := agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateEnded, TS: time.Now().Unix(),
+			SessionID: "conv", Pid: json.Number(dead), EndReason: "prompt_input_exit", Where: agent.Where{Server: home.Life().Server, Session: q.Session}}
+		if err := store.Write(sf, ended); err != nil {
 			t.Fatal(err)
 		}
 		if quit {

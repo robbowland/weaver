@@ -122,8 +122,9 @@ func TestRestartingIsNotForgotten(t *testing.T) {
 	if err := gone.Run(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(sf, []byte(fmt.Sprintf(`{"pane":3,"agent":"claude","state":"ended","ts":%d,"session_id":"conv","pid":%d,"end_reason":"prompt_input_exit"}`+"\n",
-		time.Now().Unix()-7200, gone.Process.Pid)), 0o644); err != nil {
+	ended := fmt.Sprintf(`{"pane":3,"agent":"claude","state":"ended","ts":%d,"session_id":"conv","pid":%d,"end_reason":"prompt_input_exit"}`+"\n",
+		time.Now().Unix()-7200, gone.Process.Pid)
+	if err := os.WriteFile(sf, []byte(ended), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	e.Restarting(sf)

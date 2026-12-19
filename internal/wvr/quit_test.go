@@ -47,8 +47,9 @@ func TestCtrlQAsksOnlyMidTurn(t *testing.T) {
 					t.Fatal(err)
 				}
 				n, _ := strconv.Atoi(string(h))
-				if err := store.Write(e.StateFile(h), agent.Record{Pane: jsonx.Int(n), Agent: agent.Claude, State: c.helper, TS: time.Now().Unix(),
-					SessionID: "helper", Where: agent.Where{Server: e.Mux().Home.Life().Server, Session: sid}}); err != nil {
+				helper := agent.Record{Pane: jsonx.Int(n), Agent: agent.Claude, State: c.helper, TS: time.Now().Unix(),
+					SessionID: "helper", Where: agent.Where{Server: e.Mux().Home.Life().Server, Session: sid}}
+				if err := store.Write(e.StateFile(h), helper); err != nil {
 					t.Fatal(err)
 				}
 			}

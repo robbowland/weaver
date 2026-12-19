@@ -345,9 +345,10 @@ func (f Fleet) OpenSession(label string, w mux.NewWindow) (mux.WindowID, mux.Pan
 			Blocks []string `json:"block_ids"`
 		} `json:"initial_windows"`
 	}
-	if err := call("session.create", map[string]any{"label": cut(label), "initial_windows": []any{
+	params := map[string]any{"label": cut(label), "initial_windows": []any{
 		map[string]any{"window_label": cut(w.Label), "layout": layout(w.Spawn, "")},
-	}}, &out); err != nil {
+	}}
+	if err := call("session.create", params, &out); err != nil {
 		return "", "", 0, err
 	}
 	if out.ID == "" || len(out.Windows) == 0 || len(out.Windows[0].Blocks) == 0 {
