@@ -677,13 +677,7 @@ func (e *Env) New(args []string) error {
 			fm.Here = start
 		}
 		// Not in a repository: the one you used last, for a new worktree.
-		if l, err := files.FirstLine(e.StateDir + "/repos"); err == nil && l != "" {
-			if st, err := os.Stat(l); err == nil && st.IsDir() {
-				if r, _, ok := git.RepoOf(l); ok {
-					fm.Repo = r
-				}
-			}
-		}
+		fm.Repo = e.lastRepo()
 	}
 	t := strings.Join(task, " ")
 	// A work item: its repository's checkout, its branch, and the task for
@@ -705,26 +699,10 @@ func (e *Env) New(args []string) error {
 			return dieItem(err.Error())
 		}
 		if r, ok := ref.(items.GitHubRef); ok {
-			if r.Repo == "" {
-				r.Repo = items.GitHubRepo(start)
-				ref = r
-			}
-			if r.Repo != "" && (fm.Repo == "" || !items.SameRepo(items.GitHubRepo(fm.Repo), r.Repo)) {
-				if c := e.checkoutFor(r.Repo, fm.Repo); c != "" {
-					fm.Repo, fm.Here = c, c
-				} else {
-					fm.Repo = ""
-					repoErr = "no checkout of " + r.Repo + " known: pick it (ctrl+r)"
-				}
-			}
+			r, repoErr = e.itemCheckout(r, start, &fm)
+			ref = r
 		}
-		if term.IsTerminal(2) {
-			fmt.Fprintf(os.Stderr, "%sweaver: reading %s…%s", CGrey, items.RefName(ref), COff)
-		}
-		x, err := items.Fetch(ref, start)
-		if term.IsTerminal(2) {
-			fmt.Fprint(os.Stderr, "\r\033[K")
-		}
+		x, err := fetchItem(ref, start)
 		if err != nil {
 			return dieItem(err.Error())
 		}
@@ -839,6 +817,54 @@ func (e *Env) New(args []string) error {
 			return err
 		}
 	}
+}
+
+// lastRepo is the repository you used last, for a new worktree started
+// outside one: "" for none, or one no longer there.
+func (e *Env) lastRepo() string {
+	l, err := files.FirstLine(e.StateDir + "/repos")
+	if err != nil || l == "" {
+		return ""
+	}
+	if st, err := os.Stat(l); err != nil || !st.IsDir() {
+		return ""
+	}
+	r, _, ok := git.RepoOf(l)
+	if !ok {
+		return ""
+	}
+	return r
+}
+
+// fetchItem reads the work item ref names, from start, saying so on the
+// terminal while it does.
+func fetchItem(ref items.Ref, start string) (items.Item, error) {
+	if term.IsTerminal(2) {
+		fmt.Fprintf(os.Stderr, "%sweaver: reading %s…%s", CGrey, items.RefName(ref), COff)
+	}
+	x, err := items.Fetch(ref, start)
+	if term.IsTerminal(2) {
+		fmt.Fprint(os.Stderr, "\r\033[K")
+	}
+	return x, err
+}
+
+// itemCheckout is r, its repository the one start is in when it names
+// none, with fm on a checkout of that repository when fm's is another; or,
+// with fm on none, why not (no checkout of it known).
+func (e *Env) itemCheckout(r items.GitHubRef, start string, fm *form) (items.GitHubRef, string) {
+	if r.Repo == "" {
+		r.Repo = items.GitHubRepo(start)
+	}
+	if r.Repo == "" || (fm.Repo != "" && items.SameRepo(items.GitHubRepo(fm.Repo), r.Repo)) {
+		return r, ""
+	}
+	if c := e.checkoutFor(r.Repo, fm.Repo); c != "" {
+		fm.Repo, fm.Here = c, c
+		return r, ""
+	}
+	fm.Repo = ""
+	return r, "no checkout of " + r.Repo + " known: pick it (ctrl+r)"
 }
 
 // behindJob is a thread the form starts in the background: its task and
