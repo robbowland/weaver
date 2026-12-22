@@ -342,16 +342,24 @@ func TestExitedThreadOnQuit(t *testing.T) {
 	for _, c := range []struct {
 		what   string
 		undone string // when the quit failed: before or after it ended this session
+		going  bool   // its agent has said it ends, its conversation in the background at work
 		want   string
 	}{
-		{"quit", "", "lost"},
-		{"quit failed, then closed by hand", "before", "forgotten"},
-		{"quit failed after ending it", "after", "lost"},
+		{"quit", "", false, "lost"},
+		{"quit as it ends", "", true, "lost"},
+		{"quit failed, then closed by hand", "before", false, "forgotten"},
+		{"quit failed after ending it", "after", false, "lost"},
 	} {
 		r := startThread(t, e)
 		r.ended("prompt_input_exit")
-		_ = syscall.Kill(r.pid, syscall.SIGTERM)
-		r.awaitEnd(t)
+		if c.going {
+			store.UpdateState(e.StateFile(r.pane), func(st *agent.Record) {
+				st.Forks = []agent.Record{{SessionID: "background", State: agent.StateWorking, Pid: json.Number(strconv.Itoa(os.Getpid()))}}
+			})
+		} else {
+			_ = syscall.Kill(r.pid, syscall.SIGTERM)
+			r.awaitEnd(t)
+		}
 		rows, _, complete := e.QuitRows()
 		if !complete {
 			t.Fatal("the rows are not complete")

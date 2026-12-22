@@ -91,8 +91,9 @@ func endedOnPurpose(reason string) bool {
 	return false
 }
 
-// KeepExited prepares exited threads for recovery before Rex ends their
-// sessions. If any state cannot be saved, leave the fleet running.
+// KeepExited has threads whose agent you had ended kept as lost, as Rex
+// ends their sessions in a quit, like the rest. If any state cannot be
+// saved, leave the fleet running.
 // On a partial quit, undo restores only threads Rex still has.
 func (e *Env) KeepExited(rows []Row) (undo func(), err error) {
 	was := map[string]string{}
@@ -110,9 +111,6 @@ func (e *Env) KeepExited(rows []Row) (undo func(), err error) {
 	}
 	for _, r := range rows {
 		if r.Tnum == 0 || !strings.HasSuffix(r.Sfile, ".json") {
-			continue
-		}
-		if !r.Exited && r.State != agent.StateEnded {
 			continue
 		}
 		var reason string
