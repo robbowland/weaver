@@ -108,7 +108,7 @@ func (e *Env) gcFiles() {
 		}
 	}
 	old(e.StateDir, "form.*", day, removeFile)
-	// An interrupted close can leave a marker beside the live record.
+	// Weaver 0.19 set a closing thread's record aside here.
 	old(e.StateDir, "*.closing", day, removeFile)
 	old(e.StateDir+"/fetch", "*", day, removeFile)
 	if st, err := os.Stat(e.StateDir + "/close.log"); err == nil && st.Size() > 100000 {

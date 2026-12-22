@@ -12,9 +12,9 @@ Change one only with what reads it, and record why in
 | `$STATE_DIR` | `${XDG_STATE_HOME:-~/.local/state}/weaver` |
 | `$STATE_DIR/<skey>_<pane>.json` | state of the agent in pane `<pane>` of session `<skey>` (`rex-` and the session name with `/` as `_`); one JSON object on one line |
 | `$STATE_DIR/<skey>_<pane>.panel` | line 1: the pane of the agent's review panel; line 2: the panel's pid (`wvr _panel`'s), empty while not known (the panel writes its own as it starts); a pid of 1 or less is no process, never a live panel |
-| `$STATE_DIR/<skey>_<pane>.thread` | the thread record of the agent in pane `<pane>`, when `wvr new` started it (below). A second link, `.closing`, reserves the thread during close so a refresh cannot save it as lost |
+| `$STATE_DIR/<skey>_<pane>.thread` | the thread record of the agent in pane `<pane>`, when `wvr new` started it (below). The process that closes, loses or forgets it holds a lock on `.ending.lock`, which the kernel releases if that process is killed |
 | `$STATE_DIR/new/<skey>_<token>/` | a thread being opened: `task` (or `resume`), `context` when it has one, and `thread.json` until the agent's pane takes them |
-| `$STATE_DIR/threads/<created>-<id>/` | a thread's own files, for its life (`store.Thread.Dir`: named for its record's `created` and its random `id`, which nothing changes, so they follow it through a new pane, lost and resumed; a record from before threads had ids keeps `<created>-<hash>`, its `worktree`'s FNV-32a hash): `review-comments`, the ids of the tuicr comments its agent has been given, one a line (see [Review panel](#review-panel)); `context`, what its agent is told each time it starts (see [Work items](#work-items)). `GC` alone removes it, once no record of its thread names it (`.thread`, `.closing`, `new/`, `lost/`: open, closing, opening, lost or held) and it has stood an hour unchanged |
+| `$STATE_DIR/threads/<created>-<id>/` | a thread's own files, for its life (`store.Thread.Dir`: named for its record's `created` and its random `id`, which nothing changes, so they follow it through a new pane, lost and resumed; a record from before threads had ids keeps `<created>-<hash>`, its `worktree`'s FNV-32a hash): `review-comments`, the ids of the tuicr comments its agent has been given, one a line (see [Review panel](#review-panel)); `context`, what its agent is told each time it starts (see [Work items](#work-items)). `GC` alone removes it, once no record of its thread names it (`.thread`, `new/`, `lost/`: open, opening, lost or held) and it has stood an hour unchanged |
 | `$STATE_DIR/repos` | repositories threads were started in, most recent first |
 | `$STATE_DIR/fetch/<repo path, / as %>.{pid,rc,err}` | a repository's background fetch for a new branch's base: its pid while it runs, then git's status (or `none`: no remote) and its errors |
 | `$STATE_DIR/close.log` | what a `wvr close` finishing in the background said |
@@ -501,7 +501,10 @@ branch against what the pull request merges into (its record's `base`).
   removed only with `--remove-worktree` (which, without `--yes`, leaves the
   card `y` or `n`). Exit 0 closed, 130 declined, 1 error. When the tab would
   close with the pane it runs in, the rest happens in a detached process
-  (log: `close.log`).
+  (log: `close.log`). The thread is closed once Rex lists its pane no more.
+  Close then waits up to 5 s for the agent to exit. One that runs on is
+  named on stderr and keeps its worktree. Its state file stays until it has
+  gone.
 
 `wvr close` removes a worktree only when the thread record says weaver made
 it, it is a linked worktree (not the main checkout), not locked, `git status
@@ -510,7 +513,8 @@ HEAD is an ancestor of `origin/HEAD`, `upstream/HEAD`, `main` or `master`, or
 of its upstream with nothing unpushed, and nothing else uses it.
 Close and the sweep check every registered Weaver session. A pane in the
 checkout or any subdirectory keeps it, as does a thread that uses it or
-will resume there, including opening, closing, lost and held threads.
+will resume there, including opening, lost and held threads. So does an
+agent that still runs there after its thread was closed.
 The close card excludes the panes being closed. Removal checks again
 after the agent exits, with no exclusions. If Weaver cannot read a thread
 record or check the panes, the checkout stays.
@@ -583,8 +587,8 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   held`, whose `enter` (`wvr _fold mheld`, the board's `<base>.unfolded`) shows
   them all and then folds them again (four show as they are: a fold row for
   one would save no line, as a repository's);
-  the board as text (`wvr ls | cat`) lists every one. A held thread is hidden while an agent with its
-  session id still runs (being closed). Neither the session starting (its
+  the board as text (`wvr ls | cat`) lists every one. A held thread is hidden until its
+  own pane has closed. Neither the session starting (its
   lost threads brought back) nor `wvr resume --all` takes a held thread;
   `wvr resume WHICH` and the board's `enter` do, as a lost one's, and `x`
   forgets it.
@@ -593,7 +597,8 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   session ID or its first 4+ characters, a name or a number. Weaver reserves
   `thread-` followed by 16 hexadecimal digits for IDs. Repeating an action
   on a missing ID leaves any namesake alone. An ambiguous selection
-  leaves the records untouched. Each selected thread is
+  leaves the records untouched. A thread whose last agent still runs after
+  5 s is refused. Each selected thread is
   claimed by moving its record into `new/<skey>_<token>/` (so two resumes never
   take one), then opened like a new thread's tab in `lost_dir`: `start_cwd`,
   else the thread's worktree, else `root`, else `cwd`. (`start_cwd` moves with

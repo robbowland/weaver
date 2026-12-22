@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/mux"
+	"github.com/robbowland/weaver/internal/process"
 	"github.com/robbowland/weaver/internal/store"
 )
 
@@ -81,6 +83,28 @@ func (e *Env) ThreadRecords() ([]ThreadRecord, error) {
 	return records, nil
 }
 
+// RunningWithoutPane are the agents that still run after their pane closed.
+// ps are the panes of every session.
+func (e *Env) RunningWithoutPane(ps []mux.Pane) ([]agent.Record, error) {
+	var out []agent.Record
+	for _, f := range paneFiles(e.StateDir, "json") {
+		if _, shown := PaneIn(ps, PaneOfFile(f)); shown {
+			continue
+		}
+		st, err := store.ReadState(f)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if st.Pid != "" && process.StillRuns(string(st.Pid), st.ProcStart, nil) {
+			out = append(out, st)
+		}
+	}
+	return out, nil
+}
+
 // A lost record contains its state. Pane and opening records keep it
 // beside the thread, once the agent has reported.
 type threadFile struct {
@@ -103,9 +127,8 @@ func (e *Env) threadRecordFiles() ([]threadFile, error) {
 			f := filepath.Join(dir, entry.Name())
 			switch dir {
 			case e.StateDir:
-				orphan := filepath.Ext(f) == ".closing" && !files.Exists(strings.TrimSuffix(f, ".closing")+".thread")
-				if filepath.Ext(f) == ".thread" || orphan {
-					state := strings.TrimSuffix(f, filepath.Ext(f)) + ".json"
+				if filepath.Ext(f) == ".thread" {
+					state := strings.TrimSuffix(f, ".thread") + ".json"
 					paths = append(paths, threadFile{path: f, state: state, pane: true})
 				}
 			case e.LostDir:

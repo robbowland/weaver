@@ -180,10 +180,14 @@ func holdBeforeFirstHook(t *testing.T) (*Env, mux.PaneID, string) {
 func TestHoldKeepsConversationReportedDuringClose(t *testing.T) {
 	e, p, _ := holdBeforeFirstHook(t)
 	sf := e.StateFile(p)
-	if err := e.CloseAgent(sf, func() error {
+	err := e.CloseAgent(sf, func() error { return nil }, func() bool {
 		e.ThreadLearns(p, "first")
-		return store.Write(sf, agent.Record{Agent: agent.Codex, SessionID: "first"})
-	}); err != nil {
+		if err := store.Write(sf, agent.Record{Agent: agent.Codex, SessionID: "first"}); err != nil {
+			t.Error(err)
+		}
+		return true
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if rows := e.LostRows(); len(rows) != 1 || rows[0].Sid != "first" || rows[0].Note != "next" {
@@ -202,7 +206,7 @@ func TestHoldRetryAfterFirstHook(t *testing.T) {
 			t.Error("hold visible before close")
 		}
 		return io.ErrUnexpectedEOF
-	})
+	}, func() bool { return true })
 	if err == nil {
 		t.Fatal("close should have failed")
 	}
@@ -309,6 +313,127 @@ func closeCase(t *testing.T) (e *Env, p mux.PaneID, wt string) {
 	store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.State, r.Pid = agent.StateIdle, "" })
 	e.noteWorktree(wt, repo)
 	return e, p, wt
+}
+
+// A held thread cannot be resumed beside the agent that is still leaving it.
+func TestResumeWaitsForTheAgentToExit(t *testing.T) {
+	e, p, _, c := closing(t)
+	sf := e.StateFile(p)
+	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Worktree = t.TempDir() }) || !e.Env.Hold(sf, "next") {
+		t.Fatal("hold failed")
+	}
+	if err := e.CloseAgent(sf, func() error { return e.Mux().CloseSession(p) }, func() bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	rows := e.LostRows()
+	if len(rows) != 1 {
+		t.Fatalf("held: %+v", rows)
+	}
+	if _, err := e.threadRestore(rows[0].File, true); err == nil || !strings.Contains(err.Error(), "still running") {
+		t.Errorf("resumed beside its agent: %v", err)
+	}
+	endsAgent(t, e, p, c)
+	if _, err := e.threadRestore(rows[0].File, true); err != nil && strings.Contains(err.Error(), "still running") {
+		t.Error(err)
+	}
+}
+
+// A close killed as it waits for the agent has closed the thread.
+func TestCloseKilledAsItWaits(t *testing.T) {
+	e, p, _, c := closing(t)
+	func() {
+		defer func() { _ = recover() }()
+		_ = e.CloseAgent(e.StateFile(p), func() error { return e.Mux().CloseSession(p) }, func() bool { panic("killed") })
+	}()
+	endsAgent(t, e, p, c)
+	e.AgentRows()
+	e.GC()
+	if ls := lostRecords(t, e); len(ls) != 0 || files.Exists(e.StateFile(p)) {
+		t.Errorf("closed: lost %+v, state kept %v", ls, files.Exists(e.StateFile(p)))
+	}
+}
+
+// An agent that outlives its session by more than closing waits keeps its
+// worktree, from the sweep too. Its thread is closed all the same, and does
+// not come back once the agent has gone.
+func TestCloseBeforeTheAgentExits(t *testing.T) {
+	e, p, wt := closeCase(t)
+	agentProc := exec.Command("/bin/sleep", "600")
+	if err := agentProc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = agentProc.Process.Kill(); _ = agentProc.Wait() })
+	store.UpdateState(e.StateFile(p), func(r *agent.Record) {
+		r.Pid, r.StartCwd = json.Number(strconv.Itoa(agentProc.Process.Pid)), wt
+		r.State, r.EndReason = agent.StateEnded, "other"
+	})
+	if err := e.Close([]string{"--yes", "--remove-worktree", string(p)}); err != nil {
+		t.Errorf("close: %v", err)
+	}
+	e.editWorktrees(func(ws []madeWorktree) []madeWorktree {
+		ws[0].at -= 7200
+		return ws
+	})
+	e.AgentRows()
+	e.GC()
+	e.SweepWorktrees(io.Discard)
+	if !files.Exists(wt) {
+		t.Error("the worktree went from under a running agent")
+	}
+	_ = agentProc.Process.Kill()
+	_ = agentProc.Wait()
+	e.AgentRows()
+	e.GC()
+	if ls := lostRecords(t, e); len(ls) != 0 || files.Exists(e.ThreadFile(p)) || files.Exists(e.StateFile(p)) {
+		t.Errorf("closed: lost %+v, record kept %v", ls, files.Exists(e.ThreadFile(p)))
+	}
+	if e.SweepWorktrees(io.Discard); files.Exists(wt) {
+		t.Error("the worktree stays once the agent has gone")
+	}
+}
+
+// A close killed after it ended the session leaves the thread to close
+// again. While it runs, a second close is refused.
+func TestCloseAfterAKilledClose(t *testing.T) {
+	e, p, _, c := closing(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := json.Marshal(closeProgram{Env: *e.Env, Args: []string{"--yes", string(p)}, Out: t.TempDir() + "/returned"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := exec.Command(self, "-test.run=^TestCloseProgram$")
+	first.Env = append(os.Environ(), "WVR_TEST_CLOSE="+string(spec))
+	if err := first.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = first.Process.Kill(); _ = first.Wait() })
+	for i := 0; ; i++ {
+		if ps, err := e.Mux().Panes(); err == nil {
+			if _, ok := session.PaneIn(ps, p); !ok {
+				break
+			}
+		}
+		if i == 100 {
+			t.Fatal("the first close did not end the session")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err := e.Close([]string{"--yes", string(p)}); err == nil {
+		t.Error("two closes of one thread at once")
+	}
+	_ = first.Process.Kill()
+	_ = first.Wait()
+	_ = c.Process.Kill()
+	_ = c.Wait()
+	if err := e.Close([]string{"--yes", string(p)}); err != nil {
+		t.Errorf("close again: %v", err)
+	}
+	if ls := lostRecords(t, e); len(ls) != 0 || files.Exists(e.ThreadFile(p)) || files.Exists(e.StateFile(p)) {
+		t.Errorf("closed again: lost %+v, record kept %v", ls, files.Exists(e.ThreadFile(p)))
+	}
 }
 
 // closeInTerminal runs `wvr close ARGS` on e in a terminal of its own

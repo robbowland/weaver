@@ -254,7 +254,9 @@ func (e *Env) agentRows() (rows, ending []Row, now int64, complete bool) {
 		if !trusted {
 			continue
 		}
-		if process.StillRuns(g.pid, g.start, starts) && g.pid != "" && g.st != agent.StateEnded {
+		// A closed thread's agent can report its end and still run.
+		closed := !files.Exists(strings.TrimSuffix(g.f, ".json") + ".thread")
+		if process.StillRuns(g.pid, g.start, starts) && g.pid != "" && (g.st != agent.StateEnded || closed) {
 			continue
 		}
 		l.retire(g.f, g.pid)
@@ -513,9 +515,11 @@ func (e *Env) Lose(f, pid string) bool {
 		return true
 	}
 	b := strings.TrimSuffix(f, ".json")
-	if files.Exists(b + ".closing") {
+	release, err := ending(b, 0)
+	if err != nil {
 		return false
 	}
+	defer release()
 	st, err := store.ReadState(f)
 	if err != nil {
 		return false
@@ -532,9 +536,11 @@ func (e *Env) Lose(f, pid string) bool {
 // has no state), as lost with its session, then removes its files.
 func (e *Env) LoseThread(f string) {
 	b := strings.TrimSuffix(f, ".thread")
-	if files.Exists(b + ".closing") {
+	release, err := ending(b, 0)
+	if err != nil {
 		return
 	}
+	defer release()
 	th, err := store.ReadThread(f)
 	if err != nil || !e.keepLost(KeyOfFile(f), agent.Record{}, th) {
 		return
@@ -613,53 +619,78 @@ func (e *Env) Restarting(f string) (undo func()) {
 	}
 }
 
-// CloseAgent keeps the thread and its number visible until end succeeds.
-// The extra link prevents a concurrent refresh from saving it as lost.
-func (e *Env) CloseAgent(f string, end func() error) error {
+// ending takes the lock a process holds while it closes, loses or forgets
+// the agent of pane files b. The kernel releases the lock of a process that
+// is killed, which leaves the thread for the next one to end.
+func ending(b string, wait time.Duration) (release func(), err error) {
+	return store.TryLock(b+".ending", wait)
+}
+
+// CloseAgent ends the thread of the agent whose state file is f with end,
+// waits for the agent with exits, then removes the thread's files. If end
+// fails the thread stays open. Once end succeeds the thread is closed, even
+// if this process is killed as it waits. A held thread keeps its record
+// through the wait, since its agent can still report its conversation. An
+// agent that runs on keeps its state file, which says where it works, until
+// a later look finds it gone (agentRows, GC).
+func (e *Env) CloseAgent(f string, end func() error, exits func() bool) error {
 	b := strings.TrimSuffix(f, ".json")
-	closing := b + ".closing"
-	err := os.Link(b+".thread", closing)
-	switch {
-	case err == nil:
-		defer os.Remove(closing)
-		now := time.Now()
-		_ = os.Chtimes(closing, now, now)
-	case errors.Is(err, os.ErrExist):
+	release, err := ending(b, time.Second)
+	if errors.Is(err, store.ErrLocked) {
 		return errors.New("thread is already closing")
-	case !errors.Is(err, os.ErrNotExist):
+	}
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, held, err := e.held(f)
+	if err != nil {
 		return err
 	}
 	if err := end(); err != nil {
 		return err
 	}
+	if !held {
+		os.Remove(b + ".thread")
+	}
+	exited := exits()
 	defer store.Lock(f)()
-	if err := e.finishHold(f, b+".thread"); err != nil {
+	if err := e.finishHold(f); err != nil {
 		return err
+	}
+	if !exited {
+		os.Remove(b + ".thread")
+		return nil
 	}
 	removePaneFiles(b)
 	return nil
 }
 
+// held is the thread of the agent whose state file is f, and whether Hold
+// saved a record of it.
+func (e *Env) held(f string) (th store.Thread, held bool, err error) {
+	th, err = store.ReadThread(strings.TrimSuffix(f, ".json") + ".thread")
+	if err == nil {
+		_, err = os.Stat(e.lostFile(KeyOfFile(f), th, th.SessionID))
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return th, false, nil
+	}
+	return th, err == nil, err
+}
+
 // The first hook can arrive between Hold and the end of the agent.
 // Save its conversation before removing the only files that know it.
-func (e *Env) finishHold(f, thread string) error {
-	th, err := store.ReadThread(thread)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+func (e *Env) finishHold(f string) error {
+	th, held, err := e.held(f)
+	if err != nil || !held {
 		return err
-	}
-	skey := KeyOfFile(f)
-	lf := e.lostFile(skey, th, th.SessionID)
-	if _, err := os.Stat(lf); errors.Is(err, os.ErrNotExist) {
-		return nil
 	}
 	st, err := store.ReadState(f)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if !e.keepLost(skey, st, th) {
+	if !e.keepLost(KeyOfFile(f), st, th) {
 		return errors.New("could not update the held thread")
 	}
 	return nil
@@ -673,7 +704,12 @@ func (e *Env) forget(f, pid string, end func() error) {
 	}
 	defer store.Lock(f)()
 	b := strings.TrimSuffix(f, ".json")
-	if Peek(f).Pid != pid || files.Exists(b+".closing") {
+	release, err := ending(b, 0)
+	if err != nil {
+		return
+	}
+	defer release()
+	if Peek(f).Pid != pid {
 		return
 	}
 	if end != nil && end() != nil {
@@ -684,10 +720,10 @@ func (e *Env) forget(f, pid string, end func() error) {
 
 // removePaneFiles removes the files weaver keeps for the agent in a pane,
 // b their path without extension (<skey>_<pane>): its state, thread record,
-// review panel binding, the marker while it closes, and the
-// locks of the state, the record and the panel's opening.
+// review panel binding, and the locks of the state, the record, the
+// panel's opening and the agent's ending.
 func removePaneFiles(b string) {
-	for _, x := range []string{".json", ".panel", ".thread", ".closing", ".json.lock", ".thread.lock", ".opening.lock"} {
+	for _, x := range []string{".json", ".panel", ".thread", ".json.lock", ".thread.lock", ".opening.lock", ".ending.lock"} {
 		os.Remove(b + x)
 	}
 }

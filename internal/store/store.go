@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -268,16 +269,30 @@ func Update[T any](f string, change func(*T)) error {
 // it; the lock file stays for the next holder (removePaneFiles removes a
 // pane's with its files).
 func Lock(f string) (release func()) {
-	fh, err := os.OpenFile(f+".lock", os.O_CREATE|os.O_RDWR, 0o644)
+	release, err := TryLock(f, 2*time.Second)
 	if err != nil {
 		return func() {}
 	}
-	for range 100 {
-		if syscall.Flock(int(fh.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
-			return func() { _ = fh.Close() }
-		}
-		time.Sleep(20 * time.Millisecond)
+	return release
+}
+
+// ErrLocked is TryLock's error while another holder has the lock.
+var ErrLocked = errors.New("locked")
+
+// TryLock is Lock for a caller that must not go on without the lock. It
+// gives up once a live holder has kept the lock for wait.
+func TryLock(f string, wait time.Duration) (release func(), err error) {
+	fh, err := os.OpenFile(f+".lock", os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
 	}
-	_ = fh.Close()
-	return func() {}
+	for end := time.Now().Add(wait); ; time.Sleep(20 * time.Millisecond) {
+		if syscall.Flock(int(fh.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
+			return func() { _ = fh.Close() }, nil
+		}
+		if !time.Now().Before(end) {
+			_ = fh.Close()
+			return nil, ErrLocked
+		}
+	}
 }

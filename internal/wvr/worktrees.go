@@ -306,6 +306,15 @@ func (e *Env) worktreeUsers(dir string, except ...mux.PaneID) ([]string, error) 
 			us = append(us, "pane "+string(p.ID))
 		}
 	}
+	running, err := e.RunningWithoutPane(ps)
+	if err != nil {
+		return nil, err
+	}
+	for _, st := range running {
+		if inside(st.StartCwd) || inside(st.Cwd) {
+			us = append(us, "running agent (pid "+string(st.Pid)+")")
+		}
+	}
 	return us, nil
 }
 

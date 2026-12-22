@@ -813,6 +813,9 @@ func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, err
 	}
 	// One running elsewhere is refused, not resumed beside it: two
 	// processes would interleave one conversation.
+	if !waitForAgentExit(string(st.Pid), st.ProcStart) {
+		return "", fmt.Errorf("%s: its agent (pid %s) is still running: resume it once that has exited", nm, st.Pid)
+	}
 	th.Agent = agent.Recorded(th.Agent, st.Agent)
 	a, ok := adapter.Lookup(th.Agent)
 	if !ok {
@@ -1481,7 +1484,7 @@ func (e *Env) endAgentPane(agent mux.PaneID, ends string) error {
 		if ends == e.RexHere {
 			e.showHome()
 		}
-		return e.Mux().CloseSession(agent)
+		return e.gone(agent, e.Mux().CloseSession(agent))
 	}
 	ps, _ := e.Mux().Panes()
 	if ap, ok := session.PaneIn(ps, agent); ok {
@@ -1489,7 +1492,20 @@ func (e *Env) endAgentPane(agent mux.PaneID, ends string) error {
 			e.selectHome(home)
 		}
 	}
-	return e.Mux().Close(agent)
+	return e.gone(agent, e.Mux().Close(agent))
+}
+
+// gone is err, what ending pane p came to, or nil when Rex no longer lists
+// p. A close that was killed can have ended it before this one.
+func (e *Env) gone(p mux.PaneID, err error) error {
+	if err == nil {
+		return nil
+	}
+	ps, listErr := e.Mux().Panes()
+	if _, listed := session.PaneIn(ps, p); listErr != nil || listed {
+		return err
+	}
+	return nil
 }
 
 func waitForAgentExit(pid, start string) bool {
@@ -1515,17 +1531,18 @@ func (e *Env) CloseTail(a []string) error {
 	pid, start, remove, dir, repo, tok, ends := a[2], a[3], a[4], a[5], a[6], a[7], a[8]
 	sf := e.StateFile(agent)
 	var rc error
+	exited := false
 	err := e.CloseAgent(sf, func() error {
 		if err := e.endAgentPane(agent, ends); err != nil {
 			return err
 		}
 		if ends == "" && nv != "" {
-			rc = e.Mux().Close(nv)
-		}
-		if !waitForAgentExit(pid, start) {
-			return fmt.Errorf("agent (pid %s) is still running", pid)
+			rc = e.gone(nv, e.Mux().Close(nv))
 		}
 		return nil
+	}, func() bool {
+		exited = waitForAgentExit(pid, start)
+		return exited
 	})
 	if err != nil {
 		return fmt.Errorf("could not close agent in pane %s: %w", agent, err)
@@ -1533,7 +1550,10 @@ func (e *Env) CloseTail(a []string) error {
 	if cli.Digits(tok) {
 		os.RemoveAll(e.opening(tok))
 	}
-	if remove == "1" && rc == nil {
+	if !exited {
+		fmt.Fprintf(os.Stderr, "weaver: the agent (pid %s) is still running; its worktree stays\n", pid)
+	}
+	if remove == "1" && exited && rc == nil {
 		kept, err := e.removeWorktree(dir, repo, os.Stdout)
 		if err != nil {
 			rc = err
