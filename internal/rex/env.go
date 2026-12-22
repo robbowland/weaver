@@ -47,8 +47,11 @@ type Here struct {
 // outside Rex) weaver is in no session.
 func Chosen(dir string) bool {
 	sid := sessionHere()
-	_, ok := ids{dir}.session(sid)
-	return ok && sid != ""
+	if sid == "" {
+		return false
+	}
+	_, ok := ids{dir}.here(sid)
+	return ok
 }
 
 // sessionHere is the Rex session weaver runs in: $REX_SESSION (which
@@ -99,7 +102,7 @@ func FromEnv(dir string) Here {
 	}
 	r := ids{dir}
 	h := Here{Inside: true, ID: sid, Home: sid, Where: agent.Where{Server: serverPID(), Session: sid}}
-	if m, ok := r.session(sid); ok {
+	if m, ok := r.here(sid); ok {
 		h.Name = m.name
 		if m.home != "" {
 			h.Home = m.home
@@ -339,33 +342,56 @@ func Ensure(dir, name, here string, home []string, prepare func() error) (s Sess
 // Start makes weaver's Rex session name, home (argv, in dir here) its
 // first window; it is weaver's from then on (FromEnv, Named), and so are
 // the threads' sessions of name that run on still with no home
-// (takeOver). Ensure is
-// how wvr starts it: Start makes one whether or not one runs.
+// (takeOver). Ensure is how wvr starts it: Start makes one whether or not
+// one runs.
 func Start(dir, name, here string, home []string) (Session, error) {
-	var out struct {
-		ID      string `json:"session_id"`
-		Windows []struct {
-			Window string `json:"window_id"`
-		} `json:"initial_windows"`
-	}
-	params := map[string]any{"label": cut(name), "initial_windows": []any{
-		map[string]any{"window_label": mux.HomeName, "layout": layout(mux.Spawn{Argv: home, Dir: here}, "")},
-	}}
-	if err := call("session.create", params, &out); err != nil {
+	s, window, _, err := create(dir, name, madeSession{name: name},
+		mux.NewWindow{Spawn: mux.Spawn{Argv: home, Dir: here}, Label: mux.HomeName})
+	if err != nil {
 		return Session{}, err
 	}
-	if out.ID == "" || len(out.Windows) == 0 {
-		return Session{}, errors.New("rex: no session made")
-	}
-	s := Session{ID: out.ID, Name: name, Dir: dir}
-	if err := s.ids().made(out.ID, name, time.Now(), serverPID(), ""); err != nil {
-		return s, err
-	}
-	if n, err := s.num(out.Windows[0].Window); err == nil {
+	if n, err := s.num(window); err == nil {
 		_ = s.ids().note("want", n, "0")
 	}
 	s.takeOver()
 	return s, nil
+}
+
+// create makes a Rex session labelled label, w its first window, and
+// records it as weaver's (as: its name and, for a thread's, its home): the
+// session, its window and its block. The registry's lock is held from
+// before Rex makes it till its record is written, so its programs, asking
+// whose session they are in however soon (ids.here), find it there. One
+// that cannot be recorded is ended: nothing would know it for weaver's.
+func create(dir, label string, as madeSession, w mux.NewWindow) (s Session, window, block string, err error) {
+	r := ids{dir}
+	unlock, err := r.lock()
+	if err != nil {
+		return Session{}, "", "", err
+	}
+	defer unlock()
+	var out struct {
+		ID      string `json:"session_id"`
+		Windows []struct {
+			Window string   `json:"window_id"`
+			Blocks []string `json:"block_ids"`
+		} `json:"initial_windows"`
+	}
+	params := map[string]any{"label": cut(label), "initial_windows": []any{
+		map[string]any{"window_label": cut(w.Label), "layout": layout(w.Spawn, "")},
+	}}
+	if err := call("session.create", params, &out); err != nil {
+		return Session{}, "", "", err
+	}
+	if out.ID == "" || len(out.Windows) == 0 || len(out.Windows[0].Blocks) == 0 {
+		return Session{}, "", "", errors.New("rex: no session made")
+	}
+	s = Session{ID: out.ID, Name: as.name, Dir: dir}
+	if err := r.made(out.ID, as.name, time.Now(), serverPID(), as.home); err != nil {
+		_ = s.Quit()
+		return Session{}, "", "", err
+	}
+	return s, out.Windows[0].Window, out.Windows[0].Blocks[0], nil
 }
 
 // takeOver makes home s the home of the threads' sessions of its name

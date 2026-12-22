@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/url"
 	"os"
@@ -147,19 +148,101 @@ func TestSession(t *testing.T) {
 	}
 }
 
-// slowRex is rex, answering session.new_split only once the program it
-// starts says it is asking its number ($WVR_TEST_MARK is there), and a
-// moment after.
+// slowRex is rex, answering session.new_split and session.create only once
+// the program it starts says it is asking where it runs ($WVR_TEST_MARK is
+// there), and a moment after.
 const slowRex = `#!/bin/sh
 "$WVR_TEST_REX" "$@"
 s=$?
-case " $* " in *" session.new_split "*)
+case " $* " in *" session.new_split "*|*" session.create "*)
   i=0
   while [ ! -e "$WVR_TEST_MARK" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
   sleep 0.3
 esac
 exit $s
 `
+
+// useSlowRex has weaver run slowRex, which waits for mark.
+func useSlowRex(t *testing.T, mark string) {
+	t.Helper()
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "rex"), []byte(slowRex), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WVR_TEST_REX", Bin())
+	t.Setenv("WVR_TEST_MARK", mark)
+	t.Setenv("REX_BIN_DIR", bin)
+	// The rex command, not the control connection: slowRex stands in for it.
+	t.Setenv("WEAVER_REX_WIRE", "0")
+}
+
+// The programs a session starts with know it for weaver's however soon
+// they ask: here before the wvr that made it has heard its id. An agent
+// told otherwise refuses to run (`wvr _agent`), its thread never started.
+func TestSessionKnownToItsPrograms(t *testing.T) {
+	server(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"home", "thread"} {
+		t.Run(kind, func(t *testing.T) {
+			td := t.TempDir()
+			dir := filepath.Join(td, "ids")
+			asks := mux.Spawn{Argv: []string{"/usr/bin/env", "WVR_TEST_ASKS=" + td, self, "-test.run=^TestAskingProgram$"}, Dir: "/", Keep: true}
+			if kind == "home" {
+				useSlowRex(t, filepath.Join(td, "asking"))
+				home, err := Start(dir, "demo", asks.Dir, asks.Argv)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = home.Quit() })
+			} else {
+				home, err := Start(dir, "demo", "/", []string{"/bin/sleep", "600"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = home.Quit() })
+				useSlowRex(t, filepath.Join(td, "asking"))
+				if _, _, _, err := (Fleet{Home: home}).OpenSession("demo/t", mux.NewWindow{Spawn: asks, Label: "t", Background: true}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for i := 0; ; i++ {
+				if b, err := os.ReadFile(filepath.Join(td, "told")); err == nil {
+					if got := string(b); got != "true demo" {
+						t.Errorf("a program of a new session: weaver's, and named, %q, want %q", got, "true demo")
+					}
+					return
+				}
+				if i == 100 {
+					t.Fatal("the session's program said nothing")
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		})
+	}
+}
+
+// TestAskingProgram is the program TestSessionKnownToItsPrograms starts: it
+// writes whether its session is weaver's (Chosen), and its name (FromEnv).
+func TestAskingProgram(t *testing.T) {
+	td := os.Getenv("WVR_TEST_ASKS")
+	if td == "" {
+		t.Skip("TestSessionKnownToItsPrograms runs it")
+	}
+	if err := os.WriteFile(filepath.Join(td, "asking"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(td, "ids")
+	said := fmt.Sprintf("%v %s", Chosen(dir), FromEnv(dir).Name)
+	if err := os.WriteFile(filepath.Join(td, "told.new"), []byte(said), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(td, "told.new"), filepath.Join(td, "told")); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // A program Respawn starts has its pane's number however soon it asks:
 // here before Respawn has heard which block it is in.
@@ -177,16 +260,7 @@ func TestRespawnNumber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(td, "bin")
-	if err := os.Mkdir(bin, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bin, "rex"), []byte(slowRex), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("WVR_TEST_REX", Bin())
-	t.Setenv("WVR_TEST_MARK", filepath.Join(td, "asking"))
-	t.Setenv("REX_BIN_DIR", bin)
+	useSlowRex(t, filepath.Join(td, "asking"))
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

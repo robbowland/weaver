@@ -34,7 +34,8 @@ import (
 //	               for a thread's, the session it is a thread of (its home)
 //	said/<sid>     the block of the message last shown in session sid (Say)
 //	remote-off     when weaver last said the app takes no actions
-//	lock, start    held while a number is given or moved, and while wvr
+//	lock, start    held while a number is given or moved and while a
+//	               session is made and recorded (create), and while wvr
 //	               asks whether weaver's session runs and makes it (Ensure)
 //	say            held while a message replaces the last (Say)
 //
@@ -215,6 +216,21 @@ func (r ids) session(id string) (madeSession, bool) {
 	return m, m.name != ""
 }
 
+// here is session for a program that runs in session id: weaver's record of
+// it when weaver made it, though the wvr that made it is still writing that
+// (create holds the lock till it has).
+func (r ids) here(id string) (madeSession, bool) {
+	if m, ok := r.session(id); ok {
+		return m, true
+	}
+	unlock, err := r.lock()
+	if err != nil {
+		return madeSession{}, false
+	}
+	defer unlock()
+	return r.session(id)
+}
+
 // named is the Rex session weaver made last for name.
 func (r ids) named(name string) (string, bool) {
 	id, _, ok := r.latest(func(n string) bool { return n == name })
@@ -341,7 +357,8 @@ func (r ids) write(kind, name, v string) error {
 	return files.WriteAtomic(filepath.Join(r.dir, kind, name), []byte(v+"\n"))
 }
 
-// lock is the registry's lock, held while a number is given or moved.
+// lock is the registry's lock, held while a number is given or moved and
+// while a session is made and recorded.
 func (r ids) lock() (func(), error) { return r.lockOn("lock") }
 
 // lockOn holds file name in dir locked (flock) till the func it gives is

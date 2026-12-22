@@ -1063,7 +1063,10 @@ best-effort and says nothing of failing.
   `-`): no number, neither the pane's nor one of its own, so its agent's
   last hooks, which would reset the new agent's state under the pane's
   number, reach no pane. One that fails once the block is made closes it
-  and leaves the old pane as it was, its number and all. Beside them:
+  and leaves the old pane as it was, its number and all. `create` holds
+  `rex/lock` likewise from before a session is made until its record
+  (`sessions/<id>`) is written: its programs, asking whether they are in a
+  session of weaver's however soon, wait for it (`ids.here`). Beside them:
   `in/<num>` the session a block or window is in (none for one numbered
   before weaver kept it: home's), `cmd/<num>` the argv weaver started a
   block with (Rex does not say; `Pane.Cmd`), `want/<num>` the place a

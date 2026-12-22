@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/robbowland/weaver/internal/mux"
 )
@@ -338,38 +337,21 @@ func (f Fleet) OpenWindow(w mux.NewWindow) (mux.WindowID, mux.PaneID, int, error
 // OpenSession opens a thread's session, labelled label, w its first
 // window: the window, its pane and its width.
 func (f Fleet) OpenSession(label string, w mux.NewWindow) (mux.WindowID, mux.PaneID, int, error) {
-	var out struct {
-		ID      string `json:"session_id"`
-		Windows []struct {
-			Window string   `json:"window_id"`
-			Blocks []string `json:"block_ids"`
-		} `json:"initial_windows"`
-	}
-	params := map[string]any{"label": cut(label), "initial_windows": []any{
-		map[string]any{"window_label": cut(w.Label), "layout": layout(w.Spawn, "")},
-	}}
-	if err := call("session.create", params, &out); err != nil {
-		return "", "", 0, err
-	}
-	if out.ID == "" || len(out.Windows) == 0 || len(out.Windows[0].Blocks) == 0 {
-		return "", "", 0, errors.New("rex: no session made")
-	}
-	s := f.in(out.ID)
-	if err := s.ids().made(out.ID, f.Home.Name, time.Now(), serverPID(), f.Home.ID); err != nil {
-		_ = s.Quit()
-		return "", "", 0, err
-	}
-	wn, err := s.num(out.Windows[0].Window)
+	s, window, block, err := create(f.Home.Dir, label, madeSession{name: f.Home.Name, home: f.Home.ID}, w)
 	if err != nil {
 		return "", "", 0, err
 	}
-	pn, err := s.num(out.Windows[0].Blocks[0])
+	wn, err := s.num(window)
+	if err != nil {
+		return "", "", 0, err
+	}
+	pn, err := s.num(block)
 	if err != nil {
 		return "", "", 0, err
 	}
 	_ = s.ids().note("cmd", pn, strings.Join(w.Argv, " "))
 	if !w.Background {
-		s.show(out.Windows[0].Window)
+		s.show(window)
 	}
 	return mux.WindowID(wn), mux.PaneID(pn), s.drawnCols(mux.PaneID(pn)), nil
 }
