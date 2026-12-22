@@ -84,7 +84,7 @@ func continuedIn(f, sid string) bool {
 	if _, err := fh.ReadAt(tail, st.Size()-int64(len(tail))); err != nil && err != io.EOF {
 		return false
 	}
-	for _, l := range bytes.Split(tail, []byte("\n")) {
+	for l := range bytes.SplitSeq(tail, []byte("\n")) {
 		if !bytes.Contains(l, []byte(sid)) {
 			continue
 		}

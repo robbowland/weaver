@@ -235,6 +235,18 @@ func gitDirs(root string) (gd, common string, ok bool) {
 	return gd, common, true
 }
 
+// IsMainCheckout: is dir in a repository's main checkout, the work tree
+// that holds its .git directory? A linked worktree's .git is a file, and so
+// is a submodule's. Read without running git. False outside a work tree.
+func IsMainCheckout(dir string) bool {
+	root, ok := WorkTree(dir)
+	if !ok {
+		return false
+	}
+	st, err := os.Stat(root + "/.git")
+	return err == nil && st.IsDir()
+}
+
 // Stamp is what the range of the branch in dir is worked out from, as its
 // git files say it without running git: its HEAD, the commit that names
 // (a loose ref), the repository's packed refs, and the directories its

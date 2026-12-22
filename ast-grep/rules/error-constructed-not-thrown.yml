@@ -1,0 +1,14 @@
+id: error-constructed-not-thrown
+language: Tsx
+severity: error
+message: "This error is constructed but never thrown, so the code carries on past the failure it describes."
+note: "fix: put `throw` in front of it, or `return` it if the caller expects the error as a value."
+metadata:
+  impact: correctness
+  why: 'An error created as a bare statement does nothing, so the failure path it was written for silently falls through.'
+  sources:
+    - 'oxlint oxc/missing-throw, the same check for `new Error(...)` only (run on a probe, it skipped `new TypeError`, a subclass and `new DOMException`) https://oxc.rs/docs/guide/usage/linter/rules/oxc/missing-throw.html'
+    - 'ruff useless-exception-statement (PLW0133), the Python twin: a bare `ValueError("...")` "will have no effect (unlike `raise ValueError("...")`) and is likely a mistake" https://docs.astral.sh/ruff/rules/useless-exception-statement/'
+rule:
+  kind: expression_statement
+  has: { kind: new_expression, has: { field: constructor, regex: '(Error|Exception)$' } }

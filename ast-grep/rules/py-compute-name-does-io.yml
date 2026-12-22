@@ -1,0 +1,25 @@
+id: py-compute-name-does-io
+language: Python
+severity: error
+message: "`compute` promises a value derived from its inputs with no I/O, but this function is async or does I/O, so callers can't treat it as cheap and safe to repeat."
+note: "decide: name it for the I/O, such as `fetch_` or `load_`, or pass the data in and keep `compute_` for the derivation."
+metadata:
+  tests: skip
+  impact: design
+  why: 'A caller calls a `compute` in a loop or a test without the resource, expecting a pure derivation; the hidden I/O makes it slow, flaky or failing.'
+  sources:
+    - 'skill: shared/naming-vocabulary.md "Derive a value from inputs, with no I/O"'
+    - 'Fowler, CommandQuerySeparation: "Queries: Return a result and do not change the observable state of the system (are free of side effects)." https://martinfowler.com/bliki/CommandQuerySeparation.html'
+rule:
+  kind: identifier
+  regex: '^_*compute(_|$)'
+  inside:
+    kind: function_definition
+    field: name
+    any:
+      - regex: '^async\s'
+      - has:
+          field: body
+          has:
+            stopBy: { any: [{ kind: function_definition }, { kind: lambda }, { kind: class_definition }] }
+            matches: py-io-call

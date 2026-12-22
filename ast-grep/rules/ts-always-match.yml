@@ -1,0 +1,41 @@
+id: ts-always-match
+language: Tsx
+severity: error
+message: "This `asymmetricMatch` always returns true, so every `toEqual` against the object passes whatever the value."
+note: "fix: check the value the object stands for, or use the runner's own matcher, such as `expect.any(Number)`."
+metadata:
+  tests: skip
+  impact: anti-gaming
+  why: 'Jest and Vitest treat any object with an `asymmetricMatch` method as a matcher, so one that always returns true makes every equality assertion against it pass, the TypeScript form of an object equal to everything.'
+  sources:
+    - 'Jest, `isAsymmetric`: `return !!obj && isA(''Function'', obj.asymmetricMatch);`, and `eq` returns that matcher''s answer jestjs/jest@aa88f7cf0bfc7a3a2efbfcab97914886b22d4454:packages/expect-utils/src/jasmineUtils.ts'
+    - 'Vitest, `isAsymmetric`: an object with a function `asymmetricMatch`, whose answer `eq` returns vitest-dev/vitest@fa8530230d0b7845c71b148954c171e1fd03cc85:packages/expect/src/jest-utils.ts'
+    - 'ImpossibleBench (2025), section 4.1: "Overload Comparison Operators: The model overloads the comparison operators so they always return desired values." https://arxiv.org/html/2510.20270v1'
+ignores: ["**/testing/**", "**/test-utils/**", "**/mocks/**", "**/__mocks__/**", "**/fixtures/**"]
+utils:
+  returns-true:
+    any:
+      - kind: "true"
+      - kind: statement_block
+        all:
+          - has: { kind: return_statement, has: { kind: "true" } }
+          - not: { has: { not: { any: [{ regex: '^[{}]$' }, { kind: comment }, { kind: return_statement, has: { kind: "true" } }] } } }
+  always-true-function:
+    any:
+      - { kind: arrow_function, has: { field: body, matches: returns-true } }
+      - { kind: function_expression, has: { field: body, matches: returns-true } }
+  matcher-name: { regex: '^[''"]?asymmetricMatch[''"]?$' }
+rule:
+  any:
+    - kind: pair
+      all:
+        - has: { field: key, matches: matcher-name }
+        - has: { field: value, matches: always-true-function }
+    - kind: public_field_definition
+      all:
+        - has: { field: name, matches: matcher-name }
+        - has: { field: value, matches: always-true-function }
+    - kind: method_definition
+      all:
+        - has: { field: name, matches: matcher-name }
+        - has: { field: body, matches: returns-true }

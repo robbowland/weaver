@@ -92,16 +92,14 @@ func (e *Env) focusedPane() mux.PaneID {
 	return p
 }
 
-// agentWhere is the worktree the agent in pane p is in (its state's root,
-// else its directory, else its thread's worktree); false when weaver knows
-// of no worktree it is in that is there. Its review panel opens in that worktree, so it is never a
-// guess.
+// agentWhere is the worktree the agent in pane p works in, where its review
+// panel opens: its state's root, else its directory, else its thread's
+// worktree, as the thread's review shows it (store.Thread.ReviewDir). False
+// when that is not a directory, so the panel never opens on a guess.
 func (e *Env) agentWhere(p mux.PaneID) (root string, known bool) {
-	if s, err := store.ReadState(e.StateFile(p)); err == nil {
-		root = cmp.Or(s.Root, s.Cwd)
-	} else if t, err := store.ReadThread(e.ThreadFile(p)); err == nil {
-		root = t.Worktree
-	}
+	th, _ := store.ReadThread(e.ThreadFile(p))
+	s, _ := store.ReadState(e.StateFile(p))
+	root = th.ReviewDir(cmp.Or(s.Root, s.Cwd, th.Worktree))
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		return "", false
 	}
@@ -267,9 +265,8 @@ func (e *Env) Panel(args []string) error {
 }
 
 // panelDir is where agent a's review panel looks now: the worktree the
-// agent works in (agentWhere: where it last edited, or moved to), so the
-// panel follows it into another worktree or repository; else here, where
-// the panel started.
+// agent works in (agentWhere), so the panel follows it into another
+// worktree; else here, where the panel started.
 func (e *Env) panelDir(a mux.PaneID, here string) string {
 	if a == "" {
 		return here

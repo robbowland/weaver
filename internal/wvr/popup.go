@@ -37,9 +37,9 @@ var (
 )
 
 // of is the size on a terminal cw x ch (never past its edges).
-func (z popupSize) of(cw, ch int) (int, int) {
-	w := min(max(int(float64(cw)*z.share), z.minW), z.maxW)
-	h := min(max(int(float64(ch)*z.hShare), z.minH), z.maxH)
+func (z popupSize) of(cw, ch int) (w, h int) {
+	w = min(max(int(float64(cw)*z.share), z.minW), z.maxW)
+	h = min(max(int(float64(ch)*z.hShare), z.minH), z.maxH)
 	if cw > 4 {
 		w = min(w, cw-4)
 	}

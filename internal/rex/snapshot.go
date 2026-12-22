@@ -242,7 +242,7 @@ func (w window) tiled() ([]block, map[string][]float64) {
 // of the window. A window no app has drawn yet (made behind you: its
 // terminals still Rex's 80 by 24) is as big as the active window, when an
 // app has drawn that: the app draws a session's windows at one size.
-func (sn snapshot) size(w window) (int, int) {
+func (sn snapshot) size(w window) (cols, lines int) {
 	if w.ID != sn.View.Active && !sn.drawn(w) {
 		for _, a := range sn.View.Windows {
 			if a.ID == sn.View.Active && sn.drawn(a) {
@@ -265,7 +265,7 @@ func (sn snapshot) drawn(w window) bool {
 }
 
 // ownSize is size from window w's own terminals.
-func (sn snapshot) ownSize(w window) (int, int) {
+func (sn snapshot) ownSize(w window) (cols, lines int) {
 	// A zoomed block fills the window, whatever its share of the layout
 	// says (and the others keep the sizes they had): its own size, or none.
 	if w.Zoomed != "" {
@@ -291,7 +291,7 @@ func (sn snapshot) ownSize(w window) (int, int) {
 
 // activeSize is the active window's columns and lines; 160 by 48 when
 // they are not known.
-func (sn snapshot) activeSize() (int, int) {
+func (sn snapshot) activeSize() (cols, lines int) {
 	for _, w := range sn.View.Windows {
 		if c, l := sn.size(w); w.ID == sn.View.Active && c > 0 && l > 0 {
 			return c, l

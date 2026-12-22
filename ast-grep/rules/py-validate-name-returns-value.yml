@@ -1,0 +1,27 @@
+id: py-validate-name-returns-value
+language: Python
+severity: error
+message: "`validate` promises to raise when a value is invalid and return nothing new, but this function returns a value, so a caller who ignores it may let an invalid value through."
+note: "decide: raise on invalid input and return `None`; name it `parse_` if it returns a cleaner value, or `is_valid_` if it answers yes or no; for a list of problems, raise one error that carries them."
+metadata:
+  tests: skip
+  impact: design
+  why: 'A caller of a `validate` expects an exception for bad input, so it ignores the returned errors or flag and goes on with the invalid value.'
+  sources:
+    - 'skill: shared/naming-vocabulary.md "Check a value against rules; raise when it''s invalid, and return nothing new"'
+    - 'King, Parse, don''t validate: "Really, a parser is just a function that consumes less-structured input and produces more-structured output." https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/'
+rule:
+  kind: identifier
+  regex: '^_*validate_'
+  inside:
+    kind: function_definition
+    field: name
+    has: { field: return_type, not: { regex: '^"?(None|NoReturn|Never|(Promise|Awaitable)\[None\])"?$' } }
+    not:
+      any:
+        # A decorator other than a plain wrapper may register it with a framework, as pydantic's `@field_validator` does.
+        - inside: { kind: decorated_definition, has: { kind: decorator, not: { regex: '^@(staticmethod|classmethod|property|cached_property)$' } } }
+        # Returning a parameter unchanged returns nothing new.
+        - all:
+            - has: { field: parameters, has: { stopBy: end, kind: identifier, pattern: $PARAM } }
+            - has: { field: body, has: { stopBy: end, kind: return_statement, has: { kind: identifier, pattern: $PARAM } } }

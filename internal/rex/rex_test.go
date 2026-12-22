@@ -191,8 +191,9 @@ func TestRespawnNumber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Respawn(p, mux.Spawn{Argv: []string{self, "-test.run=^TestRespawnedProgram$"},
-		Env: []string{"WVR_TEST_RESPAWNED=" + td}, Keep: true}); err != nil {
+	respawned := mux.Spawn{Argv: []string{self, "-test.run=^TestRespawnedProgram$"},
+		Env: []string{"WVR_TEST_RESPAWNED=" + td}, Keep: true}
+	if err := s.Respawn(p, respawned); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; ; i++ {
@@ -452,8 +453,9 @@ func TestKeysInPopup(t *testing.T) {
 	var out struct {
 		Blocks []string `json:"block_ids"`
 	}
-	if err := s.callS("session.new_layer", map[string]any{"bounds": []float64{0.25, 0.25, 0.5, 0.5}, "focus": true,
-		"layout": layout(mux.Spawn{Argv: []string{"/bin/sleep", "600"}}, "weaver")}, &out); err != nil || len(out.Blocks) == 0 {
+	params := map[string]any{"bounds": []float64{0.25, 0.25, 0.5, 0.5}, "focus": true,
+		"layout": layout(mux.Spawn{Argv: []string{"/bin/sleep", "600"}}, "weaver")}
+	if err := s.callS("session.new_layer", params, &out); err != nil || len(out.Blocks) == 0 {
 		t.Fatal(err, out)
 	}
 	script := keysLua(t, "/usr/bin/true", dir+"/sessions", "",
@@ -538,8 +540,9 @@ func TestKeysShiftEnter(t *testing.T) {
 		var made struct {
 			Blocks []string `json:"block_ids"`
 		}
-		if err := s.callS("session.new_layer", map[string]any{"bounds": []float64{0.25, 0.25, 0.5, 0.5}, "focus": true,
-			"layout": layout(mux.Spawn{Argv: argv}, "weaver")}, &made); err != nil || len(made.Blocks) == 0 {
+		params := map[string]any{"bounds": []float64{0.25, 0.25, 0.5, 0.5}, "focus": true,
+			"layout": layout(mux.Spawn{Argv: argv}, "weaver")}
+		if err := s.callS("session.new_layer", params, &made); err != nil || len(made.Blocks) == 0 {
 			t.Fatal(err, made)
 		}
 		return made.Blocks[0]
@@ -582,8 +585,9 @@ func TestKeysShiftEnter(t *testing.T) {
 		var r struct {
 			Handled bool `json:"handled"`
 		}
-		if err := s.callS("client.key", map[string]any{"block_id": block, "key": map[string]any{"key": "enter", "mods": "shift",
-			"consumed_mods": "", "text": "", "unshifted_codepoint": 13, "composing": false, "action": "press"}}, &r); err != nil {
+		params := map[string]any{"block_id": block, "key": map[string]any{"key": "enter", "mods": "shift",
+			"consumed_mods": "", "text": "", "unshifted_codepoint": 13, "composing": false, "action": "press"}}
+		if err := s.callS("client.key", params, &r); err != nil {
 			t.Fatal(err)
 		}
 		return r.Handled

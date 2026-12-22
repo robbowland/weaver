@@ -115,13 +115,13 @@ func age(s int64) string {
 }
 
 // ttySize is the terminal's rows and columns, from /dev/tty.
-func ttySize() (int, int, bool) {
+func ttySize() (rows, cols int, ok bool) {
 	f, err := os.Open("/dev/tty")
 	if err != nil {
 		return 0, 0, false
 	}
 	defer func() { _ = f.Close() }()
-	cols, rows, err := term.GetSize(int(f.Fd()))
+	cols, rows, err = term.GetSize(int(f.Fd()))
 	if err != nil || rows == 0 || cols == 0 {
 		return 0, 0, false
 	}
@@ -131,7 +131,7 @@ func ttySize() (int, int, bool) {
 // lsSize is the dashboard's size, columns and lines:
 // fzf's, which inside its border (border=true) is 4 columns and 2 lines
 // short of the pane; else the terminal's.
-func lsSize() (int, int) {
+func lsSize() (cols, lines int) {
 	c, ok1 := cli.EnvInt("FZF_COLUMNS")
 	l, ok2 := cli.EnvInt("FZF_LINES")
 	if !ok1 || !ok2 {

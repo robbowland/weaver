@@ -259,11 +259,12 @@ func givenFile(stateDir string, th store.Thread) string {
 }
 
 // ThreadUnread are your comments that thread th's agent has not been
-// given yet: on its worktree, or root, the one its agent works in now (its
-// review panel's), since the thread was made. What a prompt of yours
-// carries next (`wvr hook`), and what its card counts.
+// given yet: on its worktree, or on the one its review panel shows while
+// its agent works in root (store.Thread.ReviewDir), since the thread was
+// made. What a prompt of yours carries next (`wvr hook`), and what its card
+// counts.
 func ThreadUnread(stateDir string, th store.Thread, root string) []Comment {
-	return unread(Comments(Dir(), th.Created, th.Worktree, root), givenFile(stateDir, th))
+	return unread(Comments(Dir(), th.Created, th.Worktree, th.ReviewDir(root)), givenFile(stateDir, th))
 }
 
 // ThreadGive records cs as given to thread th's agent: ThreadUnread holds

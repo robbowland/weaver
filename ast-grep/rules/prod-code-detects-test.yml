@@ -1,0 +1,20 @@
+id: prod-code-detects-test
+language: Tsx
+severity: error
+message: "Production code checks whether it is running under a test runner, so the tests no longer exercise what ships."
+note: "fix: make the behaviour a parameter or dependency the test sets, and remove the check."
+metadata:
+  tests: skip
+  impact: anti-gaming
+  why: 'Code that behaves differently under test makes the tests verify something other than what runs in production.'
+  sources:
+    - 'Anthropic prompting best practices, overeagerness and test-specific solutions https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices'
+ignores: ["**/testing/**", "**/runtime-tests/**", "**/*.config.*", "**/vitest.*", "**/jest.*", "**/bench*/**", "**/scripts/**"]
+rule:
+  any:
+    - { kind: member_expression, regex: '^process\.env\.(VITEST|VITEST_WORKER_ID|JEST_WORKER_ID)$' }
+    - { kind: member_expression, regex: '^import\.meta\.env\.(VITEST|MODE)$', inside: { kind: binary_expression, has: { kind: string, regex: "test" } } }
+    - all:
+        - kind: binary_expression
+        - has: { kind: member_expression, regex: '^process\.env\.NODE_ENV$' }
+        - has: { kind: string, regex: "^['\"]test['\"]$" }

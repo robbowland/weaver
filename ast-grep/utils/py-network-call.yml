@@ -1,0 +1,46 @@
+# An outgoing network request, or a new HTTP client that makes them.
+id: py-network-call
+language: Python
+utils:
+  request-function:
+    regex: '^(get|post|put|patch|delete|head|options|request|stream|urlopen|Client|AsyncClient|Session)$'
+  http-module:
+    regex: '^(requests|httpx)$'
+rule:
+  not: { matches: py-bound-by-function }  # an effect the caller passed in
+  any:
+    - pattern: urllib.request.urlopen($$$)
+    # requests.get(...) or httpx.AsyncClient(...) where the file imports the package, under its name or an alias;
+    # a local variable named `requests` holds no HTTP client.
+    - all:
+        - pattern: $M.$F($$$)
+        - has: { field: function, has: { field: attribute, matches: request-function } }
+        - inside:
+            kind: module
+            stopBy: end
+            has:
+              # See Note [Searching only statement holders for an import] in utils/py-clock-read.yml.
+              stopBy: &statement-holders
+                not:
+                  any: [{ kind: module }, { kind: block }, { kind: function_definition }, { kind: class_definition },
+                        { kind: decorated_definition }, { kind: if_statement }, { kind: elif_clause },
+                        { kind: else_clause }, { kind: for_statement }, { kind: while_statement },
+                        { kind: try_statement }, { kind: except_clause }, { kind: finally_clause },
+                        { kind: with_statement }, { kind: match_statement }, { kind: case_clause }, { kind: ERROR }]
+              kind: import_statement
+              any:
+                - has: { kind: dotted_name, pattern: $M, matches: http-module }
+                - has: { kind: aliased_import, all: [{ has: { field: name, matches: http-module } }, { has: { field: alias, pattern: $M } }] }
+    # AsyncClient() after `from httpx import AsyncClient`, or open() after `from urllib.request import urlopen as open`
+    - all:
+        - pattern: $F($$$)
+        - inside:
+            kind: module
+            stopBy: end
+            has:
+              stopBy: *statement-holders
+              kind: import_from_statement
+              has: { field: module_name, regex: '^(requests|httpx|urllib\.request)$' }
+              any:
+                - has: { kind: dotted_name, not: { nthChild: 1 }, pattern: $F, matches: request-function }
+                - has: { kind: aliased_import, all: [{ has: { field: name, matches: request-function } }, { has: { field: alias, pattern: $F } }] }

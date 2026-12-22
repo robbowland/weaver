@@ -1,0 +1,44 @@
+id: state-slot-keyed-by-id
+language: Tsx
+severity: error
+message: "`$S` keeps state for one `$K` at a time and checks it against the current one, so switching to another entity and back loses it, and work that finishes after a switch can land on the wrong entity."
+note: "fix: give the component a `key` from `$K` so its own state resets with the entity, and keep state that must outlive the component on the entity's record in a store keyed by `$K`."
+metadata:
+  tests: skip
+  impact: design
+  why: 'React keeps a component''s state while it stays at the same position, so state tagged with the id it belongs to is a single slot shared by every entity the component shows.'
+  sources:
+    - 'skill: react-style/SKILL.md "Give the component a `key` from the entity so its own state resets with it, and keep state that must outlive the component on the entity''s record in a store keyed by the entity."'
+    - 'React, Preserving and Resetting State: resetting state at the same position with a `key` https://react.dev/learn/preserving-and-resetting-state#resetting-state-at-the-same-position'
+utils:
+  component-or-hook:
+    any:
+      - { kind: function_declaration, has: { field: name, regex: '^([A-Z]|use[A-Z])' } }
+      - all:
+          - any: [{ kind: arrow_function }, { kind: function_expression }]
+          - inside: { kind: variable_declarator, has: { field: name, regex: '^([A-Z]|use[A-Z])' } }
+  # `slot.threadId` on one side and `threadId` on the other, as `slot?.threadId === threadId` reads.
+  slot-field-against-id:
+    any:
+      - all:
+          - has: { field: left, kind: member_expression, all: [{ has: { field: property, pattern: $K } }, { has: { field: object, kind: identifier, pattern: $S } }] }
+          - has: { field: right, kind: identifier, pattern: $K }
+      - all:
+          - has: { field: right, kind: member_expression, all: [{ has: { field: property, pattern: $K } }, { has: { field: object, kind: identifier, pattern: $S } }] }
+          - has: { field: left, kind: identifier, pattern: $K }
+rule:
+  kind: binary_expression
+  regex: '[!=]=='
+  all:
+    - matches: slot-field-against-id
+    # The id is the component's or Hook's own prop or parameter, and the slot is its state; a callback's own
+    # parameter, as in `items.filter(({ id }) => id !== created.id)`, is not, nor is a name in the props type,
+    # as in `onRead?: (chatId: string) => void`.
+    - inside:
+        stopBy: end
+        matches: component-or-hook
+        all:
+          - has: { field: parameters, has: { stopBy: end, any: [{ kind: shorthand_property_identifier_pattern }, { kind: identifier }], pattern: $K, not: { inside: { stopBy: end, kind: type_annotation } } } }
+          - has: { stopBy: end, kind: variable_declarator, all: [{ has: { field: name, kind: array_pattern, has: { nthChild: 1, pattern: $S } } }, { has: { field: value, regex: '^(React\.)?use(State|Reducer)\b' } }] }
+constraints:
+  K: { regex: '(^id|Id|ID)$' }

@@ -9,8 +9,9 @@ import (
 // What the hook reads of its input.
 func TestHookInput(t *testing.T) {
 	var in Input
-	if err := jsonx.Decode([]byte(`{"hook_event_name":"PostToolUse","cwd":"/r","tool_name":"Edit",
-		"tool_input":{"file_path":"a/b.go"},"error":{"code":1},"task_id":7,"is_interrupt":"yes"}`), &in); err != nil {
+	event := `{"hook_event_name":"PostToolUse","cwd":"/r","tool_name":"Edit",
+		"tool_input":{"file_path":"a/b.go"},"error":{"code":1},"task_id":7,"is_interrupt":"yes"}`
+	if err := jsonx.Decode([]byte(event), &in); err != nil {
 		t.Fatal(err)
 	}
 	if got := in.EditFile(); got != "/r/a/b.go" {

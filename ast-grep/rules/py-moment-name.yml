@@ -1,0 +1,29 @@
+id: py-moment-name
+language: Python
+severity: error
+message: "The naming vocabulary names a moment `..._at` and a calendar date `..._date`; this name ends the other way for its declared type, a `datetime` named `_date` or `_time`, or a `date` named `_at`."
+note: "fix: name a `datetime` `..._at`, such as `created_at`, and a `date` `..._date`, such as `due_date`."
+metadata:
+  tests: skip
+  impact: clarity
+  why: 'The suffix tells a reader whether the value has a time of day and a time zone before they read its type.'
+  sources:
+    - 'skill: shared/naming-vocabulary.md "| Moment | `created_at`, `expires_at`, `deadline` | `createdAt` | `created`, `creation_time` |"'
+    - 'Rails Guides, Active Record Migrations: "The timestamps macro adds two columns, created_at and updated_at." https://guides.rubyonrails.org/active_record_migrations.html'
+utils:
+  # A parameter, a parameter with a default, or an annotated variable or field, with its declared type.
+  declared-as-datetime:
+    any:
+      - inside: { kind: typed_parameter, has: { field: type, regex: '^(Optional\[)?(datetime\.)?datetime(\]|\s*\|\s*None)?$' } }
+      - inside: { kind: typed_default_parameter, field: name, has: { field: type, regex: '^(Optional\[)?(datetime\.)?datetime(\]|\s*\|\s*None)?$' } }
+      - inside: { kind: assignment, field: left, has: { field: type, regex: '^(Optional\[)?(datetime\.)?datetime(\]|\s*\|\s*None)?$' } }
+  declared-as-date:
+    any:
+      - inside: { kind: typed_parameter, has: { field: type, regex: '^(Optional\[)?(datetime\.)?date(\]|\s*\|\s*None)?$' } }
+      - inside: { kind: typed_default_parameter, field: name, has: { field: type, regex: '^(Optional\[)?(datetime\.)?date(\]|\s*\|\s*None)?$' } }
+      - inside: { kind: assignment, field: left, has: { field: type, regex: '^(Optional\[)?(datetime\.)?date(\]|\s*\|\s*None)?$' } }
+rule:
+  kind: identifier
+  any:
+    - all: [{ regex: '_(date|time)$' }, { matches: declared-as-datetime }]
+    - all: [{ regex: '_at$' }, { matches: declared-as-date }]

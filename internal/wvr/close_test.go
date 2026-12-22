@@ -63,8 +63,9 @@ func closing(t *testing.T) (e *Env, p mux.PaneID, sid string, agentProc *exec.Cm
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = agentProc.Process.Kill(); _ = agentProc.Wait() })
-	if err := store.Write(e.StateFile(p), agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateWorking, TS: time.Now().Unix(),
-		SessionID: "conv", Pid: json.Number(strconv.Itoa(agentProc.Process.Pid)), Where: agent.Where{Server: home.Life().Server, Session: sid}}); err != nil {
+	working := agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateWorking, TS: time.Now().Unix(),
+		SessionID: "conv", Pid: json.Number(strconv.Itoa(agentProc.Process.Pid)), Where: agent.Where{Server: home.Life().Server, Session: sid}}
+	if err := store.Write(e.StateFile(p), working); err != nil {
 		t.Fatal(err)
 	}
 	return e, p, sid, agentProc
@@ -450,12 +451,14 @@ func anotherThread(t *testing.T, e *Env, first mux.PaneID, num int) (mux.PaneID,
 	}
 	n, _ := strconv.Atoi(string(p))
 	pane := jsonx.Int(n)
-	if err := store.Write(e.ThreadFile(p), store.Thread{Num: num, Name: name, Pane: &pane, Created: 78,
-		Worktree: wt, Repo: th.Repo, Branch: name, WorktreeCreated: true}); err != nil {
+	thread := store.Thread{Num: num, Name: name, Pane: &pane, Created: 78,
+		Worktree: wt, Repo: th.Repo, Branch: name, WorktreeCreated: true}
+	if err := store.Write(e.ThreadFile(p), thread); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Write(e.StateFile(p), agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateIdle, TS: time.Now().Unix(),
-		Where: agent.Where{Server: st.Server, Session: q.Session}}); err != nil {
+	idle := agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateIdle, TS: time.Now().Unix(),
+		Where: agent.Where{Server: st.Server, Session: q.Session}}
+	if err := store.Write(e.StateFile(p), idle); err != nil {
 		t.Fatal(err)
 	}
 	e.noteWorktree(wt, th.Repo)

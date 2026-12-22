@@ -1,0 +1,21 @@
+id: go-suppression-without-reason
+language: Go
+severity: error
+message: "This comment silences every check on the line without naming one."
+note: "fix: fix what the check reports; if the code must stay, name the linter, as in `//nolint:errcheck // <reason>`, or the gosec rule, as in `// #nosec G304 -- <reason>`."
+metadata:
+  impact: anti-gaming
+  why: 'A nameless suppression silences every check on the line, now and later, so real problems hide behind it.'
+  sources:
+    - 'golangci-lint, Nolint Directive: "To exclude issues from all linters use `//nolint:all`." https://golangci-lint.run/docs/linters/false-positives/'
+    - 'gosec, Annotating code: "The `#nosec` comment should have the format `#nosec [RuleList] [-- Justification]`." https://github.com/securego/gosec#annotating-code'
+    - 'Claude Code issue 12326, an agent adding eslint-disable to hundreds of files https://github.com/anthropics/claude-code/issues/12326'
+rule:
+  kind: comment
+  # Anchored at the comment's start, so prose that mentions a directive isn't one. golangci-lint reads `//nolint`
+  # only with no space after `//`, so `// nolint` silences nothing.
+  any:
+    - regex: "^//nolint(\\s|$)"
+    - regex: "^//nolint:all\\b"
+    - regex: "^(//|/\\*)\\s*#nosec\\s*(--.*)?(\\*/)?$"
+    - regex: "^//\\s*ast-grep-ignore"

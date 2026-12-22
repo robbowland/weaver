@@ -1,0 +1,25 @@
+id: react-hooks-rule-suppressed
+language: Tsx
+severity: error
+message: "This comment suppresses a Rules of React check, which hides a real dependency or purity bug."
+note: "fix: change the code so the rule passes, for example move the value inside the Effect, use an Effect Event, or derive it during render."
+metadata:
+  impact: anti-gaming
+  why: 'A suppressed hooks rule leaves a stale-closure or ordering bug in place, and React Compiler skips the whole component.'
+  sources:
+    - 'skill: react-style/SKILL.md "Never suppress the exhaustive-dependencies rule"'
+    - 'react.dev, Removing Effect dependencies: change the code rather than suppressing the linter https://react.dev/learn/removing-effect-dependencies'
+rule:
+  kind: comment
+  # A disable directive naming the rule before any ` -- ` description (oxlint also honours a bare rule name, as in
+  # `oxlint-disable-next-line exhaustive-deps`), an inline config that turns it off, or Biome's ignore comment.
+  # Only exhaustive-deps and rules-of-hooks: react-hooks/incompatible-library, for one, reports a library that
+  # React Compiler can't memoize, not a bug in this code. rules-of-hooks takes a class method named `use...`
+  # for a hook called in a class component, so a suppression inside a class body is left to review.
+  any:
+    - regex: "(eslint|oxlint)-disable(-next-line|-line)?\\s([^-\\n]|-[^-\\n])*\\bexhaustive-deps\\b"
+    - all:
+        - regex: "(eslint|oxlint)-disable(-next-line|-line)?\\s([^-\\n]|-[^-\\n])*\\brules-of-hooks\\b"
+        - not: { inside: { kind: class_body, stopBy: end } }
+    - regex: "/\\*\\s*eslint\\s[^\\n]*(react-hooks|react)/(exhaustive-deps|rules-of-hooks)[\"']?\\s*:\\s*[\"'\\[]*(off|0)\\b"
+    - regex: "biome-ignore[^\\n]*lint/correctness/(useExhaustiveDependencies|useHookAtTopLevel)"

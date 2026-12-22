@@ -1,0 +1,30 @@
+id: py-sync-runner-inside-async
+language: Python
+severity: error
+message: "This coroutine starts or blocks on an event loop: asyncio.run raises inside a running loop, and run_sync blocks the loop it runs on."
+note: "fix: await the coroutine (`await main()`, `await agent.run(...)`) instead."
+metadata:
+  tests: skip
+  impact: correctness
+  why: 'Starting or blocking on an event loop from code already running on one either raises or stalls every other task on that loop.'
+  sources:
+    - 'Python docs, asyncio.run: "This function cannot be called when another asyncio event loop is running in the same thread." https://docs.python.org/3/library/asyncio-runner.html#asyncio.run'
+    - 'skill: pydantic-ai-style/SKILL.md "or call `run_sync()` from async application code."'
+# Tests call run_sync inside a loop on purpose, to check that it raises or to run a workflow
+# that does: all 5 hits over the round-10 Python corpora were in tests.
+rule:
+  kind: call
+  has:
+    field: function
+    regex: '^(asyncio\.run|[\w.]+\.run_sync|run_sync)$'
+  not:
+    any:
+      - has: { field: function, regex: '(to_thread|from_thread)\.run_sync$' }  # anyio and trio's thread bridges
+      - inside: { kind: await }  # an awaited run_sync is a coroutine, so it doesn't block
+  inside:
+    kind: function_definition
+    regex: '^async\s'
+    stopBy:
+      any:
+        - kind: function_definition
+        - kind: lambda

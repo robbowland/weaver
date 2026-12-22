@@ -1,0 +1,24 @@
+id: py-test-raises-several-statements
+language: Python
+severity: error
+message: "This `pytest.raises` block holds more than one statement, so the expected exception can come from a line other than the call under test, and the test passes for the wrong reason."
+note: "fix: move the set-up above the block and keep only the call that should raise inside it; check the exception through `excinfo` after the block."
+metadata:
+  tests: only
+  impact: anti-gaming
+  why: 'A test passes as soon as any line in the block raises the expected exception, so set-up that raises it hides a call under test that no longer does.'
+  sources:
+    - 'ruff pytest-raises-with-multiple-statements (PT012): "it can lead to the test passing when it actually should fail" https://docs.astral.sh/ruff/rules/pytest-raises-with-multiple-statements/'
+    - 'pytest reference, pytest.raises: "the exception raised *must* be the final line in the scope of the context manager. Lines of code after that, within the scope of the context manager will not be executed." https://docs.pytest.org/en/stable/reference/reference.html#pytest-raises'
+# Narrower than ruff PT012, which also reports a single `if`/`else` choosing one call per
+# branch and every `pytest.warns` block, whose later lines still run. A block that raises
+# the exception itself tests the context manager around it, so it is left alone.
+rule:
+  kind: with_statement
+  all:
+    - has: { kind: with_clause, has: { stopBy: end, kind: call, has: { field: function, regex: "^pytest\\.raises$" } } }
+    - has:
+        field: body
+        all:
+          - has: { nthChild: { position: 2, ofRule: { not: { kind: comment } } } }
+          - not: { has: { kind: raise_statement } }

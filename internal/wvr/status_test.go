@@ -72,9 +72,10 @@ func TestStatusOutsideTheSession(t *testing.T) {
 	}
 	// An agent that needs you, in home's pane.
 	n, _ := strconv.Atoi(string(ps[0].ID))
-	if err := store.Write(e.StateDir+"/"+rex.Key("demo")+"_"+string(ps[0].ID)+".json", agent.Record{Pane: jsonx.Int(n), Agent: agent.Claude,
+	needsYou := agent.Record{Pane: jsonx.Int(n), Agent: agent.Claude,
 		State: agent.StateNeedsYou, TS: time.Now().Unix(), Pid: json.Number(strconv.Itoa(os.Getpid())),
-		Where: agent.Where{Server: home.Life().Server, Session: home.ID}}); err != nil {
+		Where: agent.Where{Server: home.Life().Server, Session: home.ID}}
+	if err := store.Write(e.StateDir+"/"+rex.Key("demo")+"_"+string(ps[0].ID)+".json", needsYou); err != nil {
 		t.Fatal(err)
 	}
 	var serr error

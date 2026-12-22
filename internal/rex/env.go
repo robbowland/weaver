@@ -348,9 +348,10 @@ func Start(dir, name, here string, home []string) (Session, error) {
 			Window string `json:"window_id"`
 		} `json:"initial_windows"`
 	}
-	if err := call("session.create", map[string]any{"label": cut(name), "initial_windows": []any{
+	params := map[string]any{"label": cut(name), "initial_windows": []any{
 		map[string]any{"window_label": mux.HomeName, "layout": layout(mux.Spawn{Argv: home, Dir: here}, "")},
-	}}, &out); err != nil {
+	}}
+	if err := call("session.create", params, &out); err != nil {
 		return Session{}, err
 	}
 	if out.ID == "" || len(out.Windows) == 0 {

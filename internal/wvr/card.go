@@ -322,7 +322,7 @@ func (e *Env) Preview(args []string) string {
 // signal takes: #45 and how it stands (draft, its checks, its review), or
 // merged and closed alone; merged as git alone says, the branch it merged
 // into. "" for none.
-func prLine(pr threadPR) (string, string) {
+func prLine(pr threadPR) (text, colour string) {
 	num := ""
 	if pr.Num > 0 {
 		num = "#" + strconv.Itoa(pr.Num) + " · "

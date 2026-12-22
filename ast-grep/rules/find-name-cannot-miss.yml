@@ -1,0 +1,34 @@
+id: find-name-cannot-miss
+language: Tsx
+severity: error
+message: "`find` promises one item that may be missing, returning `undefined` when it is, but this function's return type can't be `undefined`."
+note: "decide: name it for what it does: `get` if it throws when the item is missing, `list` or `search` if it returns several, `compute` if it derives a value; or add `| undefined` if it can miss."
+metadata:
+  # Test fakes keep the names an interface fixes.
+  tests: skip
+  impact: design
+  why: 'Callers of a `find` handle a miss: when it never returns `undefined` they write checks that can''t fire, and when it throws instead they don''t catch it.'
+  sources:
+    - 'skill: shared/naming-vocabulary.md "Return one item that may not exist, or `None` (`undefined` in TypeScript)"'
+    - 'MDN, Array.prototype.find(): "If no values satisfy the testing function, undefined is returned." https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/find'
+utils:
+  cannot-miss:
+    kind: type_annotation
+    not:
+      any:
+        - matches: may-be-absent
+        # `any` and `unknown` may hold undefined, and a `number` is an index whose miss is -1, as `findIndex` returns.
+        - regex: '^:\s*(Promise<\s*)?(void|any|unknown|never|number)\s*>?$'
+        # An option or result type carries the miss itself.
+        - regex: '\b(Option|Maybe|Either|TaskOption|TaskEither|Result)\b'
+rule:
+  any: [{ kind: identifier }, { kind: property_identifier }]
+  regex: '^_?find[A-Z]'
+  # `findAll` is the list row's word, and a name with `OrThrow`, `OrFail` or `OrCreate` says what happens on a miss.
+  not: { regex: '^_?findAll([A-Z]|$)|Or(Throw|Fail|Create)' }
+  inside:
+    field: name
+    not: { has: { kind: override_modifier } }
+    any:
+      - has: { field: return_type, matches: cannot-miss }
+      - has: { field: value, has: { field: return_type, matches: cannot-miss } }

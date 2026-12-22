@@ -1,0 +1,20 @@
+id: py-suppression-without-reason
+language: Python
+severity: error
+message: "This comment silences every check on the line without naming one."
+note: "fix: fix what the check reports; if the code must stay, name the rule, as in `# noqa: E501` or `# type: ignore[arg-type]`."
+metadata:
+  impact: anti-gaming
+  why: 'A nameless suppression silences every check on the line, now and later, so real problems hide behind it.'
+  sources:
+    - 'ruff PGH004 blanket-noqa, "Suppressing all diagnostics can hide issues in the code" https://docs.astral.sh/ruff/rules/blanket-noqa/'
+    - 'ruff PGH003 blanket-type-ignore https://docs.astral.sh/ruff/rules/blanket-type-ignore/'
+    - 'Claude Code issue 12326, an agent adding eslint-disable to hundreds of files https://github.com/anthropics/claude-code/issues/12326'
+rule:
+  kind: comment
+  # Anchored at the comment's start, so prose that mentions a directive isn't one.
+  any:
+    - all: [{ regex: "^#\\s*noqa" }, { not: { regex: "noqa:\\s*[A-Z]+[0-9]" } }]
+    - all: [{ regex: "^#\\s*type:\\s*ignore" }, { not: { regex: "type:\\s*ignore\\[" } }]
+    - all: [{ regex: "^#\\s*pyright:\\s*ignore" }, { not: { regex: "pyright:\\s*ignore\\[" } }]
+    - regex: "^#\\s*ast-grep-ignore"

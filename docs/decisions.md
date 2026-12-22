@@ -345,6 +345,25 @@ can supersede an earlier one, and says so.
   each session's comments, so a prompt with none costs 0.03 ms, where a
   tuicr process would cost milliseconds. Only your prompts carry them, to
   the thread's own agent: a helper beside it works for that agent.
+- 2026-12-15: The review panel never follows its agent into a
+  repository's main checkout other than its thread's own (Rob chose it),
+  narrowing 2026-11-18's following. Agents commit notes on main in a notes
+  repository's main checkout in passing, and four panels followed them
+  there: each showed that checkout's uncommitted changes, hundreds of
+  files and none of them its agent's, and each commit to main started all
+  four again at once, about 5 CPU-minutes of tuicr apiece. `agentWhere`
+  gives the thread's worktree in its place, not the agent's directory,
+  which can be a subdirectory of it and would review it against the
+  default branch. The comments a prompt carries to the agent follow the
+  same rule (`store.Thread.ReviewDir`), so a main checkout's are never
+  another thread's. A main checkout is one whose `.git` is a directory, so
+  a submodule's checkout is still followed, and so is the default branch's
+  worktree in a `.bare` layout. Not following a checkout on its
+  default branch was weighed and dropped: weaver's default-branch helpers
+  run git, once a second for every panel whose agent is elsewhere, where a
+  main checkout is told from its `.git` alone. An agent at work in a main
+  checkout on a branch of its own is no longer followed; weaver's skill
+  has it make a worktree.
 
 ## Holding threads
 

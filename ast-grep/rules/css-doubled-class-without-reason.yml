@@ -1,0 +1,31 @@
+id: css-doubled-class-without-reason
+language: Css
+severity: error
+message: "This selector names one class twice in a compound, which adds specificity without changing what it matches, and no comment says which rule it has to beat."
+note: "fix: give the selector the specificity of the rule it overrides and drop the repeated class, or name that rule in a comment in this rule or above it."
+metadata:
+  impact: design
+  why: 'A repeated class only raises specificity, so the next rule that must win stacks further, and once the rule it beat is gone nothing shows that the extra weight can go.'
+  sources:
+    - 'skill: shared/css-overrides.md "Extra specificity is a selector''s internal detail, not a contract"'
+    - 'skill: shared/css-overrides.md "cut the selector to the specificity its remaining declarations need"'
+# A compound whose last class also appears earlier in it, as `.a.a`, `.a.b.a` or a nested `&.a.a`. A class inside a
+# pseudo-class's arguments, as in `.open:has(.card).card`, can name another element, so the search stops there. A
+# reason is a comment in the rule, directly above it, or at the top level of the file naming specificity. A Svelte
+# scoping class is the compiler's, doubled to outrank the component's own styles.
+rule:
+  kind: class_selector
+  all:
+    - has: { kind: class_name, pattern: $CLASS }
+    - has: { kind: class_selector, stopBy: { kind: arguments }, has: { kind: class_name, pattern: $CLASS } }
+  not:
+    any:
+      - inside:
+          kind: selectors
+          stopBy: end
+          inside:
+            kind: rule_set
+            any: [{ follows: { matches: css-reason-comment } }, { has: { kind: block, has: { matches: css-reason-comment } } }]
+      - inside: { kind: stylesheet, stopBy: end, has: { matches: css-reason-comment, regex: '(?i)specificity' } }
+constraints:
+  CLASS: { not: { regex: '^svelte-' } }

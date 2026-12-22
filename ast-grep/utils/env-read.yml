@@ -1,0 +1,8 @@
+# A read of the process environment.
+id: env-read
+language: Tsx
+rule:
+  not: { matches: bound-by-function }  # an effect the caller passed in
+  any:
+    - pattern: process.env
+    - pattern: import.meta.env

@@ -1,0 +1,60 @@
+id: py-sql-value-interpolated
+language: Python
+severity: error
+message: "This query writes a value into the SQL text, so a crafted value can change what the query does (SQL injection)."
+note: "fix: put a placeholder where the value goes and pass the value separately, as in `cur.execute(\"SELECT * FROM t WHERE id = %s\", (user_id,))`; DDL takes no parameters, so quote the value with the driver there, as in psycopg's `sql.Literal`."
+metadata:
+  tests: skip
+  impact: correctness
+  why: 'A value formatted into SQL text can carry SQL of its own, so whoever controls the value controls the query.'
+  sources:
+    - 'psycopg 2, Passing parameters to SQL queries: "Never, never, NEVER use Python string concatenation (+) or string parameters interpolation (%) to pass variables to a SQL query string." https://www.psycopg.org/docs/usage.html'
+    - 'Django, Performing raw SQL queries: "Do not use string formatting on raw queries or quote placeholders in your SQL strings!" https://docs.djangoproject.com/en/5.2/topics/db/sql/'
+    - 'SQLAlchemy 2.0 tutorial, Sending Parameters: "a parameter should always be used" https://docs.sqlalchemy.org/en/20/tutorial/dbapi_transactions.html'
+# Tests build throwaway schemas from trusted values.
+# Only a value position counts: right after a comparison or LIKE, or inside a quoted
+# literal. Interpolated table and column names are left alone, since they are
+# usually trusted identifiers, and so are constants, PRAGMA and SET, whose values
+# can't be bound, and a sequence name quoted for nextval, currval or setval. SQL in a class
+# body, such as a partial index in `__table_args__`, runs at import, before any request.
+utils:
+  value-before:
+    kind: string_content
+    regex: "(?i)(?:[=<>]\\s*|\\blike\\s+|'%?)$"
+    not: { regex: "(?i)\\b(?:nextval|currval|setval)\\('$" }
+  not-config-statement: { not: { has: { kind: string_content, nthChild: 2, regex: "(?i)^\\s*(pragma|set|reset|show)\\b" } } }
+rule:
+  kind: call
+  all:
+    - not: { inside: { kind: class_definition, stopBy: { kind: function_definition } } }
+    - has:
+        field: function
+        any:
+          - { kind: attribute, has: { field: attribute, regex: "^(execute|executemany|executescript|raw)$" } }
+          - { kind: identifier, regex: "^(text|RawSQL)$" }
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          any:
+            - kind: string
+              matches: not-config-statement
+              has:
+                kind: interpolation
+                not: { regex: "^\\{(?:\\w+\\.)*[A-Z][A-Z0-9_]*\\}$" }
+                follows: { matches: value-before }
+            - kind: binary_operator
+              all:
+                - has: { field: operator, regex: "^%$" }
+                - has: { field: left, kind: string, has: { kind: string_content, regex: "(?i)(?:[=<>]\\s*|\\blike\\s+|'%?)%[sd]" } }
+            - kind: binary_operator
+              all:
+                - has: { field: operator, regex: "^\\+$" }
+                - has: { stopBy: end, matches: value-before }
+            - kind: call
+              has:
+                field: function
+                kind: attribute
+                all:
+                  - has: { field: object, kind: string, has: { kind: string_content, regex: "(?i)(?:[=<>]\\s*|\\blike\\s+|'%?)\\{\\w*\\}" } }
+                  - has: { field: attribute, regex: "^format$" }

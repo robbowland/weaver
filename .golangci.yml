@@ -12,6 +12,12 @@ linters:
     - revive
     - staticcheck
     - unused
+    # Rob's rules, from jig's catalog (jig rules golangci-lint), each right on at least 9 in
+    # 10 of its judged hits.
+    - intrange
+    - modernize
+    - nestif
+    - usestdlibvars
   settings:
     # Unchecked: output to the terminal, removing what may already be gone,
     # setting an environment variable (which fails only on a name with = or
@@ -36,6 +42,18 @@ linters:
     # A ceiling that comes down as the big functions split.
     gocyclo:
       min-complexity: 115
+    modernize:
+      # Their wrong hits: short bounded string building, a decode-only struct and grouped
+      # embedded fields; intrange holds rangeint's rule.
+      disable:
+        - stringsbuilder
+        - omitzero
+        - embedlit
+        - rangeint
+    nestif:
+      # Every hit at 10 or more was a block to move into a function; at the default of 5,
+      # 8 of 20 were, the rest short branches that read plainly.
+      min-complexity: 10
     revive:
       rules:
         - name: blank-imports
@@ -54,6 +72,12 @@ linters:
         - name: redefines-builtin-id
         - name: superfluous-else
         - name: unused-parameter
+        # Unnamed results of one type, such as (string, bool, bool), whose order only the
+        # prose gives.
+        - name: confusing-results
+        # An if-init statement wrapped over lines, which hides its condition at the body's
+        # indent.
+        - name: multiline-if-init
 
 formatters:
   enable:

@@ -1,0 +1,23 @@
+id: agent-turn-limit-disabled
+language: Tsx
+severity: error
+message: "`maxTurns: null` turns off the agent's turn limit, so one run can loop and spend without bound."
+note: "fix: pass a turn limit sized to the task, as in `maxTurns: 20`, and handle `MaxTurnsExceededError`."
+metadata:
+  tests: skip
+  impact: correctness
+  why: 'An agent loop with no stop keeps calling the model while it is confused, spending money and time without bound.'
+  sources:
+    - 'OpenAI Agents SDK for TypeScript, @openai/agents-core 0.23.1: `DEFAULT_MAX_TURNS = 10`, run options `maxTurns?: number | null`, and runState "Allows null maxTurns to persist runs without a turn limit." https://www.npmjs.com/package/@openai/agents-core'
+    - 'Anthropic, Building effective agents: "it’s also common to include stopping conditions (such as a maximum number of iterations) to maintain control." https://www.anthropic.com/research/building-effective-agents'
+    - 'skill: pydantic-ai-style/SKILL.md "Do not permit unbounded agent/tool loops"'
+# Only in modules that import the SDK, since `maxTurns` is a common name. Tests define throwaway agents.
+rule:
+  kind: pair
+  all:
+    - has: { field: key, regex: "^[\"']?maxTurns[\"']?$" }
+    - has: { field: value, kind: "null" }
+    - inside:
+        stopBy: end
+        kind: program
+        has: { kind: import_statement, regex: "['\"]@openai/agents(?:-core)?['\"]" }

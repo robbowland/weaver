@@ -260,7 +260,7 @@ const ended = "-"
 // cursors are the cursors of section s's searches, its own and its second
 // one's, in after, the section's: a section with a second search pages
 // both, its cursor the pair (ended for one at its end).
-func (s Section) cursors(after string) (string, string) {
+func (s Section) cursors(after string) (own, second string) {
 	if s.Also == "" || after == "" {
 		return after, ""
 	}
@@ -466,7 +466,7 @@ func Parse(k Kind, s Section, b []byte) (Result, error) {
 // aliased ones in turn), within 30 s: what each found, or why asking for it
 // failed; the sections by kind, then the searches by kind. Each first page
 // as deep as held says it is held (Section.again).
-func Fetch(held Held, search ...Section) (map[Kind][]Result, map[Kind][]Result) {
+func Fetch(held Held, search ...Section) (sections, searches map[Kind][]Result) {
 	type answer struct {
 		k Kind
 		i int

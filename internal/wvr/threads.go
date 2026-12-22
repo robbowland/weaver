@@ -218,7 +218,7 @@ func (e *Env) fetchWait(repo string, wait time.Duration) fetchResult {
 // threadBase is the base for a new branch of repo (empty: Worktrunk's
 // default), and why it is not the fetched remote default
 // when it is not; fm's base, when set, as it is.
-func (e *Env) threadBase(repo string, fm form) (string, string) {
+func (e *Env) threadBase(repo string, fm form) (base, why string) {
 	if fm.Base != "" {
 		return fm.Base, ""
 	}
@@ -470,16 +470,7 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 		if branch == "" {
 			branch = items.Slugify(about)
 		}
-		// The checkout of the repository that @ means: the one you are in
-		// when it belongs to it, else the main one.
-		from := fm.Repo
-		if fm.Here != "" && fm.Here != fm.Repo {
-			if st, err := os.Stat(fm.Here); err == nil && st.IsDir() {
-				if r, c, ok := git.RepoOf(fm.Here); ok && r == fm.Repo {
-					from = c
-				}
-			}
-		}
+		from := checkoutAt(fm.Repo, fm.Here)
 		note := ""
 		switch {
 		case isPR:
@@ -581,6 +572,21 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 	e.PushStatus()
 	fmt.Printf("weaver: thread %s in %s (window %s)\n", name, tildify(dir), tab)
 	return wl, nil
+}
+
+// checkoutAt is the checkout of repo that @ means: here, the one you are
+// in, when it belongs to repo, else the main one (repo).
+func checkoutAt(repo, here string) string {
+	if here == "" || here == repo {
+		return repo
+	}
+	if st, err := os.Stat(here); err != nil || !st.IsDir() {
+		return repo
+	}
+	if r, c, ok := git.RepoOf(here); ok && r == repo {
+		return c
+	}
+	return repo
 }
 
 // titleNote is what a thread's first prompt says when you gave it no
@@ -1589,43 +1595,8 @@ func (e *Env) Quit(args []string) error {
 	}
 	rows, now, known := e.QuitRows()
 	if known && !yes {
-		name := e.Session
-		t, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-		if err != nil {
-			return errors.New("quit needs a terminal to ask, or --yes")
-		}
-		// What comes back (its threads) and what stops.
-		threads := 0
-		for _, r := range rows {
-			if r.Tnum > 0 {
-				threads++
-			}
-		}
-		work, bg, editing := e.quitLoses(rows, now)
-		back := "back when you start weaver"
-		pad := cardPlace(t, 8)
-		fmt.Fprint(t, cardRow(pad, "quit", CBold+name+COff+" "+CDim+"·"+COff+" "+CGrey+"every agent and review in it"+COff))
-		if threads > 0 {
-			fmt.Fprint(t, cardRow(pad, "kept", strconv.Itoa(threads)+" thread"+plural(threads)+" "+CDim+"·"+COff+" "+CGrey+back+COff))
-		}
-		if work > 0 {
-			s := "s"
-			if work != 1 {
-				s = ""
-			}
-			fmt.Fprint(t, cardRow(pad, "", CGrey+strconv.Itoa(work)+" working: the turn"+plural(work)+" stop"+s+COff))
-		}
-		if bg > 0 {
-			fmt.Fprint(t, cardRow(pad, "", CGrey+strconv.Itoa(bg)+" with work in the background: it stops"+COff))
-		}
-		if editing > 0 {
-			fmt.Fprint(t, cardRow(pad, "", CRed+"nvim is open in "+strconv.Itoa(editing)+" review"+plural(editing)+": unsaved edits go"+COff))
-		}
-		fmt.Fprint(t, "\n")
-		c := choose(t, pad, []choice{{"y", "quit"}, {"n", "keep"}}, 1)
-		_ = t.Close()
-		if c != 0 {
-			return cli.ErrCancelled
+		if err := e.askQuit(e.Session, rows, now); err != nil {
+			return err
 		}
 		// An agent may have exited while the card was open.
 		rows, _, known = e.QuitRows()
@@ -1634,6 +1605,49 @@ func (e *Env) Quit(args []string) error {
 		return errors.New("could not check the threads to keep before quitting")
 	}
 	return e.quitNow(rows)
+}
+
+// askQuit asks on the terminal whether to quit session name, showing what
+// comes back (its threads) and what stops: cli.ErrCancelled unless you
+// answer y.
+func (e *Env) askQuit(name string, rows []session.Row, now int64) error {
+	t, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return errors.New("quit needs a terminal to ask, or --yes")
+	}
+	threads := 0
+	for _, r := range rows {
+		if r.Tnum > 0 {
+			threads++
+		}
+	}
+	work, bg, editing := e.quitLoses(rows, now)
+	back := "back when you start weaver"
+	pad := cardPlace(t, 8)
+	fmt.Fprint(t, cardRow(pad, "quit", CBold+name+COff+" "+CDim+"·"+COff+" "+CGrey+"every agent and review in it"+COff))
+	if threads > 0 {
+		fmt.Fprint(t, cardRow(pad, "kept", strconv.Itoa(threads)+" thread"+plural(threads)+" "+CDim+"·"+COff+" "+CGrey+back+COff))
+	}
+	if work > 0 {
+		s := "s"
+		if work != 1 {
+			s = ""
+		}
+		fmt.Fprint(t, cardRow(pad, "", CGrey+strconv.Itoa(work)+" working: the turn"+plural(work)+" stop"+s+COff))
+	}
+	if bg > 0 {
+		fmt.Fprint(t, cardRow(pad, "", CGrey+strconv.Itoa(bg)+" with work in the background: it stops"+COff))
+	}
+	if editing > 0 {
+		fmt.Fprint(t, cardRow(pad, "", CRed+"nvim is open in "+strconv.Itoa(editing)+" review"+plural(editing)+": unsaved edits go"+COff))
+	}
+	fmt.Fprint(t, "\n")
+	c := choose(t, pad, []choice{{"y", "quit"}, {"n", "keep"}}, 1)
+	_ = t.Close()
+	if c != 0 {
+		return cli.ErrCancelled
+	}
+	return nil
 }
 
 // quitLoses is what quitting would stop for good, the threads coming back:

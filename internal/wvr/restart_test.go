@@ -278,8 +278,8 @@ func TestRestartRefusedKeepsAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	long := started(time.Now().Add(-time.Hour))
-	if err := store.Write(e.StateFile(p), agent.Record{Agent: agent.Claude, State: agent.StateIdle, SessionID: "conv2",
-		Pid: "4242", ProcStart: long, TS: 5}); err != nil {
+	idle := agent.Record{Agent: agent.Claude, State: agent.StateIdle, SessionID: "conv2", Pid: "4242", ProcStart: long, TS: 5}
+	if err := store.Write(e.StateFile(p), idle); err != nil {
 		t.Fatal(err)
 	}
 	// Forced: a look at the rows would take the pane's agent for gone.

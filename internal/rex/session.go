@@ -281,8 +281,8 @@ func (s Session) OpenWindow(w mux.NewWindow) (mux.WindowID, mux.PaneID, int, err
 	}
 	// Never the server's active window first: one the app does not show,
 	// where a message would go unseen (show).
-	if err := s.callS("session.new_window", map[string]any{"window_label": cut(w.Label), "focus": false,
-		"layout": layout(w.Spawn, "")}, &out); err != nil {
+	params := map[string]any{"window_label": cut(w.Label), "focus": false, "layout": layout(w.Spawn, "")}
+	if err := s.callS("session.new_window", params, &out); err != nil {
 		return "", "", 0, err
 	}
 	if out.Window == "" || len(out.Blocks) == 0 {
@@ -441,8 +441,9 @@ func (s Session) SplitLeft(of mux.PaneID, n mux.NewSplit) (mux.PaneID, error) {
 	var out struct {
 		Blocks []string `json:"block_ids"`
 	}
-	if err := s.callS("session.new_split", map[string]any{"anchor_id": anchor, "direction": "horizontal", "side": "before",
-		"ratio": ratio, "focus": !n.Background, "layout": layout(n.Spawn, n.Title)}, &out); err != nil {
+	params := map[string]any{"anchor_id": anchor, "direction": "horizontal", "side": "before",
+		"ratio": ratio, "focus": !n.Background, "layout": layout(n.Spawn, n.Title)}
+	if err := s.callS("session.new_split", params, &out); err != nil {
 		return "", err
 	}
 	if len(out.Blocks) == 0 {
@@ -477,19 +478,22 @@ func (s Session) Respawn(p mux.PaneID, sp mux.Spawn) error {
 			}
 		}
 	}
-	if err := s.ids().replace(string(p), func() (string, error) {
+	split := func() (string, error) {
 		var out struct {
 			Blocks []string `json:"block_ids"`
 		}
-		if err := s.callS("session.new_split", map[string]any{"anchor_id": old, "direction": "horizontal", "side": "after",
-			"ratio": 0.5, "layout": layout(sp, label)}, &out); err != nil {
+		params := map[string]any{"anchor_id": old, "direction": "horizontal", "side": "after",
+			"ratio": 0.5, "layout": layout(sp, label)}
+		if err := s.callS("session.new_split", params, &out); err != nil {
 			return "", err
 		}
 		if len(out.Blocks) == 0 {
 			return "", errors.New("rex: no pane made")
 		}
 		return out.Blocks[0], nil
-	}, func(id string) { _ = s.callS("block.close", map[string]any{"block_id": id}, nil) }); err != nil {
+	}
+	closeBlock := func(id string) { _ = s.callS("block.close", map[string]any{"block_id": id}, nil) }
+	if err := s.ids().replace(string(p), split, closeBlock); err != nil {
 		return err
 	}
 	_ = s.ids().note("cmd", string(p), strings.Join(sp.Argv, " "))
