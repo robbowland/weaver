@@ -88,7 +88,7 @@ func startThread(t *testing.T, e *Env) running {
 		t.Fatal(err)
 	}
 	idle := agent.Record{Pane: num, Agent: agent.Claude, State: agent.StateIdle, TS: time.Now().Unix(),
-		SessionID: "conv-" + string(p), Pid: json.Number(strconv.Itoa(r.pid)), Where: r.session.Life()}
+		SessionID: "conv-" + string(p), Pid: json.Number(strconv.Itoa(r.pid))}
 	if err := store.Write(e.StateFile(p), idle); err != nil {
 		t.Fatal(err)
 	}

@@ -51,10 +51,8 @@ Readers must ignore fields they don't know and tolerate missing ones.
 | `background`, `background_tasks` | int, string | background subagents it waits on at Stop |
 | `doing`, `doing_id` | string | the command it runs now, from the async PreToolUse on Bash until that tool's PostToolUse (its `tool_use_id`), the turn's end or the agent stopping work; absent when none |
 | `done_ids` | string | the `tool_use_id`s of the last 8 tools that finished this turn, space-separated: an async PreToolUse landing after its PostToolUse sets nothing |
-| `server` | int | the pid of the Rex server the agent runs on; a server started again is another, however soon, so its threads count as lost |
-| `rex_session` | string | the id of its Rex session; a session quit and made again is another. With `server`, the life of the session it runs in (`agent.Where`); a resumed state takes the life of the session its pane runs in as the pane starts (`wvr _agent`), before any hook |
 | `end_reason` | string | after SessionEnd, its `reason` (`prompt_input_exit`, `clear`, `logout`, `other`, ...); absent before |
-| `forks` | [record] | the sessions its conversation goes on in after you moved it to the background: Claude Code's daemon runs each, and this agent's transcript names it (`continued-in`) as its SessionStart (`source` `fork`) comes. That finds its agent, among the state files of every weaver session: its hooks have the environment of the pane that started the daemon, which may be another thread's or have gone. Each is a record of these fields, with a state and a bell of its own, but for what is its thread's: its `pane`, `server`, `rex_session`, `files`, `marker` and `marked_root` are empty. It starts as the conversation stood, with the turn under way, which Claude Code goes on with there; that leaves the agent idle. Its SessionEnd removes it; resumed (`source` `resume`, with the `CLAUDE_JOB_DIR` Claude Code sets in its background sessions), it is there again, idle. Its later events change only the agent's `root` and `files`; absent when none |
+| `forks` | [record] | the sessions its conversation goes on in after you moved it to the background: Claude Code's daemon runs each, and this agent's transcript names it (`continued-in`) as its SessionStart (`source` `fork`) comes. That finds its agent, among the state files of every weaver session: its hooks have the environment of the pane that started the daemon, which may be another thread's or have gone. Each is a record of these fields, with a state and a bell of its own, but for what is its thread's: its `pane`, `files`, `marker` and `marked_root` are empty. It starts as the conversation stood, with the turn under way, which Claude Code goes on with there; that leaves the agent idle. Its SessionEnd removes it; resumed (`source` `resume`, with the `CLAUDE_JOB_DIR` Claude Code sets in its background sessions), it is there again, idle. Its later events change only the agent's `root` and `files`; absent when none |
 
 ## Threads
 
@@ -601,12 +599,9 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   the worktree tools, so an agent that entered a worktree resumes there.) `thread.json` (its record with
   `cmd` for now's agent command and its number when free, else the lowest
   free), `state.json` (its state as a resumed agent starts it,
-  `agent.Record.Resumed`: the conversation's fields, idle and seen, in this
-  session's life) and `resume` (the session id) in place of `task`. The
-  agent's pane takes the record and the state for its pane id (first
-  retiring files under that pane id of another life of the session; its own
-  life's, as when it restarts in its pane, stay, its panel still bound),
-  then resumes the saved conversation by ID (no conversation known: the agent
+  `agent.Record.Resumed`: the conversation's fields, idle and seen) and `resume` (the session id) in place of `task`. The
+  agent's pane takes the record and the state for its pane id (one
+  restarted in its pane keeps its panel bound), then resumes the saved conversation by ID (no conversation known: the agent
   afresh, never `--continue`, which would guess another's); the panel binds as for a new thread. A
   conversation Claude Code runs elsewhere is refused, not resumed beside it. The state
   carries on: the first hook (SessionStart, source `resume`) keeps its turns,
@@ -1086,12 +1081,13 @@ best-effort and says nothing of failing.
   is named by its id. Files of another key (tmux's and zellij's, from before
   weaver ran on Rex alone) name a session that no longer runs, and go as
   their agents do.
-- **Where:** `agent.Where` is the Rex server's pid and the session's id
-  (stored as `server` and `rex_session`). `serverPID`
-  reads the pid from Rex's runtime file for `$REX_SERVER`, `servers/<SHA-256
-  of the endpoint, hex>/runtime.json` in `$REX_RUNTIME_DIR`, else
-  `~/Library/Application Support/rex` (its endpoint and pid checked), so
-  hooks make no call; without one it asks the server (`server.status`).
+- **The server's pid:** kept with each session weaver makes
+  (`sessions/<id>`), to tell a session its server ended with (`Restored`).
+  `serverPID` reads it from Rex's runtime file for `$REX_SERVER`,
+  `servers/<SHA-256 of the endpoint, hex>/runtime.json` in
+  `$REX_RUNTIME_DIR`, else `~/Library/Application Support/rex` (its endpoint
+  and pid checked), with no call; without one it asks the server
+  (`server.status`).
 - **Calls:** over the server's control connection (`wire.go`): the
   WebSocket at `/api/control` on its Unix socket, `rex.control.v1`, which
   the server documents at `GET /llms.txt`. One connection per wvr, opened

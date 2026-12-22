@@ -136,7 +136,7 @@ func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane
 		return 0, Notes{}
 	}
 	h.run(e, me)
-	writeState(e, h)
+	writeState(h)
 	release()
 	afterWrite(e, h)
 	var notes Notes
@@ -412,13 +412,10 @@ func (h *hk) next() agent.Record {
 
 // writeState writes the state file of the pane's agent (under its lock):
 // its record after the event, in its pane, its forks as they were.
-func writeState(e *session.Env, h *hk) {
+func writeState(h *hk) {
 	st := h.next()
 	pane, _ := cli.Atoi(string(h.Pane))
 	st.Pane, st.Forks = jsonx.Int(pane), h.Old.Forks
-	// The life of the Rex session it runs in: a server or session made
-	// again is another, however soon (session's lives.lost).
-	st.Where = e.Where
 	h.mark(&st)
 	bestEffort(store.Write(h.sf, st))
 }

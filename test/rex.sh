@@ -265,8 +265,8 @@ hookj() {
 ev() { printf '{"session_id":"sid-1","transcript_path":"/dev/null","cwd":"%s","hook_event_name":"%s"%s}' "$AT/repo" "$1" "${2:-}"; }
 hookj "$(ev SessionStart ',"source":"startup"')"
 hookj "$(ev UserPromptSubmit ',"prompt":"say hello"')"
-ok "hook: working, turn 1, under home's key in the thread's session's life" \
-	"$(jq -r '"\(.state) \(.turn) \(.rex_session)"' "$SD/rex-${S}_$AG.json" 2>/dev/null)" "working 1 $T"
+ok "hook: working, turn 1, under home's key, its pane in the thread's session" \
+	"$(jq -r '"\(.state) \(.turn)"' "$SD/rex-${S}_$AG.json" 2>/dev/null) $(cat "$SD/rex/in/$AG")" "working 1 $T"
 ok "status: one working, from home or the thread" "$(REX_SESSION=$SID wvr status)|$(REX_SESSION=$T wvr status)" "[/] 1|[/] 1"
 
 hookj "$(ev Stop ',"prompt_id":"p1","last_assistant_message":"hello"')"
@@ -325,7 +325,7 @@ helperj "$(hev UserPromptSubmit ',"prompt":"check the tests"')"
 helperj "$(hev Stop ',"prompt_id":"h1","last_assistant_message":"tests pass"')"
 HP=$(num "$HB")
 ok "helper: a window of the thread's session, weaver following its agent" \
-	"$(windows "$T")|$(jq -r '"\(.state) \(.rex_session)"' "$SD/rex-${S}_$HP.json" 2>/dev/null)" "01 Greeting · repo/main/2 helper/1|done $T"
+	"$(windows "$T")|$(jq -r .state "$SD/rex-${S}_$HP.json" 2>/dev/null) $(cat "$SD/rex/in/$HP")" "01 Greeting · repo/main/2 helper/1|done $T"
 # The board of every thread lists threads: the helper waiting on a
 # permission makes its thread need you. The thread's own board (alt+Y's)
 # lists its agent and the helper, by its window's label; alt+1 goes to the
@@ -403,10 +403,10 @@ ok "...resumed, it comes back in a session of its own, named and on its conversa
 	"$(windows "$T")|$(tr '\n' ' ' <"$AT/args.${AGB#block:}" 2>/dev/null)|$(held | wc -l | tr -d ' ')" "01 Greeting · repo/main/2|--resume sid-1 |0" ||
 	sed 's/^/  resume: /' "$AT/resume.out"
 AG=$(num "$AGB")
-# Before its agent's first hook, a resumed thread is its own session's:
-# its life is the session its pane runs in, and its own board has it.
+# Before its agent's first hook, a resumed thread is its own session's, and
+# its own board has it.
 ok "...resumed, its state is its own session's before any hook, on its board" \
-	"$(jq -r .rex_session "$SD/rex-${S}_$AG.json" 2>/dev/null)|$(LS_SESSION=$T board | grep -c Greeting)" "$T|1"
+	"$(cat "$SD/rex/in/$AG")|$(LS_SESSION=$T board | grep -c Greeting)" "$T|1"
 hookj "$(ev SessionStart ',"source":"resume"')"
 
 # --- Rex restarts: it brings the sessions back, their ids and all, but a
@@ -483,8 +483,8 @@ AGB=$(block_at "$T" 1 1)
 AG=$(num "$AGB")
 waitfor '[ -f "$AT/pid.${AGB#block:}" ]' 50
 APID=$(cat "$AT/pid.${AGB#block:}")
-jq -nc --argjson p "$AG" --argjson pid "$APID" --argjson now "$(date +%s)" --argjson srv "$(R api call server.status '{}' | jq .pid)" --arg t "$T" \
-	'{pane: $p, agent: "claude", state: "idle", ts: $now, since: $now, seen: true, session_id: "conv-restart", pid: $pid, server: $srv, rex_session: $t}' >"$SD/rex-${S}_$AG.json"
+jq -nc --argjson p "$AG" --argjson pid "$APID" --argjson now "$(date +%s)" \
+	'{pane: $p, agent: "claude", state: "idle", ts: $now, since: $now, seen: true, session_id: "conv-restart", pid: $pid}' >"$SD/rex-${S}_$AG.json"
 REX_SESSION=$SID wvr restart --force "$AG" >"$AT/restart-agent.out" 2>&1
 for _ in 1 2 3 4 5 6 7 8 9 10; do REX_SESSION=$SID wvr status >/dev/null 2>&1; sleep 0.1; done
 NB=$(head -n 1 "$SD/rex/n/$AG")

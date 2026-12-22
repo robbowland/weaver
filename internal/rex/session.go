@@ -17,7 +17,6 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/robbowland/weaver/internal/adapter"
-	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/oneline"
 	"github.com/robbowland/weaver/internal/process"
@@ -147,19 +146,6 @@ func runtimeDir() string {
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, "Library/Application Support/rex")
-}
-
-func (s Session) Life() agent.Where {
-	if !s.Running() {
-		return agent.Where{}
-	}
-	return agent.Where{Server: serverPID(), Session: s.ID}
-}
-
-// Made is when weaver made the session (Rex does not say).
-func (s Session) Made() (int64, bool) {
-	m, ok := s.ids().session(s.ID)
-	return int64(m.at), ok && m.at > 0
 }
 
 // Restored: did Rex bring the session back after its server restarted?

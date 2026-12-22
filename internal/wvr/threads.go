@@ -629,7 +629,7 @@ func (e *Env) AgentPane(tok string) error {
 		var st agent.Record // none when its agent never reported
 		store.UpdateState(e.StateFile(pane), func(r *agent.Record) {
 			in := r.Pane
-			*r = r.Resumed(time.Now().Unix(), e.Where)
+			*r = r.Resumed(time.Now().Unix())
 			r.Pane = in
 			st = *r
 		})
@@ -682,7 +682,7 @@ func (e *Env) AgentPane(tok string) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	st.Pane, st.Where = pn, e.Where
+	st.Pane = pn
 	sf := e.StateFile(pane)
 	if err := store.Write(e.ThreadFile(pane), th); err != nil {
 		return err
@@ -859,7 +859,7 @@ func (e *Env) writeResume(d string, th store.Thread, st agent.Record, sid string
 	th.Agent = agent.Recorded(th.Agent, st.Agent)
 	st.Agent = th.Agent
 	if store.Write(d+"/thread.json", th) != nil ||
-		store.Write(d+"/state.json", st.Resumed(time.Now().Unix(), agent.Where{})) != nil ||
+		store.Write(d+"/state.json", st.Resumed(time.Now().Unix())) != nil ||
 		os.WriteFile(d+"/resume", []byte(sid+"\n"), 0o644) != nil {
 		return errors.New("cannot write its records")
 	}

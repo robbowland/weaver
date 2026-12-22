@@ -14,7 +14,7 @@ func TestResumed(t *testing.T) {
 	carried := map[string]bool{"Agent": true, "SessionID": true, "Title": true, "Turn": true,
 		"PromptID": true, "Transcript": true, "Cwd": true, "Root": true, "StartCwd": true, "ProjectRoot": true,
 		"File": true, "Prompt": true, "LastMessage": true, "Tasks": true, "Files": true}
-	renewed := map[string]bool{"State": true, "TS": true, "Since": true, "Seen": true, "Where": true, "Subagents": true}
+	renewed := map[string]bool{"State": true, "TS": true, "Since": true, "Seen": true, "Subagents": true}
 	gone := map[string]bool{"Pane": true, "Pid": true, "ProcStart": true, "Waiting": true, "Pending": true,
 		"MarkedRoot": true, "Marker": true, "Background": true, "BackgroundTasks": true, "Doing": true,
 		"DoingID": true, "DoneIDs": true, "EndReason": true, "Forks": true}
@@ -22,10 +22,9 @@ func TestResumed(t *testing.T) {
 		Pid: "9", ProcStart: "p", Title: "t", Turn: 4, PromptID: "q", Transcript: "tr", Cwd: "c",
 		Root: "r", StartCwd: "sc", ProjectRoot: "pr", File: "f", Prompt: "pp", Waiting: "w", Pending: "pe",
 		LastMessage: "lm", MarkedRoot: "mr", Marker: "m", Background: 2, BackgroundTasks: "b", Doing: "d",
-		DoingID: "di", DoneIDs: "dd", Where: Where{Server: 1, Session: "session:a"}, EndReason: "e",
+		DoingID: "di", DoneIDs: "dd", EndReason: "e",
 		Subagents: []Subagent{{ID: "a"}}, Tasks: []Task{{ID: "t"}}, Files: []string{"f"}, Forks: []Record{{SessionID: "bg"}}}
-	w := Where{Server: 7, Session: "session:b"}
-	got := full.Resumed(100, w)
+	got := full.Resumed(100)
 	rt, gv, fv := reflect.TypeOf(got), reflect.ValueOf(got), reflect.ValueOf(full)
 	for i := range rt.NumField() {
 		name := rt.Field(i).Name
@@ -42,7 +41,7 @@ func TestResumed(t *testing.T) {
 			t.Errorf("field %s: carried on a resume, or gone? Say so in Resumed and here", name)
 		}
 	}
-	if got.State != StateIdle || got.TS != 100 || got.Since != "100" || !got.Seen || got.Where != w || len(got.Subagents) != 0 {
+	if got.State != StateIdle || got.TS != 100 || got.Since != "100" || !got.Seen || len(got.Subagents) != 0 {
 		t.Errorf("renewed: %+v", got)
 	}
 }

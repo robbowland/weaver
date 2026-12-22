@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/robbowland/weaver/internal/adapter"
-	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/process"
 )
@@ -31,14 +30,13 @@ func LaunchSettings(yield func(string, string) bool) {
 
 // Here is where weaver runs, as Rex tells it (sessionHere, $REX_BLOCK):
 // the session, its home (itself, but for a thread's session), weaver's
-// name for it, the pane and the session's life; outside Rex, nothing.
+// name for it and the pane; outside Rex, nothing.
 type Here struct {
 	Inside bool
 	ID     string
 	Home   string
 	Name   string
 	Pane   mux.PaneID
-	Where  agent.Where
 }
 
 // Chosen: does weaver act on the Rex session it runs in? Only in a session
@@ -112,7 +110,7 @@ func FromEnv(dir string) Here {
 		return Here{}
 	}
 	r := ids{dir}
-	h := Here{Inside: true, ID: sid, Home: sid, Where: agent.Where{Server: serverPID(), Session: sid}}
+	h := Here{Inside: true, ID: sid, Home: sid}
 	if m, ok := r.here(sid); ok {
 		h.Name = m.name
 		if m.home != "" {

@@ -40,15 +40,14 @@ type Record struct {
 	Doing           string      `json:"doing,omitempty"`
 	DoingID         string      `json:"doing_id,omitempty"`
 	DoneIDs         string      `json:"done_ids,omitempty"`
-	Where
-	EndReason string     `json:"end_reason,omitempty"`
-	Subagents []Subagent `json:"subagents"`
-	Tasks     []Task     `json:"tasks"`
-	Files     []string   `json:"files"`
+	EndReason       string      `json:"end_reason,omitempty"`
+	Subagents       []Subagent  `json:"subagents"`
+	Tasks           []Task      `json:"tasks"`
+	Files           []string    `json:"files"`
 	// Forks are the sessions the agent's conversation continues in, each in
 	// another process (Claude Code's background session) and its thread's
 	// work: a record of its own, without what is its thread's (the pane, the
-	// life, the files, the marker).
+	// files, the marker).
 	Forks []Record `json:"forks,omitempty"`
 }
 
@@ -66,23 +65,15 @@ type Subagent struct {
 	Since json.Number `json:"since"`
 }
 
-// Where is the life of the Rex session an agent runs in: its server's pid
-// and the session's id. A session made again, on another server or on the
-// same one, is another life.
-type Where struct {
-	Server  int    `json:"server,omitempty"`
-	Session string `json:"rex_session,omitempty"`
-}
-
-// Resumed is r as its conversation carries on in another process, in the
-// session life w, from now: what is the conversation's (its session,
-// turns, title, where it works, its tasks and files) kept, what was its
-// process's and pane's gone; idle, and seen.
-func (r Record) Resumed(now int64, w Where) Record {
+// Resumed is r as its conversation carries on in another process, from now:
+// what is the conversation's (its session, turns, title, where it works,
+// its tasks and files) kept, what was its process's and pane's gone; idle,
+// and seen.
+func (r Record) Resumed(now int64) Record {
 	return Record{Agent: r.Agent, State: StateIdle, TS: now, Since: json.Number(strconv.FormatInt(now, 10)), Seen: true,
 		SessionID: r.SessionID, Title: r.Title, Turn: r.Turn, PromptID: r.PromptID,
 		Transcript: r.Transcript, Cwd: r.Cwd, Root: r.Root, StartCwd: r.StartCwd, ProjectRoot: r.ProjectRoot,
-		File: r.File, Prompt: r.Prompt, LastMessage: r.LastMessage, Where: w,
+		File: r.File, Prompt: r.Prompt, LastMessage: r.LastMessage,
 		Subagents: []Subagent{}, Tasks: r.Tasks, Files: r.Files}
 }
 
@@ -93,7 +84,7 @@ func (r Record) Resumed(now int64, w Where) Record {
 func (r Record) Continued(sid string, now int64) (rest, fork Record) {
 	fork = r
 	fork.SessionID = sid
-	fork.Pane, fork.Pid, fork.ProcStart, fork.Where = 0, "", "", Where{}
+	fork.Pane, fork.Pid, fork.ProcStart = 0, "", ""
 	fork.Marker, fork.MarkedRoot, fork.Files, fork.Forks = "", "", nil, nil
 	if r.State != StateWorking && r.State != StateNeedsYou {
 		return r, fork

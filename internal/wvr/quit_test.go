@@ -56,7 +56,7 @@ func TestCtrlQAsksOnlyMidTurn(t *testing.T) {
 		{"its subagents run on", agent.StateInterrupted, "", 0, 1, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			e, p, sid, _ := closing(t)
+			e, p, _, _ := closing(t)
 			store.UpdateState(e.StateFile(p), func(r *agent.Record) {
 				r.State, r.Background = c.agent, c.bg
 				for i := range c.subs {
@@ -70,7 +70,7 @@ func TestCtrlQAsksOnlyMidTurn(t *testing.T) {
 				}
 				n, _ := strconv.Atoi(string(h))
 				helper := agent.Record{Pane: jsonx.Int(n), Agent: agent.Claude, State: c.helper, TS: time.Now().Unix(),
-					SessionID: "helper", Where: agent.Where{Server: e.Mux().Home.Life().Server, Session: sid}}
+					SessionID: "helper"}
 				if err := store.Write(e.StateFile(h), helper); err != nil {
 					t.Fatal(err)
 				}

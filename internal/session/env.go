@@ -11,7 +11,6 @@ import (
 	"syscall"
 
 	"github.com/robbowland/weaver/internal/adapter"
-	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/rex"
@@ -20,12 +19,11 @@ import (
 // Env is where weaver runs: its Rex session, the pane it runs in, and
 // where its files live.
 type Env struct {
-	Session   string      // the session's name; empty outside one
-	SKey      string      // the session's key in file names: rex-<name>
-	RexID     string      // the session's Rex id: its home's
-	RexHere   string      // the Rex session weaver runs in: home's, or a thread's
-	MyPane    mux.PaneID  // the pane weaver runs in; empty in a popup
-	Where     agent.Where // the life of the session its agents run in (Rex's, or the pane an event is from)
+	Session   string     // the session's name; empty outside one
+	SKey      string     // the session's key in file names: rex-<name>
+	RexID     string     // the session's Rex id: its home's
+	RexHere   string     // the Rex session weaver runs in: home's, or a thread's
+	MyPane    mux.PaneID // the pane weaver runs in; empty in a popup
 	StateDir  string
 	LostDir   string
 	SockDir   string
@@ -51,7 +49,7 @@ func Load() *Env {
 		return e
 	}
 	h := rex.FromEnv(e.RexDir())
-	e.RexID, e.RexHere, e.Session, e.MyPane, e.Where = h.Home, h.ID, h.Name, h.Pane, h.Where
+	e.RexID, e.RexHere, e.Session, e.MyPane = h.Home, h.ID, h.Name, h.Pane
 	if e.Session != "" {
 		e.SKey = rex.Key(e.Session)
 	}
