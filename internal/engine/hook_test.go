@@ -479,7 +479,7 @@ func TestHookFirstEventInItsThread(t *testing.T) {
 		{"home made since", time.Now().Unix() - 1, true, false},
 		{"Rex brought its session back", process.BootTime() - 60, false, true},
 	} {
-		for _, reported := range []bool{false, true} {
+		for _, last := range []string{"never reported", "gone", "being started again"} {
 			e := hookEnv(t)
 			e.LostDir, e.RexID = e.StateDir+"/lost", "session:home"
 			hasThePane(t)
@@ -500,20 +500,46 @@ func TestHookFirstEventInItsThread(t *testing.T) {
 			if err := store.Write(e.ThreadFile("5"), store.Thread{ID: "t", Num: 1, SessionID: "before"}); err != nil {
 				t.Fatal(err)
 			}
-			if reported { // by its last agent, which has gone
-				gone := exec.Command("/usr/bin/true")
-				if err := gone.Run(); err != nil {
-					t.Fatal(err)
+			if last != "never reported" {
+				st := agent.Record{Agent: agent.Claude, SessionID: "before"}
+				if last == "gone" {
+					gone := exec.Command("/usr/bin/true")
+					if err := gone.Run(); err != nil {
+						t.Fatal(err)
+					}
+					st.Pid = json.Number(strconv.Itoa(gone.Process.Pid))
 				}
-				if err := store.Write(e.StateFile("5"), agent.Record{Agent: agent.Claude, SessionID: "before", Pid: json.Number(strconv.Itoa(gone.Process.Pid))}); err != nil {
+				if err := store.Write(e.StateFile("5"), st); err != nil {
 					t.Fatal(err)
 				}
 			}
 			hookJSON(t, e, "sync", `{"session_id":"c","hook_event_name":"SessionStart","source":"startup"}`)
 			if kept, lost := files.Exists(e.ThreadFile("5")), len(e.LostRows()) == 1; kept != c.kept || lost != c.lost {
-				t.Errorf("%s, reported before %v: the thread kept %v, lost %v; want %v, %v", c.what, reported, kept, lost, c.kept, c.lost)
+				t.Errorf("%s, its last agent %s: the thread kept %v, lost %v; want %v, %v", c.what, last, kept, lost, c.kept, c.lost)
 			}
 		}
+	}
+}
+
+// A hook of another program in the pane (one its last agent left) waits for
+// the state as the thread's new agent reports: the pane is that one's.
+func TestHookAsTheAgentReports(t *testing.T) {
+	e := hookEnv(t)
+	if err := os.MkdirAll(e.StateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	release := store.Lock(e.StateFile("5"))
+	done := make(chan bool)
+	go func() {
+		hookJSON(t, e, "sync", `{"session_id":"left","hook_event_name":"UserPromptSubmit","prompt":"mine"}`)
+		close(done)
+	}()
+	time.Sleep(200 * time.Millisecond) // for it to be waiting: sooner, it finds the agent there
+	err := store.Write(e.StateFile("5"), agent.Record{Agent: agent.Claude, SessionID: "c", Pid: json.Number(strconv.Itoa(os.Getppid()))})
+	release()
+	<-done
+	if st, _ := store.ReadState(e.StateFile("5")); err != nil || st.SessionID != "c" || st.Prompt != "" {
+		t.Errorf("the pane's agent: %q, prompt %q (%v); want c, none", st.SessionID, st.Prompt, err)
 	}
 }
 

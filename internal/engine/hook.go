@@ -98,20 +98,12 @@ func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane
 	if pane == "" || e.Session == "" {
 		return 0, Notes{}
 	}
-	// A session nested in the agent (claude -p, an SDK script) inherits its
-	// pane: while the pane's own agent runs, its events are not ours.
-	if me != "" && pk.Pid != "" && me != pk.Pid {
-		if process.StillRuns(pk.Pid, pk.Start, nil) {
-			if pk.State != agent.StateEnded {
-				return 0, Notes{}
-			}
-		} else {
-			loseHusk(e, pane)
-			pk = session.Peek(h.sf)
-		}
+	runs := func(pid, start string) bool {
+		return pid != "" && (me == pid || process.StillRuns(pid, start, nil))
 	}
-	if !files.Exists(h.sf) {
+	if !runs(pk.Pid, pk.Start) { // the pane's agent has gone, or none has reported yet
 		loseHusk(e, pane)
+		pk = session.Peek(h.sf)
 	}
 	if mode == "async" && !hooks.AsyncGate(ev, pk.State) {
 		return 0, Notes{}
@@ -124,6 +116,12 @@ func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane
 	old, err := store.ReadState(h.sf)
 	if err != nil {
 		old = agent.Record{} // none, or not one: it starts afresh
+	}
+	// A session nested in the agent (claude -p, an SDK script) inherits its
+	// pane: while the pane's own agent runs, its events are not ours.
+	if me != "" && me != string(old.Pid) && old.State != agent.StateEnded && runs(string(old.Pid), old.ProcStart) {
+		release()
+		return 0, Notes{}
 	}
 	// A nested CLI can inherit the pane before its owner has reported a PID.
 	th, threadErr := store.ReadThread(e.ThreadFile(pane))
