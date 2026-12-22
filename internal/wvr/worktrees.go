@@ -104,8 +104,8 @@ func dropDir(ws []madeWorktree, dir string) []madeWorktree {
 }
 
 // worktreeRemovable: may worktree dir be removed? Only a linked worktree,
-// not locked, with nothing uncommitted or untracked, whose HEAD is merged
-// into the default branch or pushed to its upstream. Why not.
+// not locked, with no submodule and nothing uncommitted or untracked, whose
+// HEAD is merged into the default branch or pushed to its upstream. Why not.
 func (e *Env) worktreeRemovable(dir string, except ...mux.PaneID) string {
 	if why := unmergedOrDirty(dir); why != "" {
 		return why
@@ -134,6 +134,11 @@ func unmergedOrDirty(dir string) string {
 	}
 	if files.Exists(gd + "/locked") {
 		return "it is locked"
+	}
+	if has, err := hasSubmodules(dir, gd); err != nil {
+		return "cannot check for submodules: " + err.Error()
+	} else if has {
+		return "it has submodules"
 	}
 	// Untracked files however status is set to show them (ignored ones
 	// are kept aside as it goes: removeWorktree).
@@ -164,6 +169,28 @@ func unmergedOrDirty(dir string) string {
 		return ahead + " commit" + plural(n) + " not pushed to " + up
 	}
 	return "its commits are neither merged nor pushed"
+}
+
+// hasSubmodules: does worktree dir, its git directory gd, hold a
+// submodule's repository? The commits in one go with the worktree, and git
+// status says nothing of them once they are what dir's own commit points at.
+// Git keeps each in gd/modules (also one emptied since: deinit), or it is a
+// clone where the submodule belongs.
+func hasSubmodules(dir, gd string) (bool, error) {
+	if files.Exists(gd + "/modules") {
+		return true, nil
+	}
+	out, err := exec.Command("git", "-C", dir, "ls-files", "--stage", "-z").Output()
+	if err != nil {
+		return false, err
+	}
+	for l := range strings.SplitSeq(string(out), "\x00") {
+		about, path, _ := strings.Cut(l, "\t")
+		if strings.HasPrefix(about, "160000 ") && files.Exists(filepath.Join(dir, path, ".git")) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // removeWorktree removes worktree dir of repo, its branch kept, by

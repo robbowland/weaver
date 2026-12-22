@@ -507,8 +507,8 @@ branch against what the pull request merges into (its record's `base`).
   gone.
 
 `wvr close` removes a worktree only when the thread record says weaver made
-it, it is a linked worktree (not the main checkout), not locked, `git status
---porcelain --untracked-files=all` is empty (whatever status is set to show),
+it, it is a linked worktree (not the main checkout), not locked, it has no
+submodule, `git status --porcelain --untracked-files=all` is empty (whatever status is set to show),
 HEAD is an ancestor of `origin/HEAD`, `upstream/HEAD`, `main` or `master`, or
 of its upstream with nothing unpushed, and nothing else uses it.
 Close and the sweep check every registered Weaver session. A pane in the
@@ -519,7 +519,9 @@ The close card excludes the panes being closed. Removal checks again
 after the agent exits, with no exclusions. If Weaver cannot read a thread
 record or check the panes, the checkout stays.
 Worktrunk (`wt remove --no-delete-branch --foreground`) refuses a dirty
-worktree itself. Its ignored files, which removing it would take (an
+worktree itself, but not one with a submodule, whose own commits are in the
+worktree's git directory and go with it: Weaver keeps that one
+(`hasSubmodules`), as `git worktree remove` does. Its ignored files, which removing it would take (an
 `.env`, local settings; not whole ignored directories a build makes again,
 nor `.DS_Store`), are copied first to `$STATE_DIR/trash/<name>-<when>-<suffix>/`.
 Each removal gets its own backup for a month. Even if Worktrunk reports

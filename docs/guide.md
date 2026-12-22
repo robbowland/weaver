@@ -512,7 +512,7 @@ needs:
 
 - **Worktrees.** A worktree weaver made for a thread goes once no thread
   (open or lost) and no pane uses it, and nothing in it would be lost: no
-  uncommitted or untracked files, and its commits merged or pushed. Its
+  uncommitted or untracked files, no submodules, and its commits merged or pushed. Its
   ignored files (an `.env`, local settings) are kept a month in
   `trash/` in weaver's state directory first. Its branch stays. A worktree you kept with `k` when you closed its thread
   is yours, and stays.

@@ -208,6 +208,77 @@ func TestGCDefersRemovalOnUnreadableRecords(t *testing.T) {
 	}
 }
 
+// sweepable is a repository, set up by setup, with a worktree made two hours
+// ago whose one commit is merged; both as in runs git.
+func sweepable(t *testing.T, setup func(in func(dir string, args ...string), repo string)) (e *Env, repo, wt string, in func(dir string, args ...string)) {
+	t.Helper()
+	ownWorktrunk(t)
+	rextest.NoRex(t)
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	repo, wt = dir+"/repo", dir+"/wt-done"
+	in = func(dir string, args ...string) {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@e", "-c", "user.name=t", "-c", "protocol.file.allow=always"}, args...)...)
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	in(dir, "init", "-q", "-b", "main", repo)
+	setup(in, repo)
+	in(repo, "add", "-A")
+	in(repo, "commit", "-q", "--allow-empty", "-m", "init")
+	in(repo, "worktree", "add", "-q", "-b", "done", wt)
+	e = &Env{&session.Env{StateDir: dir + "/state", LostDir: dir + "/state/lost"}}
+	e.editWorktrees(func([]madeWorktree) []madeWorktree {
+		return []madeWorktree{{wt, repo, time.Now().Add(-2 * time.Hour).Unix()}}
+	})
+	return e, repo, wt, in
+}
+
+// A submodule's commits are in the worktree's own git directory, and go with
+// it: a worktree with one stays, as git worktree remove has it, though git
+// status has nothing to say of it.
+func TestSweepKeepsSubmodules(t *testing.T) {
+	for _, c := range []struct {
+		what string
+		do   func(in func(string, ...string), wt string)
+		want string // why it stays
+	}{
+		{"never fetched", func(func(string, ...string), string) {}, ""},
+		{"with a commit of its own", func(in func(string, ...string), wt string) {
+			in(wt, "submodule", "update", "--init", "-q")
+			in(wt+"/sub", "commit", "-q", "--allow-empty", "-m", "never pushed")
+			in(wt, "commit", "-q", "-am", "point at it")
+		}, "it has submodules"},
+		{"emptied since", func(in func(string, ...string), wt string) {
+			in(wt, "submodule", "update", "--init", "-q")
+			in(wt, "submodule", "deinit", "-q", "-f", "sub")
+		}, "it has submodules"},
+		{"cloned by hand", func(in func(string, ...string), wt string) {
+			in(wt, "clone", "-q", "../sub", "sub")
+		}, "it has submodules"},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			e, repo, wt, in := sweepable(t, func(in func(string, ...string), repo string) {
+				sub := filepath.Dir(repo) + "/sub"
+				in(filepath.Dir(repo), "init", "-q", "-b", "main", sub)
+				in(sub, "commit", "-q", "--allow-empty", "-m", "init")
+				in(repo, "submodule", "add", "-q", sub, "sub")
+			})
+			c.do(in, wt)
+			in(repo, "merge", "-q", "done")
+			if why := e.worktreeRemovable(wt); why != c.want {
+				t.Errorf("why it stays: %q, want %q", why, c.want)
+			}
+			var out strings.Builder
+			e.SweepWorktrees(&out)
+			if files.Exists(wt) != (c.want != "") {
+				t.Errorf("the worktree is there: %v; %s", files.Exists(wt), out.String())
+			}
+		})
+	}
+}
+
 func removableWithIgnoredFile(t *testing.T, e *Env) string {
 	t.Helper()
 	ownWorktrunk(t)
