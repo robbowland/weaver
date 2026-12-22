@@ -52,10 +52,6 @@ func tuicrComment(t *testing.T, dir, id, path, line, text string) {
 // was not written gave none: they come with the next.
 func TestHookPromptCarriesReviewComments(t *testing.T) {
 	e := hookEnv(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_DATA_HOME", home+"/data")
-	t.Setenv("XDG_CONFIG_HOME", home+"/config")
 	wt := t.TempDir()
 	if err := os.MkdirAll(e.StateDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -118,10 +114,6 @@ func (failing) Write([]byte) (int, error) { return 0, os.ErrClosed }
 // transcript does not name gets none.
 func TestHookPromptInTheBackgroundCarriesReviewComments(t *testing.T) {
 	e := hookEnv(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_DATA_HOME", home+"/data")
-	t.Setenv("XDG_CONFIG_HOME", home+"/config")
 	wt := t.TempDir()
 	if err := os.MkdirAll(e.StateDir, 0o755); err != nil {
 		t.Fatal(err)

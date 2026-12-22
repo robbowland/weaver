@@ -88,6 +88,7 @@ func hookEnv(t *testing.T) *session.Env {
 	t.Helper()
 	rextest.NoRex(t)
 	dir := t.TempDir()
+	t.Setenv("HOME", dir+"/home") // not yours: tuicr's reviews are in it
 	return &session.Env{StateDir: dir + "/state", ClaudeDir: dir + "/claude", SockDir: dir + "/sock",
 		Session: "s", SKey: "rex-s", Self: "/usr/bin/true"}
 }
@@ -111,8 +112,6 @@ func hookJSON(t *testing.T, e *session.Env, mode, js string) {
 func TestCodexThreadFollowsItsOwnConversation(t *testing.T) {
 	e := hookEnv(t)
 	e.MyPane = "5"
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	wt := t.TempDir()
 	th := store.Thread{Agent: agent.Codex, ID: "thread", Worktree: wt}
 	if err := os.MkdirAll(th.Dir(e.StateDir), 0o755); err != nil {
