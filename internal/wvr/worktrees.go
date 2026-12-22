@@ -84,13 +84,13 @@ func hasDir(ws []madeWorktree, dir string) bool {
 	return false
 }
 
-// keptSays is where a removed worktree's ignored files went, for what says
-// it was removed; "" for none.
+// keptSays is where what git does not have of a removed worktree went, for
+// what says it was removed; "" for none.
 func keptSays(kept string) string {
 	if kept == "" {
 		return ""
 	}
-	return "; its ignored files, but build folders, kept in " + tildify(kept)
+	return "; what git does not have of it, build folders aside, kept in " + tildify(kept)
 }
 
 func dropDir(ws []madeWorktree, dir string) []madeWorktree {
@@ -203,9 +203,9 @@ func hasRepository(dir, gd string) (bool, error) {
 }
 
 // removeWorktree removes worktree dir of repo, its branch kept, by
-// Worktrunk (its hooks run). Its ignored files,
-// which would go with it, are kept first (keepIgnored): where, "" for none.
-// What they print goes to out.
+// Worktrunk (its hooks run; what they print goes to out). What git does not
+// have, which would go with it, is kept first (keepIgnored): where, "" for
+// none.
 func (e *Env) removeWorktree(dir, repo string, out io.Writer) (string, error) {
 	if why := e.worktreeRemovable(dir); why != "" {
 		return "", fmt.Errorf("kept %s: %s", tildify(dir), why)
@@ -215,7 +215,7 @@ func (e *Env) removeWorktree(dir, repo string, out io.Writer) (string, error) {
 	}
 	kept, err := e.keepIgnored(dir)
 	if err != nil {
-		return "", fmt.Errorf("could not keep its ignored files: %w", err)
+		return "", fmt.Errorf("could not keep what git does not have of it: %w", err)
 	}
 	c := exec.Command("wt", "-C", repo, "remove", "--no-delete-branch", "--foreground", dir)
 	c.Stdout, c.Stderr = out, out
@@ -262,7 +262,10 @@ var madeAgain = []string{
 // that git status passes over: ignored ones (an .env, notes, a clone), but
 // for madeAgain's and Finder's .DS_Store; and tracked files that git was
 // told not to look for changes in (update-index --skip-worktree,
-// --assume-unchanged).
+// --assume-unchanged). One of madeAgain's is passed over only when git
+// ignores it as a folder, and it is no repository (a checkout of your pages
+// in dist/). What git ignores in one file by file is kept, a tool's too (a
+// .venv whose own .gitignore says *): git does not say whose it is.
 func unseenByGit(dir string) ([]string, error) {
 	ignored, err := exec.Command("git", "-C", dir, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching").Output()
 	if err != nil {
@@ -271,7 +274,7 @@ func unseenByGit(dir string) ([]string, error) {
 	var paths []string
 	for l := range strings.SplitSeq(string(ignored), "\x00") {
 		p, ok := strings.CutPrefix(l, "!! ")
-		folder := strings.HasSuffix(p, "/")
+		folder := strings.HasSuffix(p, "/") && !files.Exists(filepath.Join(dir, p, ".git"))
 		if !ok || folder && slices.Contains(madeAgain, filepath.Base(p)) || filepath.Base(p) == ".DS_Store" {
 			continue
 		}
@@ -413,7 +416,8 @@ func (e *Env) SweepWorktrees(out io.Writer) (removed, recoveries []string) {
 		if err != nil {
 			if kept != "" {
 				recoveries = append(recoveries, kept)
-				fmt.Fprintln(out, "weaver: "+err.Error())
+				fmt.Fprintln(out, "weaver: "+err.Error()+"; weaver will not try again")
+				gone = append(gone, w.dir) // yours now: each try would keep another copy
 			}
 			continue
 		}

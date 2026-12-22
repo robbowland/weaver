@@ -532,7 +532,8 @@ that list does not name is kept, and so is one that is a repository, and what
 git ignores file by file in one (a `.venv` whose own `.gitignore` says `*`).
 Each removal gets its own backup for a month. Even if Worktrunk reports
 an error, the checkout may already be gone. Weaver keeps the backup and
-includes its path in the error. The branch stays.
+includes its path in the error. The sweep takes such a worktree off its
+list, for you to remove: each try would keep another copy. The branch stays.
 
 ## Lost threads
 

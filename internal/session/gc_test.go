@@ -114,7 +114,21 @@ func TestGCThreadDirs(t *testing.T) {
 			_ = os.Chtimes(d, old, old)
 		}
 	}
+	backup := e.StateDir + "/trash/w-1"
+	if err := os.MkdirAll(backup+"/cache", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(backup+"/cache/mod.go", nil, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chmod(backup+"/cache", 0o555)
+	aged := time.Now().Add(-40 * 24 * time.Hour)
+	_ = os.Chtimes(backup, aged, aged)
 	e.gcFiles()
+	if _, err := os.Stat(backup); !errors.Is(err, os.ErrNotExist) {
+		_ = os.Chmod(backup+"/cache", 0o755) // for the test's own clean-up
+		t.Errorf("a backup with a read-only folder remains: %v", err)
+	}
 	if _, err := os.Stat(e.StateDir + "/new/rex-s_12"); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("abandoned opening remains: %v", err)
 	}

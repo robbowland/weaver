@@ -175,7 +175,7 @@ func (e *Env) Boot(sock string) {
 		}
 		e.Mux().SayToSession(6000, msg+", files in "+tildify(filepath.Dir(recoveries[0])))
 	} else if n := len(removed); n > 0 {
-		e.Mux().SayToSession(4000, fmt.Sprintf("weaver: removed %d old worktree%s (branches stay; ignored files, but build folders, kept a month)", n, plural(n)))
+		e.Mux().SayToSession(4000, fmt.Sprintf("weaver: removed %d old worktree%s (branches stay; what git does not have, build folders aside, kept a month)", n, plural(n)))
 	}
 }
 

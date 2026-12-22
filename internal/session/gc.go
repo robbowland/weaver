@@ -1,6 +1,7 @@
 package session
 
 import (
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -101,8 +102,17 @@ func (e *Env) gcFiles() {
 		}
 		os.Remove(f)
 	}
-	// A removed worktree's ignored files (wvr keepIgnored).
-	old(e.StateDir+"/trash", "*", month, removeDir)
+	// What git did not have of a removed worktree (wvr keepIgnored).
+	old(e.StateDir+"/trash", "*", month, func(dir string, _ os.FileInfo) {
+		// A read-only folder (Go's module cache) keeps what is in it.
+		_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, _ error) error {
+			if d != nil && d.IsDir() {
+				return os.Chmod(p, 0o700)
+			}
+			return nil
+		})
+		os.RemoveAll(dir)
+	})
 	e.gcThreadDirs(time.Hour)
 	e.sweepSockets(day)
 }

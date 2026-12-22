@@ -251,14 +251,20 @@ func put(t *testing.T, f, s string) {
 // again are not.
 func TestSweepKeepsWhatGitDoesNotHave(t *testing.T) {
 	e, _, wt, in := sweepable(t, func(_ func(string, ...string), repo string) {
-		put(t, repo+"/.gitignore", ".env\n/notes/\n/data/\nnode_modules/\n.DS_Store\n")
+		put(t, repo+"/.gitignore", ".env\n/notes/\n/data/\n/site/*/\nnode_modules/\n.DS_Store\n")
 		for _, f := range []string{"skipped.yml", "assumed.yml", "gone.yml", "same.yml"} {
 			put(t, repo+"/"+f, "a: 1\n")
 		}
 		put(t, repo+"/packages/a/index.js", "x\n")
+		put(t, repo+"/build/make.sh", "x\n")
 	})
 	want := map[string]string{
 		".env":                 "TOKEN=x\n",
+		"build/.env":           "TOKEN=y\n",
+		"dist/.env":            "TOKEN=z\n", // git has nothing in it, and does not ignore it
+		"target/.gitignore":    "*\n",       // ignores itself: yours or a tool's, git does not say
+		"target/plan.md":       "mine\n",
+		"site/dist/.git/HEAD":  "ref: refs/heads/pages\n",
 		"notes/deep/plan.md":   "a day of notes\n",
 		"data/clone/work.txt":  "never pushed\n",
 		"data/clone/.git/HEAD": "ref: refs/heads/mine\n",
@@ -267,6 +273,8 @@ func TestSweepKeepsWhatGitDoesNotHave(t *testing.T) {
 	}
 	put(t, wt+"/data/clone/README", "x\n")
 	in(wt+"/data/clone", "init", "-q", "-b", "mine")
+	put(t, wt+"/site/dist/index.html", "x\n")
+	in(wt+"/site/dist", "init", "-q", "-b", "pages")
 	in(wt, "update-index", "--skip-worktree", "skipped.yml", "gone.yml")
 	in(wt, "update-index", "--assume-unchanged", "assumed.yml")
 	os.Remove(wt + "/gone.yml")
@@ -276,7 +284,7 @@ func TestSweepKeepsWhatGitDoesNotHave(t *testing.T) {
 	if err := os.Symlink("plan.md", wt+"/notes/deep/link"); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"node_modules/pkg.js", "packages/a/node_modules/pkg.js", ".DS_Store"} {
+	for _, f := range []string{"node_modules/pkg.js", "packages/a/node_modules/pkg.js", "packages/gone/node_modules/pkg.js", ".DS_Store", "site/build/x.js"} {
 		put(t, wt+"/"+f, "made again\n")
 	}
 	var out strings.Builder
@@ -295,7 +303,7 @@ func TestSweepKeepsWhatGitDoesNotHave(t *testing.T) {
 	if l, err := os.Readlink(trash[0] + "/notes/deep/link"); err != nil || l != "plan.md" {
 		t.Errorf("a link is kept as %q (%v)", l, err)
 	}
-	for _, f := range []string{"node_modules", "packages", ".DS_Store", "same.yml"} {
+	for _, f := range []string{"node_modules", "packages", "site/build", ".DS_Store", "same.yml", "build/make.sh"} {
 		if files.Exists(trash[0] + "/" + f) {
 			t.Errorf("%s is kept", f)
 		}
@@ -453,6 +461,27 @@ func TestSweepKeepsBackupAfterLateFailure(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), kept) || !strings.Contains(out.String(), "exit status 17") {
 		t.Errorf("missing recovery path or command error in %q", out.String())
+	}
+}
+
+// A worktree Worktrunk will not remove (a hook of yours that fails) is
+// tried, and copied, once: it is off the list from then on.
+func TestSweepTriesAFailedRemovalOnce(t *testing.T) {
+	dir := t.TempDir()
+	e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost"}}
+	wt := removableWithIgnoredFile(t, e)
+	bin := t.TempDir()
+	if err := os.WriteFile(bin+"/wt", []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	var out strings.Builder
+	if _, recoveries := e.SweepWorktrees(&out); len(recoveries) != 1 || !files.Exists(wt) {
+		t.Fatalf("recoveries %q, want one; %s", recoveries, out.String())
+	}
+	e.SweepWorktrees(&out)
+	if backups, _ := os.ReadDir(dir + "/trash"); len(backups) != 1 {
+		t.Errorf("%d backups after another sweep, want 1", len(backups))
 	}
 }
 
