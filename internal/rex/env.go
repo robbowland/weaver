@@ -24,7 +24,7 @@ func LaunchSettings(yield func(string, string) bool) {
 		}
 	}
 	for _, a := range adapter.All() {
-		if !yield(a.ProfileVar, a.ProfileDir()) {
+		if dir := a.Profile(); dir != "" && !yield(a.ProfileVar, dir) {
 			return
 		}
 	}

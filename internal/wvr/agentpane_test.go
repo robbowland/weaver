@@ -2,6 +2,7 @@ package wvr
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -58,6 +59,41 @@ func TestStandaloneReviewOnStartAndResume(t *testing.T) {
 		args := strings.Join(start.Args, " ")
 		if err != nil || !strings.Contains(args, "change no files and make no commits") || strings.Contains(args, "posting") {
 			t.Errorf("standalone review: %s (%v)", args, err)
+		}
+	}
+}
+
+// A thread's agent runs under the profile its record names, whatever its
+// pane inherited. The default profile unsets the variable, since Claude Code
+// reads other files when it is set at all.
+func TestAgentRunsUnderItsThreadsProfile(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "/pane")
+	for _, c := range []struct {
+		name    string
+		profile *string
+		want    []string
+	}{
+		{"chosen", new("/chosen"), []string{"CLAUDE_CONFIG_DIR=/chosen"}},
+		{"default", new(""), nil},
+		{"older record", nil, []string{"CLAUDE_CONFIG_DIR=/pane"}},
+	} {
+		f := t.TempDir() + "/record"
+		if err := store.Write(f, store.Thread{Cmd: "claude", Profile: c.profile}); err != nil {
+			t.Fatal(err)
+		}
+		th, err := store.ReadThread(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start, err := agentLaunch(th, adapter.Launch{Resume: "conv"})
+		var got []string
+		for _, kv := range start.Env {
+			if strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") {
+				got = append(got, kv)
+			}
+		}
+		if err != nil || !slices.Equal(got, c.want) || !slices.Contains(start.Env, "PATH="+os.Getenv("PATH")) {
+			t.Errorf("%s: %q, want %q (%v)", c.name, got, c.want, err)
 		}
 	}
 }

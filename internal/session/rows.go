@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/jsonx"
@@ -152,7 +153,11 @@ func (e *Env) agentRows() (rows, ending []Row, now int64, complete bool) {
 		e.dropGoneForks(f, &s)
 		var live map[string]claudeSession
 		if agent.Recorded(s.Agent, t.Agent) == agent.Claude {
-			dir := cmp.Or(t.Profile, e.ClaudeDir)
+			dir := e.ClaudeDir
+			if t.Profile != nil {
+				claude, _ := adapter.Lookup(agent.Claude)
+				dir = claude.Dir(*t.Profile)
+			}
 			if profiles[dir] == nil {
 				profiles[dir] = claudeLive(dir)
 			}

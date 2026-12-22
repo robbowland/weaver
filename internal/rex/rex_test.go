@@ -1247,19 +1247,24 @@ esac
 }
 
 func TestRexKeepsAgentChoice(t *testing.T) {
+	// Rex runs under a profile. The weaver that starts the terminal does not.
+	t.Setenv("CLAUDE_CONFIG_DIR", "/rex")
 	server(t)
 	dir := t.TempDir()
 	t.Setenv("WEAVER_AGENT", "codex")
 	t.Setenv("CODEX_HOME", dir+"/codex profile")
-	t.Setenv("CLAUDE_CONFIG_DIR", dir+"/claude")
+	// Set to its default, this variable makes Claude Code read other files.
+	if err := os.Unsetenv("CLAUDE_CONFIG_DIR"); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("XDG_STATE_HOME", dir+"/state")
 	out := dir + "/choice"
-	if _, err := Start(dir, "default-agent", dir, []string{"/bin/sh", "-c", `echo "$WEAVER_AGENT|$CODEX_HOME|$CLAUDE_CONFIG_DIR|$XDG_STATE_HOME" > "$1"; exec sleep 10`, "sh", out}); err != nil {
+	if _, err := Start(dir, "default-agent", dir, []string{"/bin/sh", "-c", `echo "$WEAVER_AGENT|$CODEX_HOME|${CLAUDE_CONFIG_DIR-unset}|$XDG_STATE_HOME" > "$1"; exec sleep 10`, "sh", out}); err != nil {
 		t.Fatal(err)
 	}
 	for range 50 {
 		if b, err := os.ReadFile(out); err == nil {
-			if strings.TrimSpace(string(b)) != "codex|"+dir+"/codex profile|"+dir+"/claude|"+dir+"/state" {
+			if strings.TrimSpace(string(b)) != "codex|"+dir+"/codex profile|unset|"+dir+"/state" {
 				t.Fatalf("agent in new Rex terminal: %q", b)
 			}
 			return

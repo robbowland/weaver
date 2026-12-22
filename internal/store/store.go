@@ -29,7 +29,7 @@ type Thread struct {
 	Num             int         `json:"num"`
 	Agent           agent.Kind  `json:"agent,omitempty"`
 	Cmd             string      `json:"cmd"`
-	Profile         string      `json:"profile,omitempty"`
+	Profile         *string     `json:"profile,omitempty"` // adapter.CLI.Profile, nil in older records
 	Name            string      `json:"name"`
 	Task            string      `json:"task"`
 	Repo            string      `json:"repo"`

@@ -3,8 +3,11 @@
 package adapter
 
 import (
+	"cmp"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/robbowland/weaver/internal/agent"
@@ -16,11 +19,12 @@ import (
 type CLI struct {
 	Kind                    agent.Kind
 	Name, Command, Settings string
-	ProfileVar              string
-	AfterSetup, TrustHint   string
-	Launch                  func(Launch) Invocation
-	Decode                  func([]byte) (Hook, bool)
-	Output                  func(event string, ring bool, notes string) string
+	// ProfileVar is the variable that moves the CLI's settings out of DefaultDir.
+	ProfileVar, DefaultDir string
+	AfterSetup, TrustHint  string
+	Launch                 func(Launch) Invocation
+	Decode                 func([]byte) (Hook, bool)
+	Output                 func(event string, ring bool, notes string) string
 }
 
 // All is in preference order for a new thread with no explicit choice.
@@ -35,13 +39,36 @@ func Lookup(k agent.Kind) (CLI, bool) {
 	return CLI{}, false
 }
 
-// ProfileDir is where setup found this CLI's hooks. A pane may start in another directory.
-func (a CLI) ProfileDir() string {
+// Profile is the settings directory the user chose with ProfileVar, "" when
+// they left it unset. The path is absolute because a pane may start in
+// another directory.
+func (a CLI) Profile() string {
+	if os.Getenv(a.ProfileVar) == "" {
+		return ""
+	}
 	dir := filepath.Dir(a.Settings)
 	if abs, err := filepath.Abs(dir); err == nil {
 		return abs
 	}
 	return dir
+}
+
+// Dir is where the CLI keeps its settings under profile.
+func (a CLI) Dir(profile string) string { return cmp.Or(profile, a.DefaultDir) }
+
+// Environ is env for a CLI that runs under profile. The default profile
+// leaves ProfileVar out. Claude Code skips ~/.claude.json and its saved login
+// when the variable names even ~/.claude, and Codex stops when it names a
+// directory that does not exist. A nil profile leaves env as it is.
+func (a CLI) Environ(env []string, profile *string) []string {
+	if profile == nil {
+		return env
+	}
+	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, a.ProfileVar+"=") })
+	if *profile == "" {
+		return env
+	}
+	return append(env, a.ProfileVar+"="+*profile)
 }
 
 func (a CLI) Installed() bool {
@@ -61,6 +88,7 @@ type Launch struct {
 }
 
 // Invocation includes the identity, if any, known before the first hook.
+// Env is the CLI's whole environment.
 type Invocation struct {
 	Args, Env       []string
 	SessionID, Name string

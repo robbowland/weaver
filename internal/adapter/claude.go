@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -13,18 +14,16 @@ import (
 	"github.com/robbowland/weaver/internal/jsonx"
 )
 
-const claudeProfile = "CLAUDE_CONFIG_DIR"
-
 // ClaudeDir also holds live sessions, transcripts and the workflow skill.
-func ClaudeDir() string {
-	return cmp.Or(os.Getenv(claudeProfile), os.Getenv("HOME")+"/.claude")
-}
+func ClaudeDir() string { return filepath.Dir(claude().Settings) }
 
 func claude() CLI {
+	const profile = "CLAUDE_CONFIG_DIR"
+	dir := os.Getenv("HOME") + "/.claude"
 	return CLI{
 		Kind: agent.Claude, Name: "Claude Code", Command: cmp.Or(os.Getenv("WEAVER_CLAUDE"), "claude"),
-		ProfileVar: claudeProfile,
-		Settings:   ClaudeDir() + "/settings.json",
+		ProfileVar: profile, DefaultDir: dir,
+		Settings:   cmp.Or(os.Getenv(profile), dir) + "/settings.json",
 		AfterSetup: "restart running Claude Code sessions to pick up the hooks",
 		Launch:     launchClaude,
 		Decode:     decodeClaude,

@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/oneline"
@@ -84,6 +85,10 @@ func layout(sp mux.Spawn, label string) map[string]any {
 	opts := map[string]any{}
 	if len(sp.Argv) > 0 {
 		cmd := []string{"/usr/bin/env"}
+		// Rex may run under a CLI profile that this weaver does not.
+		for _, a := range adapter.All() {
+			cmd = append(cmd, "-u", a.ProfileVar)
+		}
 		if self, err := os.Executable(); err == nil {
 			cmd = append(cmd, "WEAVER_WVR="+self)
 		}
