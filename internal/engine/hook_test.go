@@ -151,8 +151,13 @@ func TestCodexThreadFollowsItsOwnConversation(t *testing.T) {
 	if st = send(`"PreToolUse"` + bash); st.State != agent.StateWorking || st.Doing != "git status" {
 		t.Fatalf("command: %+v", st)
 	}
-	if st = send(`"PermissionRequest"` + bash); st.State != agent.StateNeedsYou || out.Len() != 0 {
+	// Codex 0.179.0 says why it asks beside the command, and gives no tool_use_id.
+	const asks = `,"tool_name":"Bash","tool_input":{"command":"git status","description":"Needs the network","sandbox_permissions":"require_escalated"}`
+	if st = send(`"PermissionRequest"` + asks); st.State != agent.StateNeedsYou || out.Len() != 0 {
 		t.Fatalf("permission: %+v, output %q", st, out.String())
+	}
+	if st = send(`"PostToolUse","tool_name":"Bash","tool_use_id":"u","tool_input":{"command":"ls"}`); st.State != agent.StateNeedsYou {
+		t.Fatalf("another command answered it: %+v", st)
 	}
 	if st = send(`"PostToolUse"` + bash); st.State != agent.StateWorking || st.Doing != "" {
 		t.Fatalf("answer: %+v", st)

@@ -59,6 +59,10 @@ func decodeCodex(b []byte) (Hook, bool) {
 	switch ev.ToolName {
 	case "request_user_input":
 		ev.ToolName = "AskUserQuestion"
+	case "Bash":
+		// A permission request adds its reason to the input. The state machine
+		// matches it to the finished call, whose input is the command alone.
+		ev.ToolInput, _ = json.Marshal(map[string]string{"command": ev.Tool().Command})
 	case "apply_patch":
 		ev.EditedPath = patchPath(ev.Tool().Command)
 	}
