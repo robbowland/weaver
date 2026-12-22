@@ -295,6 +295,13 @@ can supersede an earlier one, and says so.
   command, its hooks' format and its settings file, so neither `wvr event`
   nor `wvr adapt codex` returns. weaver follows Codex only in the threads it
   starts.
+- 2026-12-22: weaver is agent and model agnostic (Rob), superseding "Claude
+  first" in the entry on `wvr event`. What differs between CLIs belongs in
+  `internal/adapter`, and a thread gets the same from weaver whichever CLI
+  it runs. Where one CLI does a job itself, weaver leaves it to that CLI.
+  Before a resume, weaver checks only a Claude Code conversation for being
+  open elsewhere, since Codex checks its own: it locks each conversation,
+  and a second Codex shows it as open in another app, with `r` to retry.
 - 2026-11-11: The skill's helpers are windows of the thread's session,
   superseding the entry above's blocks beside the agent and its one
   worktree per thread now that a thread is a session (Rob): `rex window
