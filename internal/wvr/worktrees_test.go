@@ -235,6 +235,73 @@ func sweepable(t *testing.T, setup func(in func(dir string, args ...string), rep
 	return e, repo, wt, in
 }
 
+func put(t *testing.T, f, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What git does not have of a worktree, and does not say, is kept aside as
+// it goes: ignored files and folders whole (a clone in one, its commits
+// too), and edits git was told not to look for. Only folders a tool makes
+// again are not.
+func TestSweepKeepsWhatGitDoesNotHave(t *testing.T) {
+	e, _, wt, in := sweepable(t, func(_ func(string, ...string), repo string) {
+		put(t, repo+"/.gitignore", ".env\n/notes/\n/data/\nnode_modules/\n.DS_Store\n")
+		for _, f := range []string{"skipped.yml", "assumed.yml", "gone.yml", "same.yml"} {
+			put(t, repo+"/"+f, "a: 1\n")
+		}
+		put(t, repo+"/packages/a/index.js", "x\n")
+	})
+	want := map[string]string{
+		".env":                 "TOKEN=x\n",
+		"notes/deep/plan.md":   "a day of notes\n",
+		"data/clone/work.txt":  "never pushed\n",
+		"data/clone/.git/HEAD": "ref: refs/heads/mine\n",
+		"skipped.yml":          "a: 2 # mine\n",
+		"assumed.yml":          "a: 3 # mine\n",
+	}
+	put(t, wt+"/data/clone/README", "x\n")
+	in(wt+"/data/clone", "init", "-q", "-b", "mine")
+	in(wt, "update-index", "--skip-worktree", "skipped.yml", "gone.yml")
+	in(wt, "update-index", "--assume-unchanged", "assumed.yml")
+	os.Remove(wt + "/gone.yml")
+	for f, s := range want {
+		put(t, wt+"/"+f, s)
+	}
+	if err := os.Symlink("plan.md", wt+"/notes/deep/link"); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"node_modules/pkg.js", "packages/a/node_modules/pkg.js", ".DS_Store"} {
+		put(t, wt+"/"+f, "made again\n")
+	}
+	var out strings.Builder
+	if removed, _ := e.SweepWorktrees(&out); len(removed) != 1 || files.Exists(wt) {
+		t.Fatalf("the worktree stays: %s", out.String())
+	}
+	trash, _ := filepath.Glob(e.StateDir + "/trash/*")
+	if len(trash) != 1 {
+		t.Fatalf("%d backups, want 1", len(trash))
+	}
+	for f, s := range want {
+		if b, err := os.ReadFile(trash[0] + "/" + f); err != nil || string(b) != s {
+			t.Errorf("%s: kept %q (%v), want %q", f, b, err, s)
+		}
+	}
+	if l, err := os.Readlink(trash[0] + "/notes/deep/link"); err != nil || l != "plan.md" {
+		t.Errorf("a link is kept as %q (%v)", l, err)
+	}
+	for _, f := range []string{"node_modules", "packages", ".DS_Store", "same.yml"} {
+		if files.Exists(trash[0] + "/" + f) {
+			t.Errorf("%s is kept", f)
+		}
+	}
+}
+
 // A submodule's commits are in the worktree's own git directory, and go with
 // it: a worktree with one stays, as git worktree remove has it, though git
 // status has nothing to say of it.

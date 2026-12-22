@@ -521,9 +521,14 @@ record or check the panes, the checkout stays.
 Worktrunk (`wt remove --no-delete-branch --foreground`) refuses a dirty
 worktree itself, but not one with a submodule, whose own commits are in the
 worktree's git directory and go with it: Weaver keeps that one
-(`hasSubmodules`), as `git worktree remove` does. Its ignored files, which removing it would take (an
-`.env`, local settings; not whole ignored directories a build makes again,
-nor `.DS_Store`), are copied first to `$STATE_DIR/trash/<name>-<when>-<suffix>/`.
+(`hasSubmodules`), as `git worktree remove` does. What git does not have and
+`git status` does not say is copied first (`unseenByGit`) to
+`$STATE_DIR/trash/<name>-<when>-<suffix>/`: ignored files and whole ignored
+folders (an `.env`, notes, a clone), and tracked files git was told not to
+look for changes in (`--skip-worktree`, `--assume-unchanged`). Only
+`.DS_Store` and ignored folders a tool makes again (`madeAgain`:
+`node_modules`, `target`, `.venv`…) are not: a folder that list does not
+name is kept.
 Each removal gets its own backup for a month. Even if Worktrunk reports
 an error, the checkout may already be gone. Weaver keeps the backup and
 includes its path in the error. The branch stays.

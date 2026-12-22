@@ -90,7 +90,7 @@ func keptSays(kept string) string {
 	if kept == "" {
 		return ""
 	}
-	return "; its ignored files kept in " + tildify(kept)
+	return "; its ignored files, but build folders, kept in " + tildify(kept)
 }
 
 func dropDir(ws []madeWorktree, dir string) []madeWorktree {
@@ -217,24 +217,13 @@ func (e *Env) removeWorktree(dir, repo string, out io.Writer) (string, error) {
 	return kept, nil
 }
 
-// keepIgnored copies worktree dir's ignored files (an .env, local
-// settings: git does not have them, and a worktree removed takes them) to
-// $STATE_DIR/trash/<name>-<when>-<suffix>/, kept a month; not whole ignored
-// directories, which a build makes again (node_modules/, .venv/), nor
-// Finder's .DS_Store. Where, "" when there were none.
+// keepIgnored copies what git does not have of worktree dir, and does not
+// say (unseenByGit), to $STATE_DIR/trash/<name>-<when>-<suffix>/, kept a
+// month: a worktree removed takes it. Where, "" when there was none.
 func (e *Env) keepIgnored(dir string) (string, error) {
-	out, err := exec.Command("git", "-C", dir, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching").Output()
-	if err != nil {
+	paths, err := unseenByGit(dir)
+	if err != nil || len(paths) == 0 {
 		return "", err
-	}
-	var fs []string
-	for l := range strings.SplitSeq(string(out), "\x00") {
-		if p, ok := strings.CutPrefix(l, "!! "); ok && !strings.HasSuffix(p, "/") && filepath.Base(p) != ".DS_Store" {
-			fs = append(fs, p)
-		}
-	}
-	if len(fs) == 0 {
-		return "", nil
 	}
 	trash := filepath.Join(e.StateDir, "trash")
 	if err := os.MkdirAll(trash, 0o700); err != nil {
@@ -244,8 +233,8 @@ func (e *Env) keepIgnored(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, f := range fs {
-		if err := copyFile(filepath.Join(dir, f), filepath.Join(to, f)); err != nil {
+	for _, p := range paths {
+		if err := copyInto(filepath.Join(to, filepath.Dir(p)), filepath.Join(dir, p)); err != nil {
 			os.RemoveAll(to)
 			return "", err
 		}
@@ -253,28 +242,58 @@ func (e *Env) keepIgnored(dir string) (string, error) {
 	return to, nil
 }
 
-// copyFile copies regular file from to to (its directories made), with its
-// mode; a link as a link.
-func copyFile(from, to string) error {
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return err
-	}
-	st, err := os.Lstat(from)
+// madeAgain are the folders a tool makes again from what git has: ignored,
+// they go with their worktree, too big to keep. Any other is kept.
+var madeAgain = []string{
+	"node_modules", ".next", ".nuxt", ".turbo", ".cache", "dist", "build", "target", ".gradle",
+	".venv", "venv", "__pycache__", ".tox", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".build", "DerivedData",
+}
+
+// unseenByGit are the files and folders of worktree dir, relative to it,
+// that git status passes over: ignored ones (an .env, notes, a clone), but
+// for madeAgain's and Finder's .DS_Store; and tracked files that git was
+// told not to look for changes in (update-index --skip-worktree,
+// --assume-unchanged).
+func unseenByGit(dir string) ([]string, error) {
+	ignored, err := exec.Command("git", "-C", dir, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching").Output()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if st.Mode()&os.ModeSymlink != 0 {
-		l, err := os.Readlink(from)
-		if err != nil {
-			return err
+	var paths []string
+	for l := range strings.SplitSeq(string(ignored), "\x00") {
+		p, ok := strings.CutPrefix(l, "!! ")
+		folder := strings.HasSuffix(p, "/")
+		if !ok || folder && slices.Contains(madeAgain, filepath.Base(p)) || filepath.Base(p) == ".DS_Store" {
+			continue
 		}
-		return os.Symlink(l, to)
+		paths = append(paths, filepath.Clean(p))
 	}
-	b, err := os.ReadFile(from)
+	tracked, err := exec.Command("git", "-C", dir, "ls-files", "-v", "-z").Output()
 	if err != nil {
+		return nil, err
+	}
+	for l := range strings.SplitSeq(string(tracked), "\x00") {
+		tag, p, _ := strings.Cut(l, " ")
+		if tag == "" || tag != "S" && tag == strings.ToUpper(tag) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(dir, p)); err == nil { // a sparse checkout has none
+			paths = append(paths, p)
+		}
+	}
+	return paths, nil
+}
+
+// copyInto copies file or folder from into folder to (made if need be), a
+// link as a link.
+func copyInto(to, from string) error {
+	if err := os.MkdirAll(to, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(to, b, st.Mode().Perm())
+	if out, err := exec.Command("/bin/cp", "-Rp", from, to).CombinedOutput(); err != nil {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 // A thread can reach the checkout by a symlink, or depend on a link
