@@ -139,18 +139,14 @@ func (e *Env) threadRecordFiles() ([]threadFile, error) {
 				if !entry.IsDir() {
 					continue
 				}
-				pending, err := os.ReadDir(f)
+				_, err := os.Stat(f + "/thread.json")
+				if errors.Is(err, os.ErrNotExist) {
+					continue
+				}
 				if err != nil {
 					return nil, err
 				}
-				for _, d := range pending {
-					switch d.Name() {
-					case "thread.json":
-						paths = append(paths, threadFile{path: f + "/thread.json", state: f + "/state.json"})
-					case "lost.json":
-						paths = append(paths, threadFile{path: f + "/lost.json"})
-					}
-				}
+				paths = append(paths, threadFile{path: f + "/thread.json", state: f + "/state.json"})
 			}
 		}
 	}

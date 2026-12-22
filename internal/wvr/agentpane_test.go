@@ -98,25 +98,36 @@ func TestAgentRunsUnderItsThreadsProfile(t *testing.T) {
 	}
 }
 
-func TestResumeKeepsTheHandoffUntilStateIsSaved(t *testing.T) {
+// heldResume is an Env with a held thread of conversation conv that the
+// panes of openings toks are to resume, and the thread's record.
+func heldResume(t *testing.T, toks ...string) (e *Env, lost string) {
+	t.Helper()
 	rextest.Server(t, rex.Bin())
-	e := &Env{&session.Env{StateDir: t.TempDir(), LostDir: t.TempDir(), SockDir: t.TempDir(), MyPane: "5", SKey: "rex-test"}}
-	d := e.opening("9")
-	if err := os.MkdirAll(d, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	e = &Env{&session.Env{StateDir: t.TempDir(), LostDir: t.TempDir(), SockDir: t.TempDir(), MyPane: "5", SKey: "rex-test"}}
 	th := store.Thread{ID: store.NewThreadID(), Num: 1, Agent: agent.Claude, Cmd: e.StateDir + "/absent", SessionID: "conv"}
-	if err := e.writeResume(d, th, agent.Record{SessionID: "conv"}, "conv"); err != nil {
+	lost = e.LostDir + "/rex-before_thread-" + th.ID + ".json"
+	if err := store.Write(lost, store.Lost{SKey: "rex-before", Thread: th, Held: 1, Note: "next"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Write(d+"/lost.json", store.Lost{SKey: e.SKey, Thread: th, Held: 1, Note: "next"}); err != nil {
-		t.Fatal(err)
+	for _, tok := range toks {
+		d := e.opening(tok)
+		if err := files.WriteAtomic(d+"/lost", []byte(lost+"\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.writeResume(d, th, agent.Record{SessionID: "conv"}, "conv"); err != nil {
+			t.Fatal(err)
+		}
 	}
+	return e, lost
+}
+
+func TestResumeKeepsTheHandoffUntilStateIsSaved(t *testing.T) {
+	e, lost := heldResume(t, "9")
 	// A directory in the way prevents installing the state file.
 	if err := os.Mkdir(e.StateFile(e.MyPane), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.AgentPane("9"); err == nil || !files.Exists(d+"/lost.json") {
+	if err := e.AgentPane("9"); err == nil || !files.Exists(lost) {
 		t.Errorf("failed state write consumed the hold: %v", err)
 	}
 	// Storage recovers after the session ends.
@@ -124,8 +135,27 @@ func TestResumeKeepsTheHandoffUntilStateIsSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.GC()
-	if ls := lostRecords(t, e); len(ls) != 0 {
+	if ls := lostRecords(t, e); len(ls) != 1 || ls[0].Note != "next" {
 		t.Fatalf("GC recovered the failed resume a second time: %+v", ls)
+	}
+}
+
+// Two resumes of one thread can both open a pane, when the first is slow to
+// start. The first pane to save the thread has it. The other starts no agent.
+func TestOnlyOnePaneResumesAThread(t *testing.T) {
+	e, lost := heldResume(t, "8", "9")
+	if err := e.AgentPane("8"); err == nil || !strings.Contains(err.Error(), "/absent") {
+		t.Fatalf("the first pane did not reach its agent: %v", err)
+	}
+	if files.Exists(lost) || !files.Exists(e.ThreadFile("5")) || !files.Exists(e.StateFile("5")) {
+		t.Error("the first pane did not take the thread")
+	}
+	e.MyPane = "6"
+	if err := e.AgentPane("9"); err == nil || !strings.Contains(err.Error(), "already resumed") {
+		t.Errorf("the second pane: %v", err)
+	}
+	if files.Exists(e.ThreadFile("6")) || files.Exists(e.StateFile("6")) || files.Exists(e.opening("9")) {
+		t.Error("the second pane is a thread too")
 	}
 }
 

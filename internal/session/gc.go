@@ -1,7 +1,6 @@
 package session
 
 import (
-	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -96,12 +95,8 @@ func (e *Env) gcFiles() {
 		}
 	}
 	day, month := 24*time.Hour, 31*24*time.Hour
-	old(e.StateDir+"/new", "*", day, func(dir string, _ os.FileInfo) {
-		// An interrupted restore can leave the thread's only record here.
-		if _, err := os.Lstat(dir + "/lost.json"); errors.Is(err, os.ErrNotExist) {
-			os.RemoveAll(dir)
-		}
-	})
+	removeDir := func(dir string, _ os.FileInfo) { os.RemoveAll(dir) }
+	old(e.StateDir+"/new", "*", day, removeDir)
 	removeFile := func(path string, st os.FileInfo) {
 		if st.Mode().IsRegular() {
 			os.Remove(path)
@@ -127,7 +122,7 @@ func (e *Env) gcFiles() {
 		os.Remove(f)
 	}
 	// A removed worktree's ignored files (wvr keepIgnored).
-	old(e.StateDir+"/trash", "*", month, func(dir string, _ os.FileInfo) { os.RemoveAll(dir) })
+	old(e.StateDir+"/trash", "*", month, removeDir)
 	e.gcThreadDirs(time.Hour)
 	e.sweepSockets(day)
 }

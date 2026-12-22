@@ -48,13 +48,16 @@ func (e *Env) threadsNew() string { return e.StateDir + "/new" }
 func (e *Env) opening(tok string) string { return e.threadsNew() + "/" + e.SKey + "_" + tok }
 
 // openingRecords are the thread records waiting in this session's meeting
-// places: <skey>_<digits> only, so session "a" never counts "a_b"'s.
+// places: <skey>_<digits> only, so session "a" never counts "a_b"'s. One 30 s
+// old is left out: its pane closed before its agent took the record.
 func (e *Env) openingRecords() []string {
 	ms, _ := filepath.Glob(e.threadsNew() + "/" + e.SKey + "_*/thread.json")
 	var out []string
 	for _, m := range ms {
 		if tok := strings.TrimPrefix(filepath.Base(filepath.Dir(m)), e.SKey+"_"); cli.Digits(tok) {
-			out = append(out, m)
+			if s, err := os.Stat(m); err == nil && time.Since(s.ModTime()) < 30*time.Second {
+				out = append(out, m)
+			}
 		}
 	}
 	return out
@@ -74,18 +77,10 @@ func (e *Env) numLock() func() {
 }
 
 // threadNum is the lowest number none of this session's threads has (those
-// being opened included), and the numbers taken. A thread being opened
-// holds its number for 30 s at most: one older was left by a pane closed
-// before its agent took its record, and holds no number.
+// being opened included), and the numbers taken.
 func (e *Env) threadNum() (int, map[int]bool) {
 	used := map[int]bool{}
-	fs := e.SessionFiles("thread")
-	for _, f := range e.openingRecords() {
-		if s, err := os.Stat(f); err == nil && time.Since(s.ModTime()) < 30*time.Second {
-			fs = append(fs, f)
-		}
-	}
-	for _, f := range fs {
+	for _, f := range append(e.SessionFiles("thread"), e.openingRecords()...) {
 		if t, err := store.ReadThread(f); err == nil && t.Num > 0 {
 			used[t.Num] = true
 		}
@@ -677,6 +672,10 @@ func (e *Env) AgentPane(tok string) error {
 	if err != nil {
 		return err
 	}
+	lost, err := files.FirstLine(d + "/lost")
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	st.Pane, st.Where = pn, e.Where
 	// Retire a previous server's records before reusing its pane number.
 	// A restart in this session keeps the panel bound to the thread.
@@ -688,15 +687,21 @@ func (e *Env) AgentPane(tok string) error {
 		return err
 	}
 	if err := store.Write(sf, st); err != nil {
-		// A partial restore would let GC save a second copy without the
-		// hold or note. A restart has no claim and keeps its own record.
-		if files.Exists(d + "/lost.json") {
+		// GC would save the pane's record as a second copy, without the
+		// hold or note. A restart has no lost record and keeps its own.
+		if lost != "" {
 			return errors.Join(err, os.Remove(e.ThreadFile(pane)))
 		}
 		return err
 	}
-	// Only the receiving pane knows when both records are in place.
+	if lost != "" {
+		// Of two panes that resume one thread, only one removes its record.
+		if err := os.Remove(lost); err != nil {
+			return errors.Join(fmt.Errorf("already resumed: %w", err), os.Remove(e.ThreadFile(pane)), os.Remove(sf), os.RemoveAll(d))
+		}
+	}
 	os.RemoveAll(d)
+	e.PushStatus() // the boards still list it as lost
 	return e.resumeAgent(th, sid)
 }
 
@@ -753,34 +758,35 @@ func takeContext(d, stateDir string, th store.Thread) (string, error) {
 	return string(b), files.WriteAtomic(th.ContextFile(stateDir), b)
 }
 
-// threadRestore brings lost thread lf back (threadReopen), its record
-// claimed first, so of two restores at once one takes it; put back when it
-// cannot be.
+// threadRestore brings lost thread lf back (threadReopen). Its pane removes
+// lf once it has saved the thread as its own (AgentPane), so a resume that
+// dies before then loses nothing.
 func (e *Env) threadRestore(lf string, nofocus bool) (string, error) {
-	tok := token()
-	d := e.opening(tok)
-	if err := os.MkdirAll(d, 0o755); err != nil {
-		return "", fmt.Errorf("cannot create %s", d)
-	}
-	if os.Rename(lf, d+"/lost.json") != nil {
-		os.RemoveAll(d)
+	lo, err := store.ReadLost(lf)
+	if errors.Is(err, os.ErrNotExist) || e.beingResumed(lf) {
 		return "", fmt.Errorf("%s: already resumed", filepath.Base(lf))
 	}
-	lo, err := store.ReadLost(d + "/lost.json")
 	if err != nil {
-		err = fmt.Errorf("%s: unreadable: %v", filepath.Base(lf), err)
-	} else {
-		var msg string
-		if msg, err = e.threadReopen(tok, lo, nofocus); err == nil {
-			return msg, nil
-		}
+		return "", fmt.Errorf("%s: unreadable: %w", filepath.Base(lf), err)
 	}
-	// Put back, else kept where it is (said), never removed with d.
-	if os.Rename(d+"/lost.json", lf) != nil {
-		return "", fmt.Errorf("%w; its record is in %s", err, d)
+	tok := token()
+	d := e.opening(tok)
+	if err := files.WriteAtomic(d+"/lost", []byte(lf+"\n")); err != nil {
+		return "", err
 	}
-	os.RemoveAll(d)
-	return "", err
+	msg, err := e.threadReopen(tok, lo, nofocus)
+	if err != nil {
+		os.RemoveAll(d)
+	}
+	return msg, err
+}
+
+// beingResumed is whether a thread being opened is lost thread lf.
+func (e *Env) beingResumed(lf string) bool {
+	return slices.ContainsFunc(e.openingRecords(), func(f string) bool {
+		lost, _ := files.FirstLine(filepath.Dir(f) + "/lost")
+		return lost == lf
+	})
 }
 
 // threadReopen opens thread lo in a window like `wvr new` makes (its

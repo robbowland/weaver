@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -147,22 +148,41 @@ func TestHeldThreadSelectors(t *testing.T) {
 	if err := e.Adopt([]string{rows[1].Target}); err != nil {
 		t.Fatal(err)
 	}
-	if left := e.LostRows(); len(left) != 1 || left[0].Sid != rows[0].Sid {
-		t.Fatalf("adopted the wrong thread: %+v", left)
-	}
-	// Rex opened the pane, but its sleeping command never took the hold.
+	// Rex opened the pane, but its sleeping command never takes the hold.
 	pending := e.openingRecords()
 	if len(pending) != 1 {
 		t.Fatalf("expected one pending resume, got %v", pending)
 	}
-	dir := filepath.Dir(pending[0])
+	if th, err := store.ReadThread(pending[0]); err != nil || th.SessionID != rows[1].Sid {
+		t.Fatalf("adopted the wrong thread: %+v, %v", th, err)
+	}
+	if err := e.Adopt([]string{rows[1].Target}); err == nil {
+		t.Error("resumed one thread twice at once")
+	}
 	old := time.Now().Add(-48 * time.Hour)
-	if err := os.Chtimes(dir, old, old); err != nil {
-		t.Fatal(err)
+	for _, f := range []string{pending[0], filepath.Dir(pending[0])} {
+		if err := os.Chtimes(f, old, old); err != nil {
+			t.Fatal(err)
+		}
 	}
 	e.GC()
-	if saved, err := store.ReadLost(dir + "/lost.json"); err != nil || saved.Held == 0 || saved.State.SessionID != rows[1].Sid {
-		t.Errorf("interrupted resume lost the selected hold: %q, %v", saved.State.SessionID, err)
+	if left := e.LostRows(); len(left) != 2 || left[1].Held == "" {
+		t.Fatalf("an interrupted resume lost the hold: %+v", left)
+	}
+	before := e.SessionFiles("panel")
+	if err := e.Adopt([]string{rows[1].Target}); err != nil {
+		t.Fatalf("a resume that died cannot be repeated: %v", err)
+	}
+	// A pane that never took the thread closes without it.
+	for _, f := range e.SessionFiles("panel") {
+		if !slices.Contains(before, f) {
+			if err := e.Close([]string{"--yes", string(session.PaneOfFile(f))}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if left := e.LostRows(); len(left) != 2 || left[1].Held == "" {
+		t.Errorf("closing the pane lost the hold: %+v", left)
 	}
 }
 

@@ -13,7 +13,7 @@ Change one only with what reads it, and record why in
 | `$STATE_DIR/<skey>_<pane>.json` | state of the agent in pane `<pane>` of session `<skey>` (`rex-` and the session name with `/` as `_`); one JSON object on one line |
 | `$STATE_DIR/<skey>_<pane>.panel` | line 1: the pane of the agent's review panel; line 2: the panel's pid (`wvr _panel`'s), empty while not known (the panel writes its own as it starts); a pid of 1 or less is no process, never a live panel |
 | `$STATE_DIR/<skey>_<pane>.thread` | the thread record of the agent in pane `<pane>`, when `wvr new` started it (below). The process that closes, loses or forgets it holds a lock on `.ending.lock`, which the kernel releases if that process is killed |
-| `$STATE_DIR/new/<skey>_<token>/` | a thread being opened: `task` (or `resume`), `context` when it has one, and `thread.json` until the agent's pane takes them |
+| `$STATE_DIR/new/<skey>_<token>/` | a thread being opened: `task` (or `resume`), `context` when it has one, `lost` (the path of the lost record it resumes) and `thread.json` until the agent's pane takes them |
 | `$STATE_DIR/threads/<created>-<id>/` | a thread's own files, for its life (`store.Thread.Dir`: named for its record's `created` and its random `id`, which nothing changes, so they follow it through a new pane, lost and resumed; a record from before threads had ids keeps `<created>-<hash>`, its `worktree`'s FNV-32a hash): `review-comments`, the ids of the tuicr comments its agent has been given, one a line (see [Review panel](#review-panel)); `context`, what its agent is told each time it starts (see [Work items](#work-items)). `GC` alone removes it, once no record of its thread names it (`.thread`, `new/`, `lost/`: open, opening, lost or held) and it has stood an hour unchanged |
 | `$STATE_DIR/repos` | repositories threads were started in, most recent first |
 | `$STATE_DIR/fetch/<repo path, / as %>.{pid,rc,err}` | a repository's background fetch for a new branch's base: its pid while it runs, then git's status (or `none`: no remote) and its errors |
@@ -598,9 +598,11 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   `thread-` followed by 16 hexadecimal digits for IDs. Repeating an action
   on a missing ID leaves any namesake alone. An ambiguous selection
   leaves the records untouched. A thread whose last agent still runs after
-  5 s is refused. Each selected thread is
-  claimed by moving its record into `new/<skey>_<token>/` (so two resumes never
-  take one), then opened like a new thread's tab in `lost_dir`: `start_cwd`,
+  5 s is refused, and so is one that another resume is opening. Each selected
+  thread's record stays listed until the agent's pane has saved the thread as
+  its own and removes it, so a resume that dies or is closed before that
+  loses nothing. Of two panes that resume one thread, the one that removes the record has it,
+  and the other starts no agent. The thread opens like a new thread's tab in `lost_dir`: `start_cwd`,
   else the thread's worktree, else `root`, else `cwd`. (`start_cwd` moves with
   the worktree tools, so an agent that entered a worktree resumes there.) `thread.json` (its record with
   `cmd` for now's agent command and its number when free, else the lowest

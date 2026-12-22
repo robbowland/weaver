@@ -117,7 +117,7 @@ func TestSweepKeepsCheckoutsThroughResume(t *testing.T) {
 	}
 	old := time.Now().Add(-2 * time.Hour).Unix()
 	ws := []madeWorktree{{wt, repo, old}}
-	for _, name := range []string{"pending", "resuming", "claimed", "adopted", "entered", "original", "linked"} {
+	for _, name := range []string{"pending", "resuming", "adopted", "entered", "original", "linked"} {
 		path := wt + "-" + name
 		gitRun(t, repo, "worktree", "add", "-q", "-b", name, path)
 		if err := os.Mkdir(path+"/src", 0o755); err != nil {
@@ -133,7 +133,6 @@ func TestSweepKeepsCheckoutsThroughResume(t *testing.T) {
 		dir + "/rex-c_4.thread":          store.Thread{Worktree: dir + "/link"},
 		dir + "/new/rex-a_1/state.json":  agent.Record{StartCwd: wt + "-resuming/src"},
 		dir + "/new/rex-a_1/thread.json": store.Thread{Worktree: wt + "-pending"},
-		dir + "/new/rex-b_2/lost.json":   store.Lost{Thread: store.Thread{Worktree: wt + "-claimed"}},
 		dir + "/rex-c_3.thread":          store.Thread{Worktree: wt + "-adopted/src"},
 		e.LostDir + "/rex-a_thread-4.json": store.Lost{
 			Thread: store.Thread{Worktree: wt + "-original"},
@@ -163,7 +162,7 @@ func TestRemovalWaitsForReadableThreadRecords(t *testing.T) {
 	if err := os.MkdirAll(dir+"/new/rex-a_1", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dir+"/new/rex-a_1/lost.json", []byte("{"), 0o644); err != nil {
+	if err := os.WriteFile(dir+"/new/rex-a_1/thread.json", []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.removeWorktree(wt, repo, io.Discard); err == nil || !files.Exists(wt) {
@@ -174,7 +173,7 @@ func TestRemovalWaitsForReadableThreadRecords(t *testing.T) {
 func TestGCDefersRemovalOnUnreadableRecords(t *testing.T) {
 	ownWorktrunk(t)
 	rextest.Server(t, rex.Bin())
-	for _, name := range []string{"rex-gone_1.thread", "rex-gone_1.json", "lost/rex-gone_thread-1.json", "new/rex-gone_2/lost.json"} {
+	for _, name := range []string{"rex-gone_1.thread", "rex-gone_1.json", "lost/rex-gone_thread-1.json"} {
 		t.Run(name, func(t *testing.T) {
 			repo, wt := ghRepo(t)
 			dir := t.TempDir()

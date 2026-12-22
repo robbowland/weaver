@@ -85,7 +85,7 @@ func TestGCThreadDirs(t *testing.T) {
 	th := func(n int) store.Thread {
 		return store.Thread{Num: n, Worktree: "/w/t", Created: int64(1700000000 + n)}
 	}
-	for _, d := range []string{e.LostDir, e.StateDir + "/new/rex-s_11", e.StateDir + "/new/rex-s_12", e.StateDir + "/new/rex-s_13"} {
+	for _, d := range []string{e.LostDir, e.StateDir + "/new/rex-s_11", e.StateDir + "/new/rex-s_12"} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -95,37 +95,33 @@ func TestGCThreadDirs(t *testing.T) {
 		e.LostDir + "/rex-s_s2.json":             store.Lost{SKey: "rex-s", Thread: th(2)},
 		e.LostDir + "/rex-s_s3.json":             store.Lost{SKey: "rex-s", Thread: th(3), Held: jsonx.Int(1)},
 		e.StateDir + "/new/rex-s_11/thread.json": th(4),
-		e.StateDir + "/new/rex-s_12/lost.json":   store.Lost{SKey: "rex-s", Thread: th(5)},
 	} {
 		if err := store.Write(f, rec); err != nil {
 			t.Fatal(err)
 		}
 	}
 	stale := time.Now().Add(-48 * time.Hour)
-	for _, name := range []string{"rex-s_12", "rex-s_13"} {
-		d := e.StateDir + "/new/" + name
-		if err := os.Chtimes(d, stale, stale); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.Chtimes(e.StateDir+"/new/rex-s_12", stale, stale); err != nil {
+		t.Fatal(err)
 	}
 	old := time.Now().Add(-2 * time.Hour)
-	for n := 1; n <= 7; n++ {
+	for n := 1; n <= 6; n++ {
 		d := th(n).Dir(e.StateDir)
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if n != 7 {
+		if n != 6 {
 			_ = os.Chtimes(d, old, old)
 		}
 	}
 	e.gcFiles()
-	if _, err := os.Stat(e.StateDir + "/new/rex-s_13"); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(e.StateDir + "/new/rex-s_12"); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("abandoned opening remains: %v", err)
 	}
-	// 6: named by none, an hour unchanged; 7: named by none, but new.
-	for n := 1; n <= 7; n++ {
+	// 5: named by none, an hour unchanged; 6: named by none, but new.
+	for n := 1; n <= 6; n++ {
 		_, err := os.Stat(th(n).Dir(e.StateDir))
-		if want := n != 6; (err == nil) != want {
+		if want := n != 5; (err == nil) != want {
 			t.Errorf("thread %d's directory kept: %v, want %v", n, err == nil, want)
 		}
 	}
