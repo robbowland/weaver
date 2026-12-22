@@ -173,25 +173,28 @@ func TestIDsSkipRecordsBeingWritten(t *testing.T) {
 // once that server has gone.
 func TestPruneLeavesAnotherServers(t *testing.T) {
 	r := ids{t.TempDir()}
-	old := time.Now().Add(-2 * time.Minute)
+	// Made now and pruned later: a session made before the machine started
+	// has no server left, and CI's machine may have started a minute ago.
+	made := time.Now()
+	later := made.Add(2 * time.Minute)
 	gone := exec.Command("/usr/bin/true")
 	if err := gone.Run(); err != nil {
 		t.Fatal(err)
 	}
 	for id, server := range map[string]int{"session:other": os.Getpid(), "session:dead": gone.Process.Pid, "session:unknown": 0} {
-		if err := r.made(id, "w", old, server, ""); err != nil {
+		if err := r.made(id, "w", made, server, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A server none of them was made on, pruning.
-	r.pruneOn(map[string]bool{}, 1)
+	r.pruneOn(map[string]bool{}, 1, later)
 	for id, kept := range map[string]bool{"session:other": true, "session:dead": false, "session:unknown": false} {
 		if _, ok := r.session(id); ok != kept {
 			t.Errorf("%s kept %v, want %v", id, ok, kept)
 		}
 	}
 	// The server it was made on, pruning: its own record goes.
-	r.pruneOn(map[string]bool{}, os.Getpid())
+	r.pruneOn(map[string]bool{}, os.Getpid(), later)
 	if _, ok := r.session("session:other"); ok {
 		t.Error("a server's own gone session kept")
 	}
