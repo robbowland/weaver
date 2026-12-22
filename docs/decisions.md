@@ -287,6 +287,14 @@ can supersede an earlier one, and says so.
   environment of whichever session started it, so a hook does not say its
   block; placing it would need the daemon's sessions mapped to Rex blocks
   (by a Codex process's own environment and directory, say).
+- 2026-12-12: Codex is back, superseding the entry above. You choose
+  Claude Code or Codex for each thread. Codex runs with `--no-daemon`, so
+  its hooks run in the thread's own pane and environment. That removes what
+  stopped it on Rex: a shared daemon's hooks could not say which pane they
+  were for. Each CLI has an adapter (`internal/adapter`) for its launch
+  command, its hooks' format and its settings file, so neither `wvr event`
+  nor `wvr adapt codex` returns. weaver follows Codex only in the threads it
+  starts.
 - 2026-11-11: The skill's helpers are windows of the thread's session,
   superseding the entry above's blocks beside the agent and its one
   worktree per thread now that a thread is a session (Rob): `rex window
