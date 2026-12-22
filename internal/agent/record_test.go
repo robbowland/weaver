@@ -13,11 +13,11 @@ import (
 func TestResumed(t *testing.T) {
 	carried := map[string]bool{"Agent": true, "SessionID": true, "Title": true, "Turn": true,
 		"PromptID": true, "Transcript": true, "Cwd": true, "Root": true, "StartCwd": true, "ProjectRoot": true,
-		"File": true, "Prompt": true, "LastMessage": true, "Tasks": true, "Files": true}
+		"File": true, "Prompt": true, "LastMessage": true, "Tasks": true, "Files": true, "Forks": true}
 	renewed := map[string]bool{"State": true, "TS": true, "Since": true, "Seen": true, "Subagents": true}
 	gone := map[string]bool{"Pane": true, "Pid": true, "ProcStart": true, "Waiting": true, "Pending": true,
 		"MarkedRoot": true, "Marker": true, "Background": true, "BackgroundTasks": true, "Doing": true,
-		"DoingID": true, "DoneIDs": true, "EndReason": true, "Forks": true}
+		"DoingID": true, "DoneIDs": true, "EndReason": true}
 	full := Record{Pane: 3, Agent: "claude", State: StateWorking, TS: 1, Since: "1", Seen: false, SessionID: "s",
 		Pid: "9", ProcStart: "p", Title: "t", Turn: 4, PromptID: "q", Transcript: "tr", Cwd: "c",
 		Root: "r", StartCwd: "sc", ProjectRoot: "pr", File: "f", Prompt: "pp", Waiting: "w", Pending: "pe",

@@ -67,14 +67,14 @@ type Subagent struct {
 
 // Resumed is r as its conversation carries on in another process, from now:
 // what is the conversation's (its session, turns, title, where it works,
-// its tasks and files) kept, what was its process's and pane's gone; idle,
-// and seen.
+// its tasks and files, those it goes on in in the background) kept, what was
+// its process's and pane's gone; idle, and seen.
 func (r Record) Resumed(now int64) Record {
 	return Record{Agent: r.Agent, State: StateIdle, TS: now, Since: json.Number(strconv.FormatInt(now, 10)), Seen: true,
 		SessionID: r.SessionID, Title: r.Title, Turn: r.Turn, PromptID: r.PromptID,
 		Transcript: r.Transcript, Cwd: r.Cwd, Root: r.Root, StartCwd: r.StartCwd, ProjectRoot: r.ProjectRoot,
 		File: r.File, Prompt: r.Prompt, LastMessage: r.LastMessage,
-		Subagents: []Subagent{}, Tasks: r.Tasks, Files: r.Files}
+		Subagents: []Subagent{}, Tasks: r.Tasks, Files: r.Files, Forks: r.Forks}
 }
 
 // Continued is r, an agent's, as its conversation goes on in session sid,
