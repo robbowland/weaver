@@ -626,7 +626,13 @@ func (e *Env) AgentPane(tok string) error {
 		if err != nil {
 			return err
 		}
-		st, _ := store.ReadState(e.StateFile(pane))
+		var st agent.Record // none when its agent never reported
+		store.UpdateState(e.StateFile(pane), func(r *agent.Record) {
+			in := r.Pane
+			*r = r.Resumed(time.Now().Unix(), e.Where)
+			r.Pane = in
+			st = *r
+		})
 		th.Agent = cmp.Or(th.Agent, st.Agent)
 		return e.resumeAgent(th, cmp.Or(st.SessionID, th.SessionID))
 	}
@@ -677,12 +683,7 @@ func (e *Env) AgentPane(tok string) error {
 		return err
 	}
 	st.Pane, st.Where = pn, e.Where
-	// Retire a previous server's records before reusing its pane number.
-	// A restart in this session keeps the panel bound to the thread.
 	sf := e.StateFile(pane)
-	if old, err := store.ReadState(sf); err == nil && !sameLife(old.Where, e.Where) {
-		e.Retire(sf, string(old.Pid))
-	}
 	if err := store.Write(e.ThreadFile(pane), th); err != nil {
 		return err
 	}
@@ -734,12 +735,6 @@ func runAgent(start adapter.Invocation) error {
 	}
 	rex.Close()
 	return fmt.Errorf("%s: %w", cmd.Args[0], syscall.Exec(cmd.Path, cmd.Args, start.Env))
-}
-
-// sameLife: is a state of life w (older ones have no session id) of life
-// here?
-func sameLife(w, here agent.Where) bool {
-	return w == here || w.Session == "" && w.Server == here.Server
 }
 
 // takeContext keeps the work item for later starts and for agents that

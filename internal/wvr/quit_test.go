@@ -22,8 +22,8 @@ func TestQuitKeepsAnAgentEndingInARunningPane(t *testing.T) {
 	}) {
 		t.Fatal("could not record SessionEnd")
 	}
-	if rows, _ := e.AgentRows(); len(rows) != 0 {
-		t.Fatal("the board still shows an agent that ended in a running pane")
+	if rows, _ := e.AgentRows(); len(rows) != 1 {
+		t.Fatal("the board lost a thread whose agent is ending")
 	}
 	if err := e.Quit([]string{"--yes"}); err != nil {
 		t.Fatal(err)

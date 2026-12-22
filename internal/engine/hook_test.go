@@ -11,11 +11,14 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
+	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/hooks"
 	"github.com/robbowland/weaver/internal/mux"
+	"github.com/robbowland/weaver/internal/process"
 	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
@@ -442,6 +445,56 @@ func TestHookAgentViewSpeaksOfItsSessions(t *testing.T) {
 	send(ag, "c", `"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission"`)
 	if s := state(); s != agent.StateNeedsYou {
 		t.Errorf("after its own, the agent %s, want needs-you", s)
+	}
+}
+
+// A thread's agent that first reports after home was made again (Codex: at
+// its first prompt) is still its thread's. In a pane Rex brought back after
+// its server restarted, the thread went with its agent, and is kept as lost
+// before the one you started there reports over it.
+func TestHookFirstEventInItsThread(t *testing.T) {
+	for _, c := range []struct {
+		what       string
+		made       int64 // its thread's session
+		kept, lost bool
+	}{
+		{"home made since", time.Now().Unix() - 1, true, false},
+		{"Rex brought its session back", process.BootTime() - 60, false, true},
+	} {
+		for _, reported := range []bool{false, true} {
+			e := hookEnv(t)
+			e.LostDir, e.RexID = e.StateDir+"/lost", "session:home"
+			later := strconv.FormatInt(time.Now().Unix()+5, 10)
+			for f, v := range map[string]string{
+				"n/5":                     "block:5",
+				"in/5":                    "session:thread",
+				"sessions/session_home":   "s\n" + later + "\n0",
+				"sessions/session_thread": "s\n" + strconv.FormatInt(c.made, 10) + "\n0\nsession:home",
+			} {
+				if err := files.WriteAtomic(e.RexDir()+"/"+f, []byte(v+"\n")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.MkdirAll(e.LostDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Write(e.ThreadFile("5"), store.Thread{ID: "t", Num: 1, SessionID: "before"}); err != nil {
+				t.Fatal(err)
+			}
+			if reported { // by its last agent, which has gone
+				gone := exec.Command("/usr/bin/true")
+				if err := gone.Run(); err != nil {
+					t.Fatal(err)
+				}
+				if err := store.Write(e.StateFile("5"), agent.Record{Agent: agent.Claude, SessionID: "before", Pid: json.Number(strconv.Itoa(gone.Process.Pid))}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			hookJSON(t, e, "sync", `{"session_id":"c","hook_event_name":"SessionStart","source":"startup"}`)
+			if kept, lost := files.Exists(e.ThreadFile("5")), len(e.LostRows()) == 1; kept != c.kept || lost != c.lost {
+				t.Errorf("%s, reported before %v: the thread kept %v, lost %v; want %v, %v", c.what, reported, kept, lost, c.kept, c.lost)
+			}
+		}
 	}
 }
 

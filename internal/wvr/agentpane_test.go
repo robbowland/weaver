@@ -159,6 +159,27 @@ func TestOnlyOnePaneResumesAThread(t *testing.T) {
 	}
 }
 
+// Enter in the pane of an agent that has gone starts it again on its
+// conversation. Its state is the new one's from before that starts: naming
+// the old one it would read as killed, and as mid-turn.
+func TestEnterResumesTheExitedAgent(t *testing.T) {
+	e := &Env{&session.Env{StateDir: t.TempDir(), MyPane: "5", SKey: "rex-test"}}
+	if err := store.Write(e.ThreadFile("5"), store.Thread{Num: 1, Cmd: e.StateDir + "/absent"}); err != nil {
+		t.Fatal(err)
+	}
+	killed := agent.Record{Pane: 5, Agent: agent.Claude, State: agent.StateWorking, SessionID: "conv", Turn: 3, Pid: "4242", ProcStart: "then"}
+	if err := store.Write(e.StateFile("5"), killed); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.AgentPane(""); err == nil || !strings.Contains(err.Error(), "/absent") {
+		t.Fatalf("did not reach its agent: %v", err)
+	}
+	st, err := store.ReadState(e.StateFile("5"))
+	if err != nil || st.Pid != "" || st.State != agent.StateIdle || st.SessionID != "conv" || st.Turn != 3 || st.Pane != 5 {
+		t.Errorf("its state as it starts: %+v %v; want no pid, idle, its conversation's in pane 5", st, err)
+	}
+}
+
 // An unreadable handoff proves neither the agent nor its review mode.
 // Never consume it or substitute another CLI.
 func TestAgentPaneKeepsUnreadableHandoff(t *testing.T) {

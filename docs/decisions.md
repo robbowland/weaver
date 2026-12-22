@@ -1119,6 +1119,21 @@ can supersede an earlier one, and says so.
   (`wvr _popup quit`), before any card opens, so Rex's key binding stays
   as it was; `wvr quit` from a shell still asks every time, as it said it
   would.
+- 2026-12-22: Only what became of a thread's pane ends the thread. Until
+  now a dead or missing pid did, with checks around it (the boot time, the
+  server's pid, the session's record, the state's age) for each case found
+  where that was wrong. A review of the whole code found more such cases,
+  each with a running thread closed, forgotten or taken for lost: an agent
+  killed a moment before Rex said its pane had exited; a restart, whose
+  state names no agent until the new one reports; the weaver session closed
+  on its own, its threads running on; a Codex conversation ended and none
+  begun for an hour. A pid says whether an agent runs, not whether you are
+  done with its thread, and a later look could never put right what the
+  first had thrown away. Rex shows the pane or it does not, and weaver
+  records which session it was in, so one question (`rex.Fleet.Fate`) now
+  has five answers, and "cannot tell" leaves everything as it is. The cost:
+  a thread whose agent was killed stays on the board as exited until you
+  close it, which the board already did for one that exited by itself.
 
 ## The weaver session
 

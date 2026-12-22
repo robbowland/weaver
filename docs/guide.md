@@ -387,7 +387,7 @@ NEEDS YOU's count is the border's `[!]` and `[x]` together; every heading
 counts its threads, folded ones included. The cursor never rests on a
 heading or a sub-heading, and stays on its agent as the board reloads itself.
 
-When a thread's agent exits (you quit it, or it fails as it starts), its
+When a thread's agent exits (you quit it, it is killed, or it fails as it starts), its
 pane stays with what it said last, and its row shows it exited: `R` starts
 its agent again on its conversation, `x` closes the thread.
 
@@ -543,8 +543,9 @@ shows the one that needs you, else the one at work, else the one that
 stopped last. So the agent's state is back once the background one ends, or
 stops and you prompt the agent again. An agent that has exited shows as
 exited whatever goes on in the background. A session
-nested inside an agent (`claude -p`, an SDK script) is ignored, and an agent
-killed without a word drops off the board. Where the hooks can't see what
+nested inside an agent (`claude -p`, an SDK script) is ignored. A thread
+whose agent is killed without a word stays on the board, exited; an agent
+you started by hand drops off it. Where the hooks can't see what
 happened (Esc while the model writes, a long tool you approved), weaver
 refines the state from Claude Code's own session files.
 

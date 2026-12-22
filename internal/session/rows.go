@@ -75,41 +75,33 @@ type Row struct {
 // value is the time the rows were made (epoch s). None when Rex does not
 // say which panes the session has.
 func (e *Env) AgentRows() ([]Row, int64) {
-	rows, _, now, _ := e.agentRows()
+	rows, now, _ := e.agentRows()
 	return rows, now
 }
 
-// QuitRows includes threads whose agent ended before Rex reported the
-// pane exited. Recovery needs those even while the board hides them.
-// The last result says whether Rex and the records gave a complete list.
-func (e *Env) QuitRows() ([]Row, int64, bool) {
-	rows, ending, now, complete := e.agentRows()
-	return append(rows, ending...), now, complete
-}
+// QuitRows is AgentRows for a quit, which must know every thread before it
+// ends their sessions: the last result says whether Rex and the records
+// gave a complete list.
+func (e *Env) QuitRows() ([]Row, int64, bool) { return e.agentRows() }
 
-func (e *Env) agentRows() (rows, ending []Row, now int64, complete bool) {
+func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
 	now = time.Now().Unix()
 	entries, err := os.ReadDir(e.StateDir)
 	if err != nil {
-		return nil, nil, now, errors.Is(err, os.ErrNotExist)
+		return nil, now, errors.Is(err, os.ErrNotExist)
 	}
 	jsons := e.sessionFiles(entries, "json")
 	threads := e.sessionFiles(entries, "thread")
 	if len(jsons)+len(threads) == 0 {
-		return nil, nil, now, true
+		return nil, now, true
 	}
 	panes, ok := e.Panes()
 	if !ok {
-		return nil, nil, now, false
+		return nil, now, false
 	}
 	byID := map[mux.PaneID]*mux.Pane{}
-	trusted := e.MyPane == ""
 	for i := range panes {
-		id := panes[i].ID
-		byID[id] = &panes[i]
-		if id == e.MyPane {
-			trusted = true
-		}
+		byID[panes[i].ID] = &panes[i]
 	}
 	profiles := map[string]map[string]claudeSession{}
 	have := map[string]bool{}
@@ -144,11 +136,8 @@ func (e *Env) agentRows() (rows, ending []Row, now int64, complete bool) {
 		if terr != nil && !errors.Is(terr, os.ErrNotExist) {
 			complete = false
 		}
-		if s.State == agent.StateEnded && !p.Exited {
-			if t.Num > 0 && endedOnPurpose(s.EndReason) {
-				ending = append(ending, Row{Pane: p.ID, Tnum: t.Num, State: s.State, Sfile: f})
-			}
-			continue
+		if s.State == agent.StateEnded && !p.Exited && errors.Is(terr, os.ErrNotExist) {
+			continue // its pane is your shell again; a thread's is its agent's
 		}
 		e.dropGoneForks(f, &s)
 		var live map[string]claudeSession
@@ -236,6 +225,7 @@ func (e *Env) agentRows() (rows, ending []Row, now int64, complete bool) {
 		pane := paneOfNum(*t.Pane)
 		p := byID[pane]
 		if p == nil {
+			gones = append(gones, gone{f: f})
 			continue
 		}
 		since := t.Created
@@ -249,30 +239,32 @@ func (e *Env) agentRows() (rows, ending []Row, now int64, complete bool) {
 			Exited: p.Exited})
 	}
 	starts := process.Starts(pids)
-	l := e.newLives()
 	for _, g := range gones {
-		if !trusted {
-			continue
-		}
 		// A closed thread's agent can report its end and still run.
-		closed := !files.Exists(strings.TrimSuffix(g.f, ".json") + ".thread")
-		if process.StillRuns(g.pid, g.start, starts) && g.pid != "" && (g.st != agent.StateEnded || closed) {
+		if process.StillRuns(g.pid, g.start, starts) && g.pid != "" && (g.st != agent.StateEnded || !hasThread(g.f)) {
 			continue
 		}
-		l.retire(g.f, g.pid)
+		e.Retire(g.f)
 	}
 	out := rows[:0]
 	for _, r := range rows {
 		if !r.Exited && r.Pid != "" && !process.StillRuns(r.Pid, r.Pstart, starts) {
-			// Killed without a SessionEnd: it is not coming back (a thread
-			// lost with its session is kept, to resume).
-			l.retire(r.Sfile, r.Pid)
-			continue
+			// Killed without a SessionEnd: its pane is your shell again. A
+			// thread's is its agent's, exited though Rex has yet to say so,
+			// or was, in a session Rex brought back (Retire).
+			if !hasThread(r.Sfile) {
+				e.Forget(r.Sfile, r.Pid)
+				continue
+			}
+			if e.Retire(r.Sfile); !files.Exists(r.Sfile) {
+				continue
+			}
+			r.Exited = true
 		}
 		out = append(out, r)
 	}
 	rollUp(out)
-	return out, ending, now, complete
+	return out, now, complete
 }
 
 // dropGoneForks takes out of state s, file f's, the conversations in the
@@ -491,63 +483,6 @@ func (e *Env) LostRows() []LostRow {
 	return rs
 }
 
-// Retire: the agent of state file f (pid) is gone: its thread lost with its
-// session is kept, anything else forgotten. When whether its session went
-// cannot be told (Rex not answering), nothing yet: a later look decides.
-// A pass over many files keeps one lives for them all.
-func (e *Env) Retire(f, pid string) { e.newLives().retire(f, pid) }
-
-// LostCheck: is the dead agent of state file f a thread lost with its
-// session? Not when that cannot be told (lives.lostCheck).
-func (e *Env) LostCheck(f string) bool {
-	lost, known := e.newLives().lostCheck(f)
-	return lost && known
-}
-
-// Lose keeps the thread of the agent whose state file is f as lost, then
-// removes its files; only if its pid is still pid when we hold its lock.
-func (e *Env) Lose(f, pid string) bool {
-	if !files.Exists(f) {
-		return true
-	}
-	defer store.Lock(f)()
-	if Peek(f).Pid != pid {
-		return true
-	}
-	b := strings.TrimSuffix(f, ".json")
-	release, err := ending(b, 0)
-	if err != nil {
-		return false
-	}
-	defer release()
-	st, err := store.ReadState(f)
-	if err != nil {
-		return false
-	}
-	th, err := store.ReadThread(b + ".thread")
-	if err != nil || !e.keepLost(KeyOfFile(f), st, th) {
-		return false
-	}
-	removePaneFiles(b)
-	return true
-}
-
-// LoseThread keeps the thread of record f, whose agent never reported (it
-// has no state), as lost with its session, then removes its files.
-func (e *Env) LoseThread(f string) {
-	b := strings.TrimSuffix(f, ".thread")
-	release, err := ending(b, 0)
-	if err != nil {
-		return
-	}
-	defer release()
-	th, err := store.ReadThread(f)
-	if err != nil || !e.keepLost(KeyOfFile(f), agent.Record{}, th) {
-		return
-	}
-	removePaneFiles(b)
-}
-
 // keepLost saves the thread with its last known state. Without a
 // conversation ID it starts afresh in its directory on resume.
 func (e *Env) keepLost(skey string, st agent.Record, th store.Thread) bool {
@@ -595,25 +530,38 @@ func (e *Env) Hold(f, note string) bool {
 
 // Forget removes the files of the agent whose state file is f; only if
 // its pid is still pid when we hold its lock.
-func (e *Env) Forget(f, pid string) { e.forget(f, pid, nil) }
+func (e *Env) Forget(f, pid string) {
+	if !files.Exists(f) {
+		return
+	}
+	defer store.Lock(f)()
+	b := strings.TrimSuffix(f, ".json")
+	release, err := ending(b, 0)
+	if err != nil {
+		return
+	}
+	defer release()
+	if Peek(f).Pid != pid {
+		return
+	}
+	removePaneFiles(b)
+}
 
 // Restarting has the state file f of an agent being started again in its
-// pane name no agent, as of now, till the pane's new agent writes its
-// own: a look at the rows would take the old agent's pid, dead in a pane
-// that runs on, for one killed there, its thread closed (retire); and gc
-// would take an agent that ended an hour ago, its pid gone, for one to
-// forget. Undo names its agent again, for a start that did not happen:
-// unless a new agent has written its own since.
+// pane name no agent till the pane's new one writes its own: the old one's
+// would have the new one's first events taken for a session nested in it.
+// Undo names it again, for a start that did not happen: unless a new agent
+// has written its own since.
 func (e *Env) Restarting(f string) (undo func()) {
 	var was agent.Record
 	store.UpdateState(f, func(r *agent.Record) {
 		was = *r
-		r.Pid, r.ProcStart, r.TS = "", "", time.Now().Unix()
+		r.Pid, r.ProcStart = "", ""
 	})
 	return func() {
 		store.UpdateState(f, func(r *agent.Record) {
 			if r.Pid == "" {
-				r.Pid, r.ProcStart, r.TS = was.Pid, was.ProcStart, was.TS
+				r.Pid, r.ProcStart = was.Pid, was.ProcStart
 			}
 		})
 	}
@@ -694,28 +642,6 @@ func (e *Env) finishHold(f string) error {
 		return errors.New("could not update the held thread")
 	}
 	return nil
-}
-
-// forget is Forget, first doing end (when not nil) under the lock, once
-// the pid is known to be still pid.
-func (e *Env) forget(f, pid string, end func() error) {
-	if !files.Exists(f) {
-		return
-	}
-	defer store.Lock(f)()
-	b := strings.TrimSuffix(f, ".json")
-	release, err := ending(b, 0)
-	if err != nil {
-		return
-	}
-	defer release()
-	if Peek(f).Pid != pid {
-		return
-	}
-	if end != nil && end() != nil {
-		return
-	}
-	removePaneFiles(b)
 }
 
 // removePaneFiles removes the files weaver keeps for the agent in a pane,

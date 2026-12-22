@@ -106,19 +106,12 @@ func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane
 				return 0, Notes{}
 			}
 		} else {
-			// The pane's last agent died with a session that is gone, and
-			// this one gave its pane to a new agent: keep the old one's
-			// thread as lost before this state replaces it.
-			if e.LostCheck(h.sf) {
-				e.Lose(h.sf, pk.Pid)
-			}
+			loseHusk(e, pane)
 			pk = session.Peek(h.sf)
 		}
 	}
-	// The pane's first event: a thread record an earlier server left under
-	// its number is not this agent's.
 	if !files.Exists(h.sf) {
-		e.LoseStaleThread(pane)
+		loseHusk(e, pane)
 	}
 	if mode == "async" && !hooks.AsyncGate(ev, pk.State) {
 		return 0, Notes{}
@@ -153,6 +146,17 @@ func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane
 		notes = reviewNotes(e, pane, h.Root)
 	}
 	return h.rc, notes
+}
+
+// loseHusk keeps the thread of pane as lost, before its new agent's state
+// replaces the last one's, when Rex brought the pane back after its server
+// restarted: the thread's agent went with that server, and this one was
+// started in the shell Rex left there. In any other pane the thread is this
+// agent's, and Retire, which asks Rex for the pane, leaves it.
+func loseHusk(e *session.Env, pane mux.PaneID) {
+	if f := e.ThreadFile(pane); files.Exists(f) {
+		e.Retire(f)
+	}
 }
 
 // blockReplaced: has pane started another agent since this hook's was told

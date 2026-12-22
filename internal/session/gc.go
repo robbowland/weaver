@@ -23,31 +23,20 @@ func (e *Env) GC() {
 	rex.Prune(e.RexDir())
 }
 
-// gcAgents is GC's agents, their panels' bindings and their threads: of
-// every session, each multiplexer asked once a run (lives).
+// gcAgents is GC's agents, their panels' bindings and their threads, of
+// every session.
 func (e *Env) gcAgents() {
 	now := time.Now().Unix()
-	l := e.newLives()
 	for _, f := range paneFiles(e.StateDir, "json") {
 		pk := Peek(f)
-		pid, start, st, ts := pk.Pid, pk.Start, pk.State, pk.TS
-		skey := KeyOfFile(f)
-		var missing bool
-		if pid != "" {
-			missing = !process.StillRuns(pid, start, nil)
-		} else {
-			missing = l.madeAfter(f, ts) || (!l.running(skey, ts) && now-ts > 3600)
-		}
-		if missing {
-			// A resumed thread can have state before Rex opens its pane.
-			if rec, err := store.ReadState(f); err == nil && l.kept(skey, rec) {
-				continue
-			}
-			l.retire(f, pid)
+		if pk.Pid == "" || !process.StillRuns(pk.Pid, pk.Start, nil) {
+			e.Retire(f)
 			continue
 		}
-		if st == agent.StateEnded && now-ts > 3600 {
-			e.Forget(f, pid)
+		// It said it ended and runs on: a closed thread's agent, or one
+		// between two conversations.
+		if pk.State == agent.StateEnded && now-pk.TS > 3600 && !hasThread(f) {
+			e.Forget(f, pk.Pid)
 		}
 	}
 	for _, f := range paneFiles(e.StateDir, "panel") {
@@ -66,18 +55,9 @@ func (e *Env) gcAgents() {
 			os.Remove(f)
 		}
 	}
-	// A thread whose agent never reported (no state) is lost with its
-	// session, or once its session is one made since it was written (an
-	// earlier server's, whose pane number a new pane would take it for):
-	// kept, to open again, never dropped.
 	for _, f := range paneFiles(e.StateDir, "thread") {
-		if files.Exists(strings.TrimSuffix(f, ".thread") + ".json") {
-			continue
-		}
-		skey := KeyOfFile(f)
-		fi, err := os.Stat(f)
-		if err == nil && (!l.running(skey, fi.ModTime().Unix()) || l.madeAfter(f, fi.ModTime().Unix())) {
-			e.LoseThread(f)
+		if !files.Exists(strings.TrimSuffix(f, ".thread") + ".json") {
+			e.Retire(f) // its agent never reported
 		}
 	}
 }

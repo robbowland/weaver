@@ -26,7 +26,6 @@ import (
 type Fleet struct {
 	Home Session
 	Here string
-	live map[string]bool // the sessions Rex runs, when asked already (Answer.Keyed)
 }
 
 // in is the session of weaver's session id: home, or a thread's.
@@ -112,12 +111,9 @@ func shownChange(line []byte) (string, bool) {
 
 // threads are the sessions of the threads that run, as Rex lists them.
 func (f Fleet) threads() ([]Session, error) {
-	live := f.live
-	if live == nil {
-		var err error
-		if live, err = sessions(); err != nil {
-			return nil, err
-		}
+	live, err := sessions()
+	if err != nil {
+		return nil, err
 	}
 	r := f.Home.ids()
 	var out []Session
@@ -155,21 +151,6 @@ func each[T any](ss []Session, of func(Session) ([]T, error)) ([]T, error) {
 		out = append(out, g...)
 	}
 	return out, nil
-}
-
-// Made is when home was made, epoch seconds.
-func (f Fleet) Made() (int64, bool) { return f.Home.Made() }
-
-// MadeOf is when the session pane or window n is in was made: its
-// thread's while that runs (a thread's session taken over by a home made
-// again keeps when it was made); else home's, the life of the fleet that
-// runs now (a thread whose session has gone, with home, is of an earlier
-// one).
-func (f Fleet) MadeOf(n string) (int64, bool) {
-	if s := f.of(n); s.ID != f.Home.ID && f.live[s.ID] {
-		return s.Made()
-	}
-	return f.Home.Made()
 }
 
 // Running: does home run?
@@ -362,9 +343,6 @@ func (f Fleet) CloseSession(p mux.PaneID) error {
 	s := f.of(string(p))
 	if s.ID == f.Home.ID {
 		return errors.New("rex: no thread session for pane " + string(p))
-	}
-	if f.live != nil && !f.live[s.ID] {
-		return nil
 	}
 	return s.Quit()
 }

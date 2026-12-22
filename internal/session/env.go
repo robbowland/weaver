@@ -125,8 +125,8 @@ func (e *Env) ActOn(skey string) {
 	if skey == e.SKey {
 		return
 	}
-	f, _, _ := (&rex.Answer{}).Keyed(e.RexDir(), skey)
-	e.SKey, e.Session, e.RexID, e.RexHere = skey, f.Home.Name, f.Home.ID, f.Home.ID
+	home := rex.Keyed(e.RexDir(), skey).Home
+	e.SKey, e.Session, e.RexID, e.RexHere = skey, home.Name, home.ID, home.ID
 }
 
 // SessionFiles are this session's per-pane files with extension ext:

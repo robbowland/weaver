@@ -6,6 +6,9 @@
 P=90
 N=${WEAVER_BENCH_N:-15}
 mkdir -p "$SD"
+# Its agent runs: the state of one that has gone goes with its pane, and
+# Rex has no pane 90.
+export CLAUDE_PID=$$
 
 J=$AT/lat
 mkdir -p "$J"

@@ -475,10 +475,9 @@ ok "a thread's window closed by hand: its session ends, helper and all, the thre
 	"$(label "$T2")|$(threads)|$([ -f "$SD/rex-${S}_$A2.thread" ] && echo kept)|$(held | wc -l | tr -d ' ')" "|$T||0"
 
 # --- R (wvr restart): the agent again in its pane, on its conversation.
-# Its old agent's pid stays in its state till the new one's pane takes the
-# resume, and a board refreshing meanwhile (wvr status, as a hook's push
-# has every board do) must not take that pid for an agent killed in a
-# pane that runs on: the thread closed, its session ended.
+# A board refreshing meanwhile (wvr status, as a hook's push has every
+# board do) finds its old agent gone and its new one not yet reported: the
+# thread stays all the same.
 T=$(threads)
 AGB=$(block_at "$T" 1 1)
 AG=$(num "$AGB")

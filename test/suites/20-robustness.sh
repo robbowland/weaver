@@ -94,52 +94,34 @@ jq '.proc_start = "Thu Jan  1 00:00:00 1970"' "$SD/${SK}_2.json" >"$AT/r.json" &
 ok "a pid now running something else: forgotten" "$(wvr ls | grep -c 'reused')" "0"
 kill "$LIVE_PID"
 
-# --- state of a session that no longer exists (one from before weaver
-# ran on Rex only, or one whose name was reused) is cleaned up
-jq -c '.ts -= 7200' "$SD/${SK}_0.json" >"$SD/weaver-gone-session_0.json"
-cp "$SD/${SK}_0.json" "$SD/weaver-busy-session_0.json"
+# --- state of a session from before weaver ran on Rex only is cleaned up
+cp "$SD/${SK}_0.json" "$SD/weaver-gone-session_0.json"
 wvr gc >/dev/null
 ok "state of a session that is gone: cleaned up" "$([ -f "$SD/weaver-gone-session_0.json" ] && echo kept || echo gone)" "gone"
-ok "...but not within the hour" \
-	"$([ -f "$SD/weaver-busy-session_0.json" ] && echo kept)" "kept"
-rm -f "$SD/weaver-busy-session_0.json"
 ok "...and ours kept" "$([ -f "$SD/${SK}_0.json" ] && echo kept)" "kept"
 
-# --- files of an earlier server of our session's name, that went: a new pane
-# of the same number must not take them for its own, and its threads are
-# kept as lost, never dropped: one whose agent never reported (its record
-# knows no conversation), and a state without a pid; files written since our
-# session was made stay.
+# --- threads weaver has no record of the panes of (its records were
+# removed) are kept as lost, never dropped: one whose agent never reported
+# (its record knows no conversation), and a state without a pid; one whose
+# pane is there stays, its agent yet to report.
+OURS=$(new_pane sleep 600)
 printf '{"num":9,"name":"old","agent":"claude","created":88}\n' >"$SD/${SK}_88.thread"
-touch -t 202001010000 "$SD/${SK}_88.thread"
-printf '{"num":8,"name":"new","agent":"claude"}\n' >"$SD/${SK}_89.thread"
-jq -c 'del(.pid, .proc_start) | .pane = 87 | .session_id = "sid-87" | .ts = 1000' "$SD/${SK}_0.json" >"$SD/${SK}_87.json"
+printf '{"num":8,"name":"new","agent":"claude"}\n' >"$SD/${SK}_$OURS.thread"
+jq -c 'del(.pid, .proc_start) | .pane = 87 | .session_id = "sid-87"' "$SD/${SK}_0.json" >"$SD/${SK}_87.json"
 printf '{"num":7,"name":"lost","agent":"claude"}\n' >"$SD/${SK}_87.thread"
 wvr gc >/dev/null
-ok "an earlier server's thread whose agent never reported: kept as lost, ours kept" \
-	"$([ -f "$SD/${SK}_88.thread" ] && echo kept || echo gone)|$(jq -r .thread.name "$SD/lost/${SK}_thread-88-9.json" 2>/dev/null)|$([ -f "$SD/${SK}_89.thread" ] && echo kept)" "gone|old|kept"
-ok "an earlier server's state without a pid: kept as lost" \
+ok "a thread of no known pane, its agent never reported: kept as lost, ours kept" \
+	"$([ -f "$SD/${SK}_88.thread" ] && echo kept || echo gone)|$(jq -r .thread.name "$SD/lost/${SK}_thread-88-9.json" 2>/dev/null)|$([ -f "$SD/${SK}_$OURS.thread" ] && echo kept)" "gone|old|kept"
+ok "a thread of no known pane, its state without a pid: kept as lost" \
 	"$([ -f "$SD/${SK}_87.json" ] && echo kept || echo gone)|$(ls "$SD/lost" 2>/dev/null | grep -c sid-87)" "gone|1"
-rm -f "$SD/${SK}_89.thread" "$SD/lost/${SK}_sid-87.json" "$SD/lost/${SK}_thread-88-9.json"
-# ...nor does a new agent's first event there, before any sweep: it knows
-# its conversation, and is kept as lost under it
-printf '{"num":9,"name":"old","agent":"claude","session_id":"sid-old"}\n' >"$SD/${SK}_88.thread"
-touch -t 202001010000 "$SD/${SK}_88.thread"
-printf '{"num":8,"name":"new","agent":"claude"}\n' >"$SD/${SK}_89.thread"
-hook 88 UserPromptSubmit "$T/repo" "" "hi" >/dev/null
-hook 89 UserPromptSubmit "$T/repo" "" "hi" >/dev/null
-ok "a new agent's first event: an earlier server's thread record is not its own, but kept as lost" \
-	"$([ -f "$SD/${SK}_88.thread" ] && echo kept || echo gone)|$(jq -r .state.session_id "$SD/lost/${SK}_sid-old.json" 2>/dev/null)|$([ -f "$SD/${SK}_89.thread" ] && echo kept)" "gone|sid-old|kept"
-settle
-rm -f "$SD/${SK}"_8[89].* "$SD/lost/${SK}_sid-old.json"
+rm -f "$SD/${SK}_$OURS.thread" "$SD/lost/${SK}_sid-87.json" "$SD/lost/${SK}_thread-88-9.json"
+close_pane "$OURS"
 
-# --- a pane that is gone is cleaned up, but only on a pane list that has our
-# own pane in it: never on a partial answer
+# --- a pane that is gone is cleaned up
+block 77 >/dev/null
 jq '.pane = 77' "$SD/${SK}_0.json" >"$SD/${SK}_77.json"
-as_pane 999999 wvr ls >/dev/null
-ok "a pane list without our own pane: nothing cleaned up" "$([ -f "$SD/${SK}_77.json" ] && echo kept)" "kept"
-as_pane 0 wvr ls >/dev/null
-ok "a full pane list: the closed pane's agent is cleaned up" "$([ -f "$SD/${SK}_77.json" ] && echo kept || echo gone)" "gone"
+wvr ls >/dev/null
+ok "the closed pane's agent is cleaned up" "$([ -f "$SD/${SK}_77.json" ] && echo kept || echo gone)" "gone"
 
 # --- paths with spaces and unicode
 # (Pane 2's last agent, above, was killed: its state goes first. Left, any

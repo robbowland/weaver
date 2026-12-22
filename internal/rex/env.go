@@ -3,7 +3,6 @@ package rex
 import (
 	"errors"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
@@ -140,94 +139,13 @@ func StillNames(dir string, pane mux.PaneID, block string) bool {
 	return ok && id == block
 }
 
-// Answer is what the Rex server $REX_SERVER names says of its sessions,
-// each thing asked once, when first needed: its pid, then the sessions it
-// runs. Every file one pass looks at (a gc run, the board's rows) is
-// judged by one Answer. Its zero value has asked nothing yet.
-type Answer struct {
-	pidAsked, listAsked bool
-	pid                 int
-	live                map[string]bool // nil: not answered
-}
-
-func (a *Answer) serverPID() int {
-	if !a.pidAsked {
-		a.pid, a.pidAsked = serverPID(), true
-	}
-	return a.pid
-}
-
-func (a *Answer) sessions() map[string]bool {
-	if !a.listAsked {
-		a.live, _ = sessions()
-		a.listAsked = true
-	}
-	return a.live
-}
-
-// Lost: has the session life w gone, and does Rex say? Gone when its
-// server's process has ended (no call), when the server running is
-// another, or when the session is no longer on it. Not known when Rex does
-// not answer what that takes, whichever call fails: never gone for that.
-// A life with no session: not lost.
-func (a *Answer) Lost(w agent.Where) (lost, known bool) {
-	switch {
-	case w.Session == "":
-		return false, true
-	case w.Server > 1 && !process.Alive(w.Server):
-		return true, true
-	}
-	pid := a.serverPID()
-	switch {
-	case pid == 0:
-		return false, false
-	case w.Server != 0 && pid != w.Server:
-		return true, true
-	}
-	live := a.sessions()
-	if live == nil {
-		return false, false
-	}
-	return !live[w.Session], true
-}
-
-// ServerGone: has the server life w ran on gone (its process ended, or
-// another server runs), and does Rex say? Lost without asking whether its
-// session is still on it.
-func (a *Answer) ServerGone(w agent.Where) (gone, known bool) {
-	if w.Server > 1 && !process.Alive(w.Server) {
-		return true, true
-	}
-	pid := a.serverPID()
-	if pid == 0 {
-		return false, false
-	}
-	return w.Server != 0 && pid != w.Server, true
-}
-
-// Keyed is the session whose files are keyed skey (Key of its name), with
-// its threads' sessions: one weaver made of a name with that key, else the
-// one whose id the key holds (a session weaver did not make is named by
-// its id); whether it runs, and whether Rex answered at all. It runs while
-// home or one of its threads' sessions does: home closed on its own leaves
-// its threads running, for a home made again to take over. By key, not
-// by a name taken back out of it: Key turns a name's / into _.
-func (a *Answer) Keyed(dir, skey string) (f Fleet, running, answered bool) {
-	live := a.sessions()
-	if live == nil {
-		return Fleet{}, false, false
-	}
-	r := ids{dir}
-	id, name, ok := r.keyed(skey, a.serverPID())
-	if !ok {
-		name = strings.TrimPrefix(skey, "rex-")
-		id = "session:" + name
-	}
-	running = live[id] || slices.ContainsFunc(r.threads(id), func(t string) bool { return live[t] })
-	if running {
-		return Fleet{Home: Session{ID: id, Name: name, Dir: dir}, live: live}, true, true
-	}
-	return Fleet{}, false, true
+// Keyed is the weaver session whose files are keyed skey (Key of its
+// name), with its threads' sessions: the home weaver made last of a name
+// with that key, whether or not it runs; none when weaver made none. By
+// key, not by a name taken back out of it: Key turns a name's / into _.
+func Keyed(dir, skey string) Fleet {
+	id, name, _ := ids{dir}.keyed(skey, serverPID())
+	return Fleet{Home: Session{ID: id, Name: name, Dir: dir}}
 }
 
 // WeaverPanes includes every registered home and thread, even a thread
@@ -242,7 +160,6 @@ func WeaverPanes(dir string) ([]mux.Pane, error) {
 	if err != nil {
 		return nil, err
 	}
-	var a Answer
 	var running []Session
 	for _, id := range names {
 		if live[id] {
@@ -250,7 +167,7 @@ func WeaverPanes(dir string) ([]mux.Pane, error) {
 			continue
 		}
 		m, ok := r.session(id)
-		if !ok || m.server > 1 && m.server != a.serverPID() && process.Alive(m.server) {
+		if !ok || m.server > 1 && m.server != serverPID() && process.Alive(m.server) {
 			return nil, errors.New("cannot inspect Rex session " + id)
 		}
 	}

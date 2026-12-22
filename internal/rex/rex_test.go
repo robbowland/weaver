@@ -165,14 +165,20 @@ exit $s
 // useSlowRex has weaver run slowRex, which waits for mark.
 func useSlowRex(t *testing.T, mark string) {
 	t.Helper()
+	useRex(t, slowRex)
+	t.Setenv("WVR_TEST_MARK", mark)
+}
+
+// useRex has weaver run script for the rex command ($WVR_TEST_REX is the
+// real one), and no control connection, which would go round it.
+func useRex(t *testing.T, script string) {
+	t.Helper()
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "rex"), []byte(slowRex), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "rex"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("WVR_TEST_REX", Bin())
-	t.Setenv("WVR_TEST_MARK", mark)
 	t.Setenv("REX_BIN_DIR", bin)
-	// The rex command, not the control connection: slowRex stands in for it.
 	t.Setenv("WEAVER_REX_WIRE", "0")
 }
 

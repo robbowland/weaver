@@ -532,42 +532,29 @@ A thread lasts until you close it. When its agent dies because its session
 went (its Rex server crashed or was killed, or you quit the session), its
 thread is kept as lost rather than forgotten, so it can be resumed.
 
-- **When:** where an agent's files would be forgotten for a dead pid
-  (`AgentRows`, `GC`), `retire` keeps them as lost when the agent has a
-  thread record (whether or not its conversation is known), and its session
-  has gone since its last event (one whose `end_reason` is
-  `prompt_input_exit`, `logout` or `clear`, its agent ended on purpose and
-  its pane kept, only when the machine or its server went, since its
-  session gone on the same server may be its window closed by hand; `wvr
-  quit` first clears that reason from its threads' states, quitting being
-  no close): the machine has started since its last event `ts`
-  (`kern.boottime`), or its server's process has ended
-  (neither asks Rex), or Rex says another server runs or the session is no
-  longer on it (`rex.Answer.Lost`); when a call that takes fails, neither: its
-  files stay as they are for a later look (one taken for lost while it runs
-  would be resumed twice, one taken for not lost forgotten). `GC` likewise
-  retires and loses nothing of a Rex session it cannot ask about, but what
-  is from before the machine started. One pass (a `GC` run, the board's
-  rows) judges every file by one answer from each multiplexer
-  (`session.lives`): Rex's server and sessions
-  asked once, each session's panes looked at once. Anything else is
-  forgotten as before; a pane closed while its
-  session runs on is not lost. The hook does
-  the same check before a new agent's state replaces a dead one's in a reused
-  pane id (a new server numbers panes from 0 again), and only ever keeps
-  there, never forgets. When the check cannot tell (Rex not answering),
-  neither the hook nor a resumed thread's agent (`AgentPane`, retiring
-  another life's files under its pane) keeps anything, and their writes
-  replace that pane's old files all the same; on Rex that is practically
-  never another thread's, since its pane numbers are never given twice.
-  A resumed agent can have state before Rex creates its session. Until
-  the first hook reports a pid, `GC` checks whether Rex still shows
-  the pane before retiring state older than the session. When there is
-  no state, a thread record written before the session started stays
-  recoverable as lost (`LoseStaleThread`). A thread record learns its
-  conversation at its agent's SessionStart (`session_id`: Claude Code's
-  changes with /clear), so it can be resumed whether or
-  not its agent's state survives.
+- **When:** what became of the thread's pane decides (`rex.Fleet.Fate`),
+  asked of Rex and of weaver's own records of that pane's session. A dead or
+  missing pid, an `ended` state and a file's age only say when to look. The
+  board's rows (`AgentRows`), `GC` and the hook, before a new agent's state
+  replaces a dead one's in a pane Rex brought back, all ask through
+  `Env.Retire`:
+
+  | The pane | The thread |
+  | --- | --- |
+  | Rex shows it, its program running or exited | stays; its row says exited once its agent has gone |
+  | gone, its session running on (its helpers' windows) | you closed it: closed as `x` closes it, its session ended too |
+  | gone with its session, on the server weaver made it on | kept as lost, unless you had ended its agent (`end_reason` `prompt_input_exit`, `logout` or `clear`): then forgotten. `wvr quit` first clears that reason from its threads' states, quitting being no close |
+  | gone with its server or the machine, though Rex may have brought its session back with fresh shells (`Restored`), or weaver has no record of the pane or of how its session went | kept as lost |
+  | Rex does not answer, or weaver cannot read which session it was in | stays as it is, for a later look |
+
+  A pane's number is never given twice, so the answer for a pane that has
+  gone holds for good. `Respawn` (`wvr restart`) gives a pane a new block:
+  `Fate` takes a pane for closed only when its number still names the block
+  Rex does not show. An agent that is no thread is forgotten with its pane, or
+  with its process when that leaves your shell in the pane. A thread record
+  learns its conversation at its agent's SessionStart (`session_id`: Claude
+  Code's changes with /clear), so it can be resumed whether or not its
+  agent's state survives.
 - **Record:** `$STATE_DIR/lost/<skey>_thread-<id>.json` uses the stable Weaver
   thread ID, even before the CLI assigns a conversation ID. The record contains
   `lost` (epoch s), `skey` (the session key it was lost from; records
@@ -992,10 +979,10 @@ that one (home's).
   there (`home`, a view, `03 name`, `03 › helper`). A press anywhere else
   starts a new run, and the place is forgotten once used, once its window
   is gone, or an hour after the run's last jump.
-- **A thread's window closed by hand:** its agent gone while its session
-  runs on (its helpers' windows) is the thread closed, as `x` closes it:
-  as the agent is retired its session ends, helpers and all, and the
-  thread is forgotten, not kept as lost.
+- **A thread's window closed by hand:** its pane gone while its session
+  runs on (its helpers' windows) is the thread closed, as `x` closes it: its
+  session ends, helpers and all, and the thread is forgotten, not kept as
+  lost ([Lost threads](#lost-threads)).
 - **Helpers:** a helper is an agent with no thread whose pane is in a
   thread's session, as the session's snapshot lists it (`Row.Session`, from
   the pane, never a copy a hook wrote). Where rows are made (`AgentRows`,
@@ -1096,12 +1083,6 @@ best-effort and says nothing of failing.
   of the endpoint, hex>/runtime.json` in `$REX_RUNTIME_DIR`, else
   `~/Library/Application Support/rex` (its endpoint and pid checked), so
   hooks make no call; without one it asks the server (`server.status`).
-  `rex.Answer` asks the server's pid, then its sessions, each once and only
-  when needed; its `Lost` says whether a life has gone and whether it could
-  tell: gone when its server's process has ended (no call), when another
-  server runs, or when the session is no longer on it; not known when a call
-  that takes fails, when weaver takes nothing for lost (see [Lost
-  threads](#lost-threads)).
 - **Calls:** over the server's control connection (`wire.go`): the
   WebSocket at `/api/control` on its Unix socket, `rex.control.v1`, which
   the server documents at `GET /llms.txt`. One connection per wvr, opened

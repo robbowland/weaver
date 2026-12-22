@@ -130,7 +130,11 @@ func (e *Env) restartAgent(p mux.PaneID, force bool) (string, error) {
 	label := fmt.Sprintf("%02d", th.Num)
 	// Mid-turn as the board says it; an agent that has exited never is.
 	if !force {
-		if r, now, ok := e.RowOf(p); ok && r.MidTurn(now) {
+		r, now, ok := e.RowOf(p)
+		switch {
+		case !ok:
+			return label, errors.New("cannot tell whether it is mid-turn (--force restarts it all the same)")
+		case r.MidTurn(now):
 			return label, errMidTurn
 		}
 	}
