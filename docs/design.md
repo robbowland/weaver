@@ -1053,7 +1053,9 @@ best-effort and says nothing of failing.
   and leaves the old pane as it was, its number and all. `create` holds
   `rex/lock` likewise from before a session is made until its record
   (`sessions/<id>`) is written: its programs, asking whether they are in a
-  session of weaver's however soon, wait for it (`ids.here`). Beside them:
+  session of weaver's however soon, wait for it (`ids.here`), as they do
+  when Rex, busy, has started them before it says which session their block
+  is in (`sessionHere`). Beside them:
   `in/<num>` the session a block or window is in (none for one numbered
   before weaver kept it: home's), `cmd/<num>` the argv weaver started a
   block with (Rex does not say; `Pane.Cmd`), `want/<num>` the place a

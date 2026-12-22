@@ -150,14 +150,19 @@ func TestSession(t *testing.T) {
 
 // slowRex is rex, answering session.new_split and session.create only once
 // the program it starts says it is asking where it runs ($WVR_TEST_MARK is
-// there), and a moment after.
+// there), and a moment after. Till then no session holds that program's
+// block, as Rex under load says of a new session's.
 const slowRex = `#!/bin/sh
+case " $* " in *" target.resolve "*)
+  [ -e "$WVR_TEST_MARK.made" ] || { echo '{"results":[{"status":"not_found"}]}'; exit 0; }
+esac
 "$WVR_TEST_REX" "$@"
 s=$?
 case " $* " in *" session.new_split "*|*" session.create "*)
   i=0
   while [ ! -e "$WVR_TEST_MARK" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
   sleep 0.3
+  : >"$WVR_TEST_MARK.made"
 esac
 exit $s
 `
@@ -195,10 +200,17 @@ func TestSessionKnownToItsPrograms(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			td := t.TempDir()
 			dir := filepath.Join(td, "ids")
-			asks := mux.Spawn{Argv: []string{"/usr/bin/env", "WVR_TEST_ASKS=" + td, self, "-test.run=^TestAskingProgram$"}, Dir: "/", Keep: true}
-			if kind == "home" {
+			// asks is the program, on the same slow Rex as the wvr that starts it.
+			asks := func() mux.Spawn {
 				useSlowRex(t, filepath.Join(td, "asking"))
-				home, err := Start(dir, "demo", asks.Dir, asks.Argv)
+				argv := []string{"/usr/bin/env", "WVR_TEST_ASKS=" + td}
+				for _, v := range []string{"WVR_TEST_REX", "WVR_TEST_MARK", "REX_BIN_DIR", "WEAVER_REX_WIRE"} {
+					argv = append(argv, v+"="+os.Getenv(v))
+				}
+				return mux.Spawn{Argv: append(argv, self, "-test.run=^TestAskingProgram$"), Dir: "/", Keep: true}
+			}
+			if kind == "home" {
+				home, err := Start(dir, "demo", "/", asks().Argv)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -209,8 +221,7 @@ func TestSessionKnownToItsPrograms(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _ = home.Quit() })
-				useSlowRex(t, filepath.Join(td, "asking"))
-				if _, _, _, err := (Fleet{Home: home}).OpenSession("demo/t", mux.NewWindow{Spawn: asks, Label: "t", Background: true}); err != nil {
+				if _, _, _, err := (Fleet{Home: home}).OpenSession("demo/t", mux.NewWindow{Spawn: asks(), Label: "t", Background: true}); err != nil {
 					t.Fatal(err)
 				}
 			}

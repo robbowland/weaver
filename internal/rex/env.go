@@ -45,7 +45,7 @@ type Here struct {
 // weaver made; elsewhere (a Rex terminal of another session, a terminal
 // outside Rex) weaver is in no session.
 func Chosen(dir string) bool {
-	sid := sessionHere()
+	sid := sessionHere(dir)
 	if sid == "" {
 		return false
 	}
@@ -59,7 +59,11 @@ func Chosen(dir string) bool {
 // session Rex names is set as $REX_SESSION for what this wvr runs (the
 // board's fzf and its wvr), which then need not ask. "" outside Rex, or
 // when Rex does not answer.
-func sessionHere() string {
+//
+// Rex can start a new session's program before it says which session that
+// is in. create holds the registry's lock (in dir) till Rex has made the
+// session, so a program told that no session holds it asks again after.
+func sessionHere(dir string) string {
 	if sid := os.Getenv("REX_SESSION"); sid != "" {
 		return sid
 	}
@@ -67,16 +71,21 @@ func sessionHere() string {
 	if !IsBlock(b) {
 		return ""
 	}
-	sid := sessionOf(b)
+	sid, err := sessionOf(b)
+	if err == nil && sid == "" {
+		if unlock, err := (ids{dir}).lock(); err == nil {
+			unlock()
+			sid, _ = sessionOf(b)
+		}
+	}
 	if sid != "" {
 		_ = os.Setenv("REX_SESSION", sid)
 	}
 	return sid
 }
 
-// sessionOf is the session that holds block, as Rex says; "" when none
-// does or Rex does not answer.
-func sessionOf(block string) string {
+// sessionOf is the session that holds block, as Rex says; "" when none does.
+func sessionOf(block string) (string, error) {
 	var out struct {
 		Results []struct {
 			Status string `json:"status"`
@@ -86,16 +95,19 @@ func sessionOf(block string) string {
 		} `json:"results"`
 	}
 	in := map[string]any{"kinds": []string{"session"}, "queries": []string{block}}
-	if err := call("target.resolve", in, &out); err != nil || len(out.Results) != 1 || out.Results[0].Status != "resolved" {
-		return ""
+	if err := call("target.resolve", in, &out); err != nil {
+		return "", err
 	}
-	return out.Results[0].Target.Session
+	if len(out.Results) != 1 || out.Results[0].Status != "resolved" {
+		return "", nil
+	}
+	return out.Results[0].Target.Session, nil
 }
 
 // FromEnv is where weaver runs on Rex, its numbers kept in dir. A session
 // weaver did not make is called by its id.
 func FromEnv(dir string) Here {
-	sid := sessionHere()
+	sid := sessionHere(dir)
 	if sid == "" {
 		return Here{}
 	}
