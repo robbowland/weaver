@@ -1233,6 +1233,57 @@ func TestEnsureRestored(t *testing.T) {
 	t.Cleanup(func() { _ = got.Quit() })
 }
 
+// A thread made in a home Rex brought back (you went on in it without
+// starting wvr again) runs on this server: the home made in place of the
+// husk takes it over, and ending the husk leaves it running. The threads
+// that came back with the husk go with it.
+func TestEnsureTakesOverFromARestoredHome(t *testing.T) {
+	at, err := os.MkdirTemp("/tmp", "wvr-rex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(at) })
+	stop := rextest.ServerAt(t, Bin(), at)
+	dir := t.TempDir()
+	sleep := []string{"/bin/sleep", "600"}
+	open := func(home Session) Session {
+		t.Helper()
+		f := Fleet{Home: home}
+		_, p, _, err := f.OpenSession("demo/t", mux.NewWindow{Spawn: mux.Spawn{Argv: sleep}, Label: "t", Background: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.of(string(p))
+	}
+	s, err := Start(dir, "demo", "/", sleep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := open(s)
+	stop()
+	rextest.ServerAt(t, Bin(), at)
+	if !s.Running() || !before.Running() {
+		t.Skip("this Rex did not bring the sessions back")
+	}
+	since := open(s)
+	home, husk, err := Ensure(dir, "demo", "/", sleep, func() error { return nil })
+	if err != nil || husk == nil {
+		t.Fatalf("Ensure of a restored home: husk %v, %v", husk, err)
+	}
+	if err := (Fleet{Home: *husk}).Quit(); err != nil {
+		t.Fatal(err)
+	}
+	if !since.Running() {
+		t.Error("the thread made in the restored home ended with it")
+	}
+	if ts, err := (Fleet{Home: home}).threads(); err != nil || len(ts) != 1 || ts[0].ID != since.ID {
+		t.Errorf("the new home's threads: %+v %v, want only %s", ts, err, since.ID)
+	}
+	if before.Running() {
+		t.Error("a thread Rex brought back with its home outlived it")
+	}
+}
+
 // A session weaver made before the machine started, running now, is one
 // Rex brought back, whatever pid its server has; one made since is not
 // (no server answering to say otherwise).

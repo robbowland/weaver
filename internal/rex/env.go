@@ -395,9 +395,9 @@ func create(dir, label string, as madeSession, w mux.NewWindow) (s Session, wind
 }
 
 // takeOver makes home s the home of the threads' sessions of its name
-// that run on, their home gone (closed alone, and s made in its place):
-// not those Rex brought back after its server restarted (Restored), husks
-// that go with the home they came back with.
+// that run on, their home gone (closed alone) or a husk (Restored), and s
+// made in its place: not those Rex brought back with it, husks themselves,
+// which go with the home they came back with.
 func (s Session) takeOver() {
 	live, err := sessions()
 	if err != nil {
@@ -406,7 +406,8 @@ func (s Session) takeOver() {
 	r := s.ids()
 	for _, id := range r.allThreads() {
 		m, _ := r.session(id)
-		if m.name == s.Name && m.home != s.ID && live[id] && !live[m.home] && !s.in(id).Restored() {
+		homeGone := !live[m.home] || s.in(m.home).Restored()
+		if m.name == s.Name && m.home != s.ID && live[id] && homeGone && !s.in(id).Restored() {
 			_ = r.made(id, m.name, time.UnixMilli(int64(m.at*1000)), m.server, s.ID)
 		}
 	}
