@@ -512,12 +512,12 @@ needs:
 
 - **Worktrees.** A worktree weaver made for a thread goes once no thread
   (open or lost) and no pane uses it, and nothing in it would be lost: no
-  uncommitted or untracked files, no submodules, and its commits merged or
-  pushed. Its ignored files and folders (an `.env`, notes, a clone) are
-  first kept a month in `trash/` in weaver's state directory; folders that a
-  build or an install makes again (`node_modules`, `target`) are not. Its
-  branch stays. A worktree you kept with `k` when you closed its thread is
-  yours, and stays.
+  uncommitted or untracked files, no submodule or other repository in it (but
+  one git ignores), no rebase under way, and its commits merged or pushed.
+  Its ignored files and folders (an `.env`, notes, a clone) are first kept a
+  month in `trash/` in weaver's state directory; folders that a build or an
+  install makes again (`node_modules`, `target`) are not. Its branch stays. A
+  worktree you kept with `k` when you closed its thread is yours, and stays.
 - **Processes.** Sockets nothing listens on are removed. What an agent
   left running in the background from its worktree (a dev server, a
   watcher) is not: end it yourself once its thread has gone.

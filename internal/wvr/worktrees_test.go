@@ -302,10 +302,10 @@ func TestSweepKeepsWhatGitDoesNotHave(t *testing.T) {
 	}
 }
 
-// A submodule's commits are in the worktree's own git directory, and go with
-// it: a worktree with one stays, as git worktree remove has it, though git
-// status has nothing to say of it.
-func TestSweepKeepsSubmodules(t *testing.T) {
+// Work that goes with a worktree, though git status has nothing to say of
+// it, keeps the worktree: the commits of a repository in it (a submodule's,
+// or one made in a folder of its own), and what a rebase set aside.
+func TestSweepKeepsWorkStatusPassesOver(t *testing.T) {
 	for _, c := range []struct {
 		what string
 		do   func(in func(string, ...string), wt string)
@@ -316,14 +316,22 @@ func TestSweepKeepsSubmodules(t *testing.T) {
 			in(wt, "submodule", "update", "--init", "-q")
 			in(wt+"/sub", "commit", "-q", "--allow-empty", "-m", "never pushed")
 			in(wt, "commit", "-q", "-am", "point at it")
-		}, "it has submodules"},
+		}, "it has another repository in it"},
 		{"emptied since", func(in func(string, ...string), wt string) {
 			in(wt, "submodule", "update", "--init", "-q")
 			in(wt, "submodule", "deinit", "-q", "-f", "sub")
-		}, "it has submodules"},
+		}, "it has another repository in it"},
 		{"cloned by hand", func(in func(string, ...string), wt string) {
 			in(wt, "clone", "-q", "../sub", "sub")
-		}, "it has submodules"},
+		}, "it has another repository in it"},
+		{"a repository made in a folder of its own", func(in func(string, ...string), wt string) {
+			in(wt+"/own/folder", "init", "-q")
+			in(wt+"/own/folder", "commit", "-q", "--allow-empty", "-m", "never pushed")
+		}, "it has another repository in it"},
+		{"a rebase that set edits aside", func(in func(string, ...string), wt string) {
+			put(t, wt+"/own/folder/file", "edited\n")
+			in(wt, "-c", "sequence.editor=echo break >", "rebase", "-q", "-i", "--autostash", "HEAD")
+		}, "its rebase is not finished"},
 	} {
 		t.Run(c.what, func(t *testing.T) {
 			e, repo, wt, in := sweepable(t, func(in func(string, ...string), repo string) {
@@ -331,6 +339,10 @@ func TestSweepKeepsSubmodules(t *testing.T) {
 				in(filepath.Dir(repo), "init", "-q", "-b", "main", sub)
 				in(sub, "commit", "-q", "--allow-empty", "-m", "init")
 				in(repo, "submodule", "add", "-q", sub, "sub")
+				put(t, repo+"/own/folder/file", "x\n")
+				if err := os.Symlink("..", repo+"/own/link"); err != nil { // to a repository, not one in it
+					t.Fatal(err)
+				}
 			})
 			c.do(in, wt)
 			in(repo, "merge", "-q", "done")
