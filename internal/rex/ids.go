@@ -196,6 +196,20 @@ type madeSession struct {
 	home   string
 }
 
+// elsewhere: was the session made on another Rex server than server (its
+// pid), one that runs? The two share weaver's records, and only that one
+// can say what became of the session.
+func (m madeSession) elsewhere(server int) bool {
+	return m.server > 1 && m.server != server && !m.beforeBoot() && process.Alive(m.server)
+}
+
+// beforeBoot: has the machine started since the session was made? No
+// program outlives that, and the pid of its server may be another's now.
+func (m madeSession) beforeBoot() bool {
+	boot := process.BootTime()
+	return boot > 0 && m.at > 0 && m.at < float64(boot)
+}
+
 // session is weaver's record of Rex session id, when weaver made it.
 func (r ids) session(id string) (madeSession, bool) {
 	b, err := os.ReadFile(r.path("sessions", fileName(id)))
@@ -261,7 +275,7 @@ func (r ids) latestOn(match func(name string) bool, server int) (session, name s
 		if !ok || m.home != "" || !match(m.name) || m.at <= at {
 			continue
 		}
-		if server > 0 && m.server > 1 && m.server != server && process.Alive(m.server) {
+		if server > 0 && m.elsewhere(server) {
 			continue
 		}
 		best, bestName, at = id, m.name, m.at
@@ -312,7 +326,7 @@ func (r ids) pruneOn(live map[string]bool, server int) {
 		if !ok || live[id] || m.at >= before {
 			continue
 		}
-		if m.server > 1 && m.server != server && process.Alive(m.server) {
+		if m.elsewhere(server) {
 			continue
 		}
 		os.Remove(r.path("sessions", fileName(id)))

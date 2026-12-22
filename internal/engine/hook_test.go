@@ -447,6 +447,25 @@ func TestHookAgentViewSpeaksOfItsSessions(t *testing.T) {
 	}
 }
 
+// hasThePane is a Rex with one session, the thread's, that holds every block
+// it is asked for.
+func hasThePane(t *testing.T) {
+	t.Helper()
+	bin := t.TempDir()
+	rexHas := `#!/bin/sh
+case " $* " in
+*" target.resolve "*) echo '{"results":[{"status":"resolved","target":{"session_id":"session:thread"}}]}' ;;
+*" session.list "*) echo '{"sessions":[{"session_id":"session:thread"}]}' ;;
+*) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(bin+"/rex", []byte(rexHas), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REX_BIN_DIR", bin)
+	t.Setenv("WEAVER_REX_WIRE", "0")
+}
+
 // A thread's agent that first reports after home was made again (Codex: at
 // its first prompt) is still its thread's. In a pane Rex brought back after
 // its server restarted, the thread went with its agent, and is kept as lost
@@ -463,6 +482,7 @@ func TestHookFirstEventInItsThread(t *testing.T) {
 		for _, reported := range []bool{false, true} {
 			e := hookEnv(t)
 			e.LostDir, e.RexID = e.StateDir+"/lost", "session:home"
+			hasThePane(t)
 			later := strconv.FormatInt(time.Now().Unix()+5, 10)
 			for f, v := range map[string]string{
 				"n/5":                     "block:5",

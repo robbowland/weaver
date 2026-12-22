@@ -361,8 +361,8 @@ the task. Before your first commit, rename it ...` (`branchNote`).
 own pane, resuming its conversation, for an updated harness to take over
 (PANE as for rename; `--all`, every thread record of the session; outside
 weaver's session, the weaver session). A thread whose state is `working` or `needs-you`
-is left unless `--force`, and one whose agent has not said its session id
-cannot be. For each: its record (`pane` cleared), its state as a restored
+is left unless `--force`, as is one weaver finds no row for (Rex not
+answering), and one whose agent has not said its session id cannot be. For each: its record (`pane` cleared), its state as a restored
 thread's carries on (`writeResume`: idle, seen, without its process's
 fields) and `resume` (its session id) go to `new/<skey>_<token>/`, then
 `Respawn` starts `wvr _agent TOKEN` in DIR in the pane's place, ending
@@ -537,7 +537,7 @@ A thread lasts until you close it. When its agent dies because its session
 went (its Rex server crashed or was killed, or you quit the session), its
 thread is kept as lost rather than forgotten, so it can be resumed.
 
-- **When:** what became of the thread's pane decides (`rex.Fleet.Fate`),
+- **When:** what became of the thread's pane decides (`rex.FateOf`),
   asked of Rex and of weaver's own records of that pane's session. A dead or
   missing pid, an `ended` state and a file's age only say when to look. The
   board's rows (`AgentRows`), `GC` and the hook, before a new agent's state
@@ -546,16 +546,20 @@ thread is kept as lost rather than forgotten, so it can be resumed.
 
   | The pane | The thread |
   | --- | --- |
-  | Rex shows it, its program running or exited | stays; its row says exited once its agent has gone |
+  | there, in whichever session you moved its window to, its program running or exited | stays; its row says exited once its agent has gone |
   | gone, its session running on (its helpers' windows) | you closed it: closed as `x` closes it, its session ended too |
   | gone with its session, on the server weaver made it on | kept as lost, unless you had ended its agent (`end_reason` `prompt_input_exit`, `logout` or `clear`): then forgotten. `wvr quit` first clears that reason from its threads' states, quitting being no close |
-  | gone with its server or the machine, though Rex may have brought its session back with fresh shells (`Restored`), or weaver has no record of the pane or of how its session went | kept as lost |
-  | Rex does not answer, or weaver cannot read which session it was in | stays as it is, for a later look |
+  | gone with its server or the machine, though Rex may have brought its session back with fresh shells (`Restored`), or weaver has no record of the pane or of its session | kept as lost |
+  | Rex does not answer, weaver cannot read its records, or the session is another Rex server's that runs (two can share weaver's files) | stays as it is, for a later look |
 
   A pane's number is never given twice, so the answer for a pane that has
-  gone holds for good. `Respawn` (`wvr restart`) gives a pane a new block:
-  `Fate` takes a pane for closed only when its number still names the block
-  Rex does not show. An agent that is no thread is forgotten with its pane, or
+  gone holds for good, unless you undo its close in Rex within the minute or
+  so it allows: by then its thread may have been closed or kept as lost.
+  `Respawn` (`wvr restart`) gives a pane a new block:
+  `FateOf` takes a pane for gone only when its number still names the block
+  Rex does not have. The hook has no later look: when Rex does not answer
+  it, the thread stays, its new agent's state in place of the last one's. An
+  agent that is no thread is forgotten with its pane, or
   with its process when that leaves your shell in the pane. A thread record
   learns its conversation at its agent's SessionStart (`session_id`: Claude
   Code's changes with /clear), so it can be resumed whether or not its

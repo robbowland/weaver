@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/robbowland/weaver/internal/mux"
+	"github.com/robbowland/weaver/internal/process"
 	"github.com/robbowland/weaver/internal/rex/rextest"
 )
 
@@ -35,7 +36,7 @@ func TestFate(t *testing.T) {
 	}
 	want := func(when string, p mux.PaneID, fate Fate) {
 		t.Helper()
-		if got := f.Fate(p); got != fate {
+		if got := FateOf(dir, p); got != fate {
 			t.Errorf("%s: fate %d, want %d", when, got, fate)
 		}
 	}
@@ -69,16 +70,39 @@ func TestFate(t *testing.T) {
 
 	want("a number weaver has no record of", "88", FateLost)
 
-	// Which session it is in cannot be read: not taken for home's, which
-	// runs on without it.
-	unread := f.Home.ids().path("in", string(shown))
-	if err := os.Chmod(unread, 0); err != nil {
+	// What it takes to know cannot be had: never an answer.
+	for _, kind := range []string{"n", "in"} {
+		unread := f.Home.ids().path(kind, string(closed))
+		if err := os.Chmod(unread, 0); err != nil {
+			t.Fatal(err)
+		}
+		want("rex/"+kind+" unreadable", closed, FateUnknown)
+		if err := os.Chmod(unread, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, method := range []string{"target.resolve", "session.list"} {
+		t.Run(method+" fails", func(t *testing.T) {
+			useRex(t, "#!/bin/sh\ncase \" $* \" in *\" "+method+" \"*) echo no >&2; exit 1; esac\nexec \"$WVR_TEST_REX\" \"$@\"\n")
+			want("asked", closed, FateUnknown)
+		})
+	}
+
+	// Another server that shares weaver's records cannot say.
+	mine := os.Getenv("REX_SERVER")
+	rextest.Server(t, Bin())
+	for _, p := range []mux.PaneID{shown, closed} {
+		want("asked of another server", p, FateUnknown)
+	}
+	t.Setenv("REX_SERVER", mine)
+
+	// Its session made before the machine started, on a server whose pid
+	// another program has now (this test's).
+	before := time.Unix(process.BootTime()-60, 0)
+	if err := f.Home.ids().made(f.of(string(closed)).ID, home.Name, before, os.Getpid(), home.ID); err != nil {
 		t.Fatal(err)
 	}
-	want("its session unreadable", shown, FateUnknown)
-	if err := os.Chmod(unread, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	want("made before the machine started", closed, FateLost)
 
 	// Home gone, and its record: a thread's pane is its own session's.
 	if err := home.Quit(); err != nil {
@@ -95,10 +119,36 @@ func TestFate(t *testing.T) {
 	want("Rex started again", shown, FateLost)
 }
 
-// lateRex is rex, whose first look at a session is asked only once
+// Rex moves a window to another session (rex window move --to) in two steps:
+// for a moment no session holds its blocks. A pane asked for then is there.
+func TestFateAsItsWindowMoves(t *testing.T) {
+	server(t)
+	sleep := mux.Spawn{Argv: []string{"/bin/sleep", "600"}, Dir: "/"}
+	dir := t.TempDir()
+	home, err := Start(dir, "demo", "/", sleep.Argv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, p, _, err := Fleet{Home: home}.OpenSession("t", mux.NewWindow{Spawn: sleep, Label: "t", Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	useRex(t, `#!/bin/sh
+case " $* " in *" target.resolve "*)
+  mkdir "$WVR_TEST_DIR/asked" 2>/dev/null && echo '{"results":[{"status":"not_found"}]}' && exit 0
+esac
+exec "$WVR_TEST_REX" "$@"
+`)
+	t.Setenv("WVR_TEST_DIR", t.TempDir())
+	if got := FateOf(dir, p); got != FateShown {
+		t.Errorf("between two sessions: fate %d, want %d", got, FateShown)
+	}
+}
+
+// lateRex is rex, asked for a block's session the first time only once
 // $WVR_TEST_DIR/go is there ($WVR_TEST_DIR/looking says it is waiting).
 const lateRex = `#!/bin/sh
-case " $* " in *" session.view "*)
+case " $* " in *" target.resolve "*)
   if mkdir "$WVR_TEST_DIR/looking" 2>/dev/null; then
     i=0
     while [ ! -e "$WVR_TEST_DIR/go" ] && [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done
@@ -112,7 +162,8 @@ exec "$WVR_TEST_REX" "$@"
 func TestFateDuringRespawn(t *testing.T) {
 	server(t)
 	sleep := mux.Spawn{Argv: []string{"/bin/sleep", "600"}, Dir: "/"}
-	home, err := Start(t.TempDir(), "demo", "/", sleep.Argv)
+	dir := t.TempDir()
+	home, err := Start(dir, "demo", "/", sleep.Argv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +176,7 @@ func TestFateDuringRespawn(t *testing.T) {
 	useRex(t, lateRex)
 	t.Setenv("WVR_TEST_DIR", td)
 	fate := make(chan Fate)
-	go func() { fate <- f.Fate(p) }()
+	go func() { fate <- FateOf(dir, p) }()
 	for i := 0; ; i++ {
 		if _, err := os.Stat(td + "/looking"); err == nil {
 			break

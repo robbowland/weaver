@@ -8,7 +8,6 @@ import (
 
 	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/mux"
-	"github.com/robbowland/weaver/internal/process"
 )
 
 // LaunchSettings carries the caller's settings to both key commands and
@@ -177,7 +176,7 @@ func WeaverPanes(dir string) ([]mux.Pane, error) {
 			continue
 		}
 		m, ok := r.session(id)
-		if !ok || m.server > 1 && m.server != serverPID() && process.Alive(m.server) {
+		if !ok || m.elsewhere(serverPID()) {
 			return nil, errors.New("cannot inspect Rex session " + id)
 		}
 	}

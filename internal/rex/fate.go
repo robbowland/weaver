@@ -12,10 +12,10 @@ import (
 type Fate int
 
 const (
-	// FateUnknown: Rex does not say. What it takes to know may be there at
-	// a later look.
+	// FateUnknown: it cannot be told now: Rex does not answer, or it is
+	// another server's to say, which runs. A later look may.
 	FateUnknown Fate = iota
-	// FateShown: Rex shows the pane, its program running or exited.
+	// FateShown: Rex has the pane, its program running or exited.
 	FateShown
 	// FateClosed: its session runs on without it: you closed it.
 	FateClosed
@@ -24,58 +24,59 @@ const (
 	FateEnded
 	// FateLost: its session went with its server or the machine (one Rex
 	// brought back since is a husk: Restored), or weaver has no record of
-	// the pane or of how its session went.
+	// the pane or of its session.
 	FateLost
 )
 
-// Fate is what has become of pane p, from weaver's records of p's own
-// session and what Rex says of it now. FateClosed, FateEnded and FateLost
-// are for good: a number is never given to another pane.
-func (f Fleet) Fate(p mux.PaneID) Fate {
-	r := f.Home.ids()
-	if _, err := files.FirstLine(r.path("n", string(p))); errors.Is(err, fs.ErrNotExist) {
-		return FateLost
-	}
-	// Only a pane with no session recorded is home's (ids): one whose record
-	// cannot be read would look closed there.
-	in, err := files.FirstLine(r.path("in", string(p)))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return FateUnknown
-	}
-	s := f.in(in)
-	if s.ID == "" {
-		return FateUnknown
-	}
-	if s.Restored() {
-		return FateLost
-	}
-	_, recorded := r.session(s.ID)
-	live, err := sessions()
-	switch {
-	case err != nil:
-		return FateUnknown
-	case !live[s.ID] && recorded:
-		return FateEnded
-	case !live[s.ID]:
-		return FateLost
-	}
+// FateOf is what has become of pane p (its number and records kept in dir).
+// Rex says whether the pane is there, whichever session holds it now: you
+// can move a window to another. Weaver's record of the session it started p
+// in says how a pane that is not there went. FateClosed, FateEnded and
+// FateLost hold for good, a number never being given to another pane, but
+// for a close you undo in Rex, which it can for about a minute.
+func FateOf(dir string, p mux.PaneID) Fate {
+	r := ids{dir}
 	for {
-		b, err := s.block(p)
+		block, err := files.FirstLine(r.path("n", string(p)))
+		if errors.Is(err, fs.ErrNotExist) {
+			return FateLost
+		}
+		in, inErr := files.FirstLine(r.path("in", string(p)))
+		if err != nil || inErr != nil && !errors.Is(inErr, fs.ErrNotExist) {
+			return FateUnknown
+		}
+		holder, err := sessionOf(block)
 		if err != nil {
 			return FateUnknown
 		}
-		v, err := s.view()
+		live, err := sessions()
 		if err != nil {
 			return FateUnknown
 		}
-		if v.windowOf(b) != "" {
+		// The server is asked for last: one that started meanwhile, whose
+		// answers these may be, is then not the one p's session was made on.
+		made, recorded := r.session(in)
+		now, _ := r.id(string(p))
+		switch {
+		case made.elsewhere(serverPID()):
+			return FateUnknown
+		case Session{ID: in, Dir: dir}.Restored():
+			return FateLost
+		case holder != "":
 			return FateShown
+		case now != block:
+			continue // started again meanwhile (Respawn), in another block
 		}
-		// A pane started again (Respawn) has another block, and loses its old
-		// one only once its number names that: not there under the name it
-		// still has, it was closed.
-		if now, err := s.block(p); err == nil && now == b {
+		// For a moment no session holds it, as its window moves to another.
+		if holder, err = sessionOf(block); holder != "" || err != nil {
+			continue
+		}
+		switch {
+		case live[in]:
 			return FateClosed
+		case recorded:
+			return FateEnded
 		}
+		return FateLost
 	}
 }

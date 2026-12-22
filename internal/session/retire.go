@@ -18,7 +18,7 @@ import (
 // never having reported, its thread record.
 //
 // A thread lasts until you close it, so what became of its pane decides
-// (rex.Fleet.Fate), never a sign that its agent has gone. While Rex shows
+// (rex.FateOf), never a sign that its agent has gone. While Rex shows
 // the pane, or cannot say, its files stay as they are. Closed by hand, its
 // session running on (its helpers' windows), the thread is closed as x
 // closes it: its session ends too. It is forgotten when you ended its agent,
@@ -52,11 +52,10 @@ func hasThread(f string) bool {
 // than Rex's (tmux's and zellij's, from before weaver ran on Rex alone) are
 // of sessions that went.
 func (e *Env) fate(f string) rex.Fate {
-	skey := KeyOfFile(f)
-	if !strings.HasPrefix(skey, rex.Key("")) {
+	if !strings.HasPrefix(KeyOfFile(f), rex.Key("")) {
 		return rex.FateLost
 	}
-	return rex.Keyed(e.RexDir(), skey).Fate(PaneOfFile(f))
+	return rex.FateOf(e.RexDir(), PaneOfFile(f))
 }
 
 // endThread ends the thread of pane files b, whose pane met fate: closed,

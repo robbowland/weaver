@@ -175,6 +175,10 @@ func TestThreadLastsUntilYouCloseIt(t *testing.T) {
 			r.ended("other")
 			store.UpdateState(e.StateFile(r.pane), func(st *agent.Record) { st.TS -= 7200 })
 		}, "kept", true},
+		{"its window moved to home's session, its agent restarting", func(t *testing.T, r *running) {
+			e.Restarting(e.StateFile(r.pane))
+			moveWindow(t, *r, e.RexID)
+		}, "kept", true},
 		{"you closed its window, a helper's there", func(t *testing.T, r *running) {
 			helper := mux.NewWindow{Spawn: mux.Spawn{Argv: []string{"/bin/sleep", "600"}, Dir: "/"}, Label: "helper", At: 5, Background: true}
 			if _, _, _, err := r.session.OpenWindow(helper); err != nil {
@@ -224,6 +228,34 @@ func TestThreadLastsUntilYouCloseIt(t *testing.T) {
 					t.Errorf("its row on the board: %v, exited %v; want one, exited %v", ok, row.Exited, dead)
 				}
 			})
+		}
+	}
+}
+
+// moveWindow moves r's window to session to, a helper's left in its own.
+func moveWindow(t *testing.T, r running, to string) {
+	t.Helper()
+	helper := mux.NewWindow{Spawn: mux.Spawn{Argv: []string{"/bin/sleep", "600"}, Dir: "/"}, Label: "helper", At: 5, Background: true}
+	if _, _, _, err := r.session.OpenWindow(helper); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(rex.Bin(), "window", "move", "main", "-s", r.session.ID, "--to", to).CombinedOutput(); err != nil {
+		t.Fatalf("rex window move: %v\n%s", err, out)
+	}
+}
+
+// Two Rex servers can share weaver's files: gc on one leaves the threads of
+// the other, which it cannot ask about.
+func TestThreadsOfAnotherServer(t *testing.T) {
+	e, _ := demo(t)
+	restarting, unreported := startThread(t, e), startThread(t, e)
+	e.Restarting(e.StateFile(restarting.pane))
+	os.Remove(e.StateFile(unreported.pane))
+	rextest.Server(t, rex.Bin())
+	e.GC()
+	for what, r := range map[string]running{"its agent restarting": restarting, "its agent never reported": unreported} {
+		if got := r.is(); got != "kept" {
+			t.Errorf("%s: the thread is %s, want kept", what, got)
 		}
 	}
 }
@@ -405,6 +437,38 @@ func TestRetireKeepsALostThreadItCannotRecord(t *testing.T) {
 	e.GC()
 	if got := r.is(); got != "lost" {
 		t.Errorf("once it can be recorded the thread is %s, want lost", got)
+	}
+}
+
+// A thread you closed by its window goes once its session, a helper's window
+// still in it, has ended: one Rex would not end is kept for a later look.
+func TestRetireKeepsAThreadWhoseSessionRunsOn(t *testing.T) {
+	e, _ := demo(t)
+	r := startThread(t, e)
+	helper := mux.NewWindow{Spawn: mux.Spawn{Argv: []string{"/bin/sleep", "600"}, Dir: "/"}, Label: "helper", At: 5, Background: true}
+	if _, _, _, err := r.session.OpenWindow(helper); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Mux().Close(r.pane); err != nil {
+		t.Fatal(err)
+	}
+	r.awaitEnd(t)
+	t.Run("not ended", func(t *testing.T) {
+		d := t.TempDir()
+		sh := "#!/bin/sh\ncase \" $* \" in *\" session.destroy \"*) echo no >&2; exit 1; esac\nexec '" + rex.Bin() + "' \"$@\"\n"
+		if err := os.WriteFile(d+"/rex", []byte(sh), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("REX_BIN_DIR", d)
+		t.Setenv("WEAVER_REX_WIRE", "0")
+		e.GC()
+		if got := r.is(); got != "kept" {
+			t.Errorf("the thread is %s, want kept", got)
+		}
+	})
+	e.GC()
+	if got := r.is(); got != "forgotten" {
+		t.Errorf("once Rex ends it the thread is %s, want forgotten", got)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/mux"
+	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
 )
@@ -289,5 +290,16 @@ func TestRestartRefusedKeepsAgent(t *testing.T) {
 	st, _ := store.ReadState(e.StateFile(p))
 	if st.Pid != "4242" || st.ProcStart != long || st.TS != 5 {
 		t.Errorf("after a refused restart: pid %q, start %q, ts %d; want 4242, %q, 5", st.Pid, st.ProcStart, st.TS, long)
+	}
+}
+
+// With no row to say whether the agent is mid-turn, Rex not answering, only
+// a forced restart goes on.
+func TestRestartRefusedWithNoRow(t *testing.T) {
+	e, p, _, _ := closing(t)
+	e.Restarting(e.StateFile(p))
+	rextest.NoRex(t)
+	if _, err := e.restartAgent(p, false); err == nil || !strings.Contains(err.Error(), "--force") {
+		t.Errorf("not forced: %v, want a refusal that names --force", err)
 	}
 }

@@ -1130,7 +1130,7 @@ can supersede an earlier one, and says so.
   begun for an hour. A pid says whether an agent runs, not whether you are
   done with its thread, and a later look could never put right what the
   first had thrown away. Rex shows the pane or it does not, and weaver
-  records which session it was in, so one question (`rex.Fleet.Fate`) now
+  records which session it was in, so one question (`rex.FateOf`) now
   has five answers, and "cannot tell" leaves everything as it is. An agent's
   state no longer names its server and session (`server`, `rex_session`,
   2026-11-12): they were copies, read only for this. The cost:

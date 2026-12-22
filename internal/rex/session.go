@@ -152,20 +152,16 @@ func runtimeDir() string {
 // Rex restores a session as it was, its ids and all, with a fresh shell in
 // each terminal: every program weaver ran in it (home, agents, panels)
 // ended with the server weaver made it on. Known when the machine has
-// started since weaver made it (no program outlives that, and a server
-// started since may have the old one's pid), or when the server running is
-// not the one weaver made it on; not, for a record from before weaver kept
-// its server, or with no server answering.
+// started since weaver made it, or when the server running is not the one
+// weaver made it on; not, for a record from before weaver kept its server,
+// or with no server answering.
 func (s Session) Restored() bool {
 	m, ok := s.ids().session(s.ID)
 	if !ok {
 		return false
 	}
-	if boot := process.BootTime(); boot > 0 && m.at > 0 && m.at < float64(boot) {
-		return true
-	}
 	now := serverPID()
-	return m.server > 0 && now > 0 && now != m.server
+	return m.beforeBoot() || m.server > 0 && now > 0 && now != m.server
 }
 
 func (s Session) Running() bool {
