@@ -173,8 +173,9 @@ so: there, `v` opens the selected thread's review.
 own pane. It resumes the saved conversation with `claude --resume` or
 `codex resume`, keeps the window, review and number, and never repeats
 the original task. `wvr restart --all` restarts every thread's agent, from any shell. An
-agent that is working, or waiting on you, is left alone, since restarting it
-would stop its turn; `--force` restarts it all the same.
+agent that is working, waiting on you or has something running in the
+background is left alone, since restarting it would stop that; `--force`
+restarts it all the same.
 
 weaver detects Claude Code updates automatically. A Claude process started
 before the installed `claude` last changed says `update · R` on its row. Once such an

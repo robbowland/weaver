@@ -3,6 +3,7 @@ package wvr
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -301,5 +302,17 @@ func TestRestartRefusedWithNoRow(t *testing.T) {
 	rextest.NoRex(t)
 	if _, err := e.restartAgent(p, false); err == nil || !strings.Contains(err.Error(), "--force") {
 		t.Errorf("not forced: %v, want a refusal that names --force", err)
+	}
+}
+
+// Esc stops a turn, not what it left running in the background, which a
+// restart would end.
+func TestRestartLeavesBackgroundWork(t *testing.T) {
+	e, p, _, _ := closing(t)
+	if !store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.State, r.Background = agent.StateInterrupted, 1 }) {
+		t.Fatal("no state")
+	}
+	if _, err := e.restartAgent(p, false); !errors.Is(err, errAtWork) {
+		t.Errorf("with a task in the background: %v, want it left at work", err)
 	}
 }

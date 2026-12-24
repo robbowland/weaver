@@ -32,13 +32,13 @@ import (
 
 const restartUsage = "usage: wvr restart [--all] [--force] [pane-id]"
 
-// errMidTurn: the agent is working or waiting on you, and restarting it
-// would stop its turn.
-var errMidTurn = errors.New("mid-turn")
+// errAtWork: the agent is working or waiting on you, and restarting it
+// would stop its turn, or what it left running in the background.
+var errAtWork = errors.New("at work")
 
 // Restart is `wvr restart [--all] [--force] [PANE]`: the agent of the thread
 // in PANE (else this pane's), or with --all every thread's, started again,
-// resuming its conversation. One mid-turn is left unless --force. What it
+// resuming its conversation. One at work is left unless --force. What it
 // did is said on the status line too, as the board's R runs it out of
 // sight.
 func (e *Env) Restart(args []string) error {
@@ -79,7 +79,7 @@ func (e *Env) Restart(args []string) error {
 	for _, p := range panes {
 		label, err := e.restartAgent(p, force)
 		switch {
-		case errors.Is(err, errMidTurn):
+		case errors.Is(err, errAtWork):
 			busy = append(busy, label)
 		case err != nil:
 			failed = append(failed, label+": "+err.Error())
@@ -98,7 +98,7 @@ func (e *Env) Restart(args []string) error {
 }
 
 // restartSummary says what a restart did: the threads restarted, those left
-// mid-turn, and those it could not.
+// at work, and those it could not.
 func restartSummary(done, busy, failed []string) string {
 	sort.Strings(done)
 	sort.Strings(busy)
@@ -107,7 +107,7 @@ func restartSummary(done, busy, failed []string) string {
 		parts = append(parts, "restarted "+strings.Join(done, " "))
 	}
 	if len(busy) > 0 {
-		parts = append(parts, "left "+strings.Join(busy, " ")+" mid-turn (--force restarts it all the same)")
+		parts = append(parts, "left "+strings.Join(busy, " ")+" at work (--force restarts it all the same)")
 	}
 	if len(failed) > 0 {
 		parts = append(parts, "could not restart "+strings.Join(failed, "; "))
@@ -121,21 +121,21 @@ func restartSummary(done, busy, failed []string) string {
 // restartAgent starts the agent of thread p again in its pane: its records
 // go through the meeting place a restored thread's do (writeResume), then
 // Respawn ends the agent there and runs the pane's `wvr _agent` again, which resumes the conversation. The thread's label ("01"), and
-// errMidTurn when it is mid-turn and not forced.
+// errAtWork when it is at work and not forced.
 func (e *Env) restartAgent(p mux.PaneID, force bool) (string, error) {
 	th, err := store.ReadThread(e.ThreadFile(p))
 	if err != nil {
 		return "pane " + string(p), errors.New("not a thread (adopt it first)")
 	}
 	label := fmt.Sprintf("%02d", th.Num)
-	// Mid-turn as the board says it; an agent that has exited never is.
+	// At work as the board says it; an agent that has exited never is.
 	if !force {
 		r, now, ok := e.RowOf(p)
 		switch {
 		case !ok:
-			return label, errors.New("cannot tell whether it is mid-turn (--force restarts it all the same)")
-		case r.MidTurn(now):
-			return label, errMidTurn
+			return label, errors.New("cannot tell whether it is at work (--force restarts it all the same)")
+		case r.MidTurn(now) || r.BackgroundWork():
+			return label, errAtWork
 		}
 	}
 	// Its conversation, as its state says, else as its record does; none

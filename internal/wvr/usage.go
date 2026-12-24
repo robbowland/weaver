@@ -84,7 +84,7 @@ const Usage = `usage: wvr [command]
   restart [--all] [--force] [pane-id]
                                start a thread's agent again where it is (after an update),
                                resuming its conversation; --all, every thread's; one
-                               mid-turn is left unless --force
+                               at work is left unless --force
   quit [--yes]                 quit this session (outside it, "weaver") with
                                every agent and review in it, after asking; its threads are
                                kept and come back as the weaver session starts again

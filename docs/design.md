@@ -356,8 +356,8 @@ the task. Before your first commit, rename it ...` (`branchNote`).
 `wvr restart [--all] [--force] [PANE]` starts a thread's agent again in its
 own pane, resuming its conversation, for an updated harness to take over
 (PANE as for rename; `--all`, every thread record of the session; outside
-weaver's session, the weaver session). A thread whose state is `working` or `needs-you`
-is left unless `--force`, as is one weaver finds no row for (Rex not
+weaver's session, the weaver session). A thread whose state is `working` or `needs-you`,
+or that has background work, is left unless `--force`, as is one weaver finds no row for (Rex not
 answering), and one whose agent has not said its session id cannot be. For each: its record (`pane` cleared), its state as a restored
 thread's carries on (`writeResume`: idle, seen, without its process's
 fields) and `resume` (its session id) go to `new/<skey>_<token>/`, then
@@ -365,7 +365,7 @@ fields) and `resume` (its session id) go to `new/<skey>_<token>/`, then
 the agent, which takes them as a restored thread's pane
 does and resumes by ID. DIR is where a lost
 thread would resume (`Lost.Dir`). The pane id, its window, panel and number
-stay. It says what it did (restarted, left mid-turn, failed) on stdout and
+stay. It says what it did (restarted, left at work, failed) on stdout and
 in a message, since the board's `R` and the popover run it out of
 sight.
 
