@@ -64,7 +64,7 @@ func closing(t *testing.T) (e *Env, p mux.PaneID, sid string, agentProc *exec.Cm
 	}
 	t.Cleanup(func() { _ = agentProc.Process.Kill(); _ = agentProc.Wait() })
 	working := agent.Record{Pane: pane, Agent: agent.Claude, State: agent.StateWorking, TS: time.Now().Unix(),
-		SessionID: "conv", Pid: json.Number(strconv.Itoa(agentProc.Process.Pid))}
+		SessionID: "conv", StartCwd: "/", Pid: json.Number(strconv.Itoa(agentProc.Process.Pid))}
 	if err := store.Write(e.StateFile(p), working); err != nil {
 		t.Fatal(err)
 	}

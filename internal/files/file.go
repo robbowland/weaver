@@ -58,6 +58,12 @@ func Exists(f string) bool {
 	return err == nil
 }
 
+// IsDir: is there a folder at p, or behind the link there?
+func IsDir(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
+}
+
 // WriteAtomic writes b to file f through a temporary file beside it, so a
 // reader sees the old content or the new, never half.
 func WriteAtomic(f string, b []byte) error {

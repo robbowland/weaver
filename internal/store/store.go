@@ -173,15 +173,20 @@ func (l Lost) Key() string {
 	return l.Session
 }
 
-// Dir is where it resumes: where its agent started, else its worktree,
-// else where its agent last was.
+// Dir is where it resumes, the first of these that is there: where its
+// agent started (or went since, to a worktree that may have been removed),
+// its worktree, where its agent last was, its repository's main checkout,
+// from where Claude Code finds a session in any worktree of it. With none
+// of them there, the first it had.
 func (l Lost) Dir() string {
-	for _, d := range []string{l.State.StartCwd, l.Thread.Worktree, l.State.Root, l.State.Cwd} {
-		if d != "" {
+	had := ""
+	for _, d := range []string{l.State.StartCwd, l.Thread.Worktree, l.State.Root, l.State.Cwd, l.Thread.Repo} {
+		if files.IsDir(d) {
 			return d
 		}
+		had = cmp.Or(had, d)
 	}
-	return ""
+	return had
 }
 
 // Task is what it was asked: its thread's task, else its agent's prompt.

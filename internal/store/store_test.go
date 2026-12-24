@@ -124,6 +124,23 @@ func TestThreadShown(t *testing.T) {
 	}
 }
 
+// A thread resumes in a directory that is there, though its agent had gone to
+// one removed since.
+func TestLostDir(t *testing.T) {
+	d := t.TempDir()
+	for _, c := range []struct{ started, worktree, repo, want string }{
+		{d, "/gone/a", "/gone/r", d},
+		{"/gone/entered", d, "/gone/r", d},
+		{"/gone/entered", "/gone/a", d, d},
+		{"/gone/entered", "/gone/a", "/gone/r", "/gone/entered"},
+	} {
+		l := Lost{State: agent.Record{StartCwd: c.started}, Thread: Thread{Worktree: c.worktree, Repo: c.repo}}
+		if got := l.Dir(); got != c.want {
+			t.Errorf("started in %s, worktree %s, repository %s: resumes in %s, want %s", c.started, c.worktree, c.repo, got, c.want)
+		}
+	}
+}
+
 // A thread's own directory stays its own through what changes its record
 // (a rename, a pane, a new worktree), and is another thread's for another
 // ID: two made in the same second in the same checkout too.

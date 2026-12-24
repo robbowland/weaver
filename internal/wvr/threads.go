@@ -807,7 +807,7 @@ func (e *Env) beingResumed(lf string) bool {
 
 // threadReopen opens thread lo in a window like `wvr new` makes (its
 // records in the meeting place new/<skey>_<tok>, made by the caller), in
-// the directory its agent started in, whose agent resumes its conversation.
+// its directory (store.Lost.Dir), whose agent resumes its conversation.
 // It keeps its number when free; its state carries on.
 func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, error) {
 	started, err := e.starting()
@@ -820,18 +820,10 @@ func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, err
 	sid := oneline.Line(st.SessionID)
 	dir := oneline.Line(lo.Dir())
 	nm := oneline.Line(th.Name)
-	repo := oneline.Line(th.Repo)
-	// Its worktree gone: its repository's main checkout, from where Claude
-	// Code finds a session in any worktree of it.
-	if s, err := os.Stat(dir); err != nil || !s.IsDir() {
-		if s, err := os.Stat(repo); repo != "" && err == nil && s.IsDir() {
-			dir = repo
-		}
-	}
 	if nm == "" {
 		nm = "thread"
 	}
-	if s, err := os.Stat(dir); err != nil || !s.IsDir() {
+	if !files.IsDir(dir) {
 		t := tildify(dir)
 		if t != "" {
 			t += " "

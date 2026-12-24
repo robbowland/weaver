@@ -1015,9 +1015,10 @@ that one (home's).
   its window's label; from anywhere else, alt+y's.
 - **Notes to the agent:** tuicr's comments, which the agent reads (see
   [Review panel](#review-panel)); weaver types nothing into an agent.
-- **Resume:** a lost thread whose directory has gone resumes in its
-  repository's main checkout (`.thread.repo`), from which Claude Code finds
-  the session in any of its worktrees (and since 2.1.223, in any project).
+- **Resume:** a thread resumes, and its agent restarts, in the first of its
+  directories that is there (`store.Lost.Dir`), its repository's main
+  checkout (`.thread.repo`) last, from which Claude Code finds the session
+  in any of its worktrees (and since 2.1.223, in any project).
 - **Resizing:** Rex's splits are ratios, so the app's window resizing keeps
   them, and below 104 columns the panel keeps 60 and the agent gets the rest. But
   the app evens out a window it shows when its panes change (a split made,

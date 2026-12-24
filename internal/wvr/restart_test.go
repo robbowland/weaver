@@ -294,6 +294,16 @@ func TestRestartRefusedKeepsAgent(t *testing.T) {
 	}
 }
 
+// An agent is never started again in your home directory, where Rex puts
+// one whose directory has gone.
+func TestRestartRefusedWithItsDirectoryGone(t *testing.T) {
+	e, p, _, _ := closing(t)
+	store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.State, r.StartCwd = agent.StateIdle, "/gone/demo" })
+	if _, err := e.restartAgent(p, true); err == nil || !strings.Contains(err.Error(), "its directory /gone/demo is gone") {
+		t.Errorf("restarted with nowhere to work: %v", err)
+	}
+}
+
 // With no row to say whether the agent is mid-turn, Rex not answering, only
 // a forced restart goes on.
 func TestRestartRefusedWithNoRow(t *testing.T) {

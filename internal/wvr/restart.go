@@ -18,6 +18,7 @@ import (
 
 	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/agent"
+	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/oneline"
 	"github.com/robbowland/weaver/internal/process"
@@ -142,6 +143,10 @@ func (e *Env) restartAgent(p mux.PaneID, force bool) (string, error) {
 	// known (it never reported): its agent starts afresh.
 	st, _ := store.ReadState(e.StateFile(p))
 	st.SessionID = cmp.Or(st.SessionID, th.SessionID)
+	dir := store.Lost{State: st, Thread: th}.Dir()
+	if !files.IsDir(dir) { // Rex would start it in your home directory
+		return label, fmt.Errorf("its directory %s is gone", tildify(dir))
+	}
 	tok := token()
 	d := e.opening(tok)
 	if err := os.MkdirAll(d, 0o755); err != nil {
@@ -152,7 +157,6 @@ func (e *Env) restartAgent(p mux.PaneID, force bool) (string, error) {
 		os.RemoveAll(d)
 		return label, err
 	}
-	dir := store.Lost{State: st, Thread: th}.Dir()
 	undo := e.Restarting(e.StateFile(p))
 	if err := e.Mux().Respawn(p, e.agentSpawn(tok, dir)); err != nil {
 		// Its agent runs on as it was: behind an update, its row still
