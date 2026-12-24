@@ -151,18 +151,6 @@ func mouseHelp() string {
 		helpRow("wheel", "scroll (a pane: back through it)", "")
 }
 
-// Intro is the card of an empty dashboard.
-func Intro() string {
-	d, g, o := CDim, CGrey, COff
-	return "No agents in this session yet.\n\n" +
-		g + "n" + o + "       start a thread: a task, its worktree, and a session with\n" +
-		"        its review and the agent " + d + "(wvr new)" + o + "\n" +
-		g + "alt+N" + o + "   the same from anywhere in the session\n" +
-		"\n" +
-		d + "Or start claude in any pane: weaver follows it\n" +
-		"through its hooks." + o + "\n"
-}
-
 var reRoot = regexp.MustCompile(`"root":"([^"]*)"`)
 var reWorktree = regexp.MustCompile(`"worktree":"([^"]*)"`)
 
@@ -171,7 +159,7 @@ func (e *Env) Preview(args []string) string {
 	for len(args) < 3 {
 		args = append(args, "")
 	}
-	pane, title, id := strings.TrimPrefix(args[0], "terminal_"), args[1], args[2]
+	pane, title, id := args[0], args[1], args[2]
 	view := "card"
 	if base := sockBase(); base != "" {
 		if v, err := files.FirstLine(base + ".view"); err == nil {
@@ -220,7 +208,7 @@ func (e *Env) Preview(args []string) string {
 		return out
 	}
 	if pane == "" {
-		return Intro()
+		return ""
 	}
 	sf := e.StateFile(p)
 	re := reRoot

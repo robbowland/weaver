@@ -449,7 +449,7 @@ func closeInTerminal(t *testing.T, e *Env, key string, args ...string) string {
 	out := t.TempDir() + "/returned"
 	spec, _ := json.Marshal(closeProgram{Env: *e.Env, Args: args, Out: out})
 	c := exec.Command("/usr/bin/script", "-q", "/dev/null", self, "-test.run=^TestCloseProgram$")
-	c.Env = append(os.Environ(), "WVR_TEST_CLOSE="+string(spec), "FZF_COLUMNS=")
+	c.Env = append(os.Environ(), "WVR_TEST_CLOSE="+string(spec))
 	in, err := c.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

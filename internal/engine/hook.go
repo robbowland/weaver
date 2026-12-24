@@ -45,14 +45,14 @@ type hk struct {
 	Mode                    string `json:"-"`
 	sf                      string
 
-	Event, Cwd, Sid, File, Prompt, Tool, Ntype      string
-	Now, NowMs                                      int64
-	WaitingNew, Key, LastNew, Aid, Atype, BgdescNew string
-	BgNew                                           int
-	Source, TitleNew, PromptID, Transcript          string
-	Err, Cmd, EndNew                                string
-	Interrupt, Rejected                             bool
-	Batch                                           []string `json:"-"`
+	Event, Cwd, Sid, File, Prompt, Tool, Ntype string
+	Now                                        int64
+	WaitingNew, Key, LastNew, Aid, BgdescNew   string
+	BgNew                                      int
+	Source, TitleNew, PromptID, Transcript     string
+	Cmd, EndNew                                string
+	Interrupt, Rejected                        bool
+	Batch                                      []string `json:"-"`
 
 	// Old is the stored state, of whichever session; Same says it is this
 	// session's (sess).
@@ -72,7 +72,7 @@ type hk struct {
 	// What it is running now (a Bash command, from the async PreToolUse
 	// until its PostToolUse), that one's tool_use_id, and the ids of the
 	// last tools that finished (an async PreToolUse may land after them).
-	ToolUseID, Doing, DoingID, DoneIDs, ODoing, ODoingID, ODoneIDs string
+	ToolUseID, Doing, DoingID, DoneIDs string
 
 	rc int
 }
@@ -172,7 +172,6 @@ func (h *hk) parse(in hooks.Input, old agent.Record) bool {
 	h.Aid = oneline.Ctl(in.AgentID)
 	now := time.Now()
 	h.Now = now.Unix()
-	h.NowMs = now.UnixMilli()
 	h.Event = oneline.Ctl(in.Event)
 	h.Cwd = oneline.Ctl(in.Cwd)
 	h.File = oneline.Ctl(in.EditFile())
@@ -198,7 +197,6 @@ func (h *hk) parse(in hooks.Input, old agent.Record) bool {
 		h.Batch = in.BatchKeys()
 	}
 	h.LastNew = oneline.Ctl(oneline.Squash(in.LastMessage, 400))
-	h.Atype = oneline.Ctl(oneline.Squash(in.AgentType, 40))
 	if in.Event == "Stop" {
 		bg := in.BackgroundWork()
 		h.BgNew = len(bg)
@@ -214,7 +212,6 @@ func (h *hk) parse(in hooks.Input, old agent.Record) bool {
 	h.PromptID = oneline.Ctl(in.PromptID)
 	h.Transcript = oneline.Ctl(in.Transcript)
 	h.Rejected = in.Rejected()
-	h.Err = oneline.Ctl(oneline.Squash(string(in.Error), 100))
 	h.ToolUseID = oneline.Ctl(oneline.Squash(in.ToolUseID, 80))
 	if in.ToolName == "Bash" {
 		h.Cmd = oneline.Ctl(oneline.Squash(in.Tool().Command, 200))

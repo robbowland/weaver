@@ -85,7 +85,7 @@ func (e *Env) pushStatus(labels bool) {
 // base: they go with it.
 func BoardFiles(base string) []string {
 	return []string{base + ".sock", base + ".keys", base + ".view", base + ".title", base + ".label", base + ".room",
-		base + ".shown", base + ".tight", base + ".vp", base + ".rows", base + ".next", base + ".holding", base + ".unfolded", base + ".goto",
+		base + ".shown", base + ".tight", base + ".rows", base + ".next", base + ".holding", base + ".unfolded", base + ".goto",
 		base + ".folded"}
 }
 

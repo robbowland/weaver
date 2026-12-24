@@ -1,8 +1,0 @@
-No agents in this session yet.
-
-n       start a thread: a task, its worktree, and a session with
-        its review and the agent (wvr new)
-alt+N   the same from anywhere in the session
-
-Or start claude in any pane: weaver follows it
-through its hooks.

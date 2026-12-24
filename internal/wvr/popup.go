@@ -30,8 +30,6 @@ var (
 	formSize = popupSize{0.62, 96, 160, 0, 28, 28}
 	// A card: closing a thread, forgetting a lost one.
 	cardSize = popupSize{0.5, 80, 120, 0, 14, 14}
-	// A thread's new name: one line to type it on, with what it does.
-	nameSize = popupSize{0.5, 72, 120, 0, 8, 8}
 	// The agent that helps tidy the board: room to read its suggestions.
 	tidySize = popupSize{0.6, 96, 140, 0.7, 24, 50}
 	// Alt y's popover over a thread: the board, most of the terminal, the
@@ -129,14 +127,6 @@ func (e *Env) Popup(args []string) error {
 		}
 		dir, _ := os.Getwd()
 		return e.formPopup(dir, "adopt")
-	case "rename":
-		// Only a thread has a name to give it.
-		p, ok := e.paneArg(arg(args, 1))
-		if !ok || !files.Exists(e.ThreadFile(p)) {
-			e.Mux().Say(3000, "weaver: only a thread can be renamed: adopt it first (a)")
-			return nil
-		}
-		return e.popup("the prompt", nameSize, "", []string{"rename", string(p)})
 	}
-	return errors.New("usage: wvr _popup new [--from PANE] | close PANE... | forget THREAD | adopt [PANE] | rename PANE | tidy | quit")
+	return errors.New("usage: wvr _popup new [--from PANE] | close PANE... | forget THREAD | adopt [PANE] | tidy | quit")
 }

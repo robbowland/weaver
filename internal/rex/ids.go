@@ -314,10 +314,6 @@ func (r ids) prune(live map[string]bool) { r.pruneOn(live, serverPID(), time.Now
 // record of a session another server runs (one sharing weaver's state),
 // which this one's list does not have, while that server lives.
 func (r ids) pruneOn(live map[string]bool, server int, now time.Time) {
-	// slabel/ is where weaver noted the label it gave each session until
-	// it compared Rex's own (threadTabLabels); nothing reads it now. This
-	// line can go once every install has pruned since (a release later).
-	os.RemoveAll(r.path("slabel", ""))
 	before := float64(now.Add(-time.Minute).UnixMilli()) / 1000
 	for _, id := range r.sessionIDs() {
 		m, ok := r.session(id)

@@ -33,7 +33,6 @@ import (
 	"github.com/robbowland/weaver/internal/rex"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
-	"golang.org/x/term"
 )
 
 // Threads: a task, its worktree and a window with its review and the agent
@@ -970,12 +969,11 @@ func (e *Env) Resume(args []string) error {
 			if err != nil {
 				return errors.New("--forget needs a terminal to ask, or --yes")
 			}
-			pad := cardPlace(t, 6)
-			fmt.Fprint(t, cardRow(pad, "forget", CBold+nm+COff))
-			fmt.Fprint(t, cardRow(pad, "", CGrey+"weaver stops offering it; its conversation stays"+COff))
-			fmt.Fprint(t, cardRow(pad, "", CGrey+"its worktree goes once nothing in it is unsaved"+COff))
+			fmt.Fprint(t, cardRow(cardPad, "forget", CBold+nm+COff))
+			fmt.Fprint(t, cardRow(cardPad, "", CGrey+"weaver stops offering it; its conversation stays"+COff))
+			fmt.Fprint(t, cardRow(cardPad, "", CGrey+"its worktree goes once nothing in it is unsaved"+COff))
 			fmt.Fprint(t, "\n")
-			c := choose(t, pad, []choice{{"y", "forget"}, {"n", "keep"}}, 1)
+			c := choose(t, cardPad, []choice{{"y", "forget"}, {"n", "keep"}}, 1)
 			_ = t.Close()
 			if c != 0 {
 				return cli.ErrCancelled
@@ -1007,35 +1005,12 @@ func (e *Env) Resume(args []string) error {
 	return errors.Join(failed...)
 }
 
-// cardPlace clears the terminal and gives the pad that sets a card about
-// rows rows and 64 columns in its middle (a third of the way down), when
-// fzf's place is to be taken (the dashboard ran this); else "  ".
-func cardPlace(t *os.File, rows int) string {
-	if os.Getenv("FZF_COLUMNS") == "" {
-		return "  "
-	}
-	return placeCard(t, rows)
-}
-
-// placeCard clears terminal t and places a card of rows lines a third of
-// the way down, centred: the left margin to print it at.
-func placeCard(t *os.File, rows int) string {
-	cols, lines, err := term.GetSize(int(t.Fd()))
-	if err != nil {
-		return "  "
-	}
-	top := max((lines-rows)/3, 0)
-	// Cursor moves, not newlines: nothing scrolls into the pane's history.
-	fmt.Fprintf(t, "\033[H\033[2J\033[%d;1H", top+1)
-	if cols > 72 {
-		return strings.Repeat(" ", (cols-64)/2)
-	}
-	return "  "
-}
-
-// cardText is how wide a card's text may be: the 64 columns placeCard
-// centres, less the label's.
-const cardText = 56
+// cardPad is a card's left margin, and cardText how wide its text may be:
+// 64 columns in all, less the label's.
+const (
+	cardPad  = "  "
+	cardText = 56
+)
 
 // cardRow is a card's row: label (grey, right-aligned like the form's), text.
 func cardRow(pad, label, text string) string {
@@ -1167,11 +1142,7 @@ func (e *Env) Close(args []string) error {
 	}
 	offer := worktrees > 0 && !yes && !rmwt
 	takes := worktrees > 0 && !hold && (rmwt || offer)
-	pad := "  "
-	if tty != nil {
-		pad = cardPlace(tty, 8)
-	}
-	fmt.Fprint(out, closeCard(pad, cs, takes))
+	fmt.Fprint(out, closeCard(cardPad, cs, takes))
 	if !yes {
 		fmt.Fprint(out, "\n")
 		ch := []choice{{"y", "close"}, {"n", "keep"}}
@@ -1179,7 +1150,7 @@ func (e *Env) Close(args []string) error {
 			ch = []choice{{"y", "close"}, {"k", "close, keep the worktree" + plural(worktrees)}, {"n", "cancel"}}
 		}
 		// Enter takes the last: the one that closes nothing.
-		switch k := choose(tty, pad, ch, len(ch)-1); {
+		switch k := choose(tty, cardPad, ch, len(ch)-1); {
 		case k < 0 || ch[k].key == "n":
 			return cli.ErrCancelled
 		case ch[k].key == "k":
@@ -1639,26 +1610,25 @@ func (e *Env) askQuit(name string, rows []session.Row, now int64) error {
 	}
 	work, bg, editing := e.quitLoses(rows, now)
 	back := "back when you start weaver"
-	pad := cardPlace(t, 8)
-	fmt.Fprint(t, cardRow(pad, "quit", CBold+name+COff+" "+CDim+"·"+COff+" "+CGrey+"every agent and review in it"+COff))
+	fmt.Fprint(t, cardRow(cardPad, "quit", CBold+name+COff+" "+CDim+"·"+COff+" "+CGrey+"every agent and review in it"+COff))
 	if threads > 0 {
-		fmt.Fprint(t, cardRow(pad, "kept", strconv.Itoa(threads)+" thread"+plural(threads)+" "+CDim+"·"+COff+" "+CGrey+back+COff))
+		fmt.Fprint(t, cardRow(cardPad, "kept", strconv.Itoa(threads)+" thread"+plural(threads)+" "+CDim+"·"+COff+" "+CGrey+back+COff))
 	}
 	if work > 0 {
 		s := "s"
 		if work != 1 {
 			s = ""
 		}
-		fmt.Fprint(t, cardRow(pad, "", CGrey+strconv.Itoa(work)+" working: the turn"+plural(work)+" stop"+s+COff))
+		fmt.Fprint(t, cardRow(cardPad, "", CGrey+strconv.Itoa(work)+" working: the turn"+plural(work)+" stop"+s+COff))
 	}
 	if bg > 0 {
-		fmt.Fprint(t, cardRow(pad, "", CGrey+strconv.Itoa(bg)+" with work in the background: it stops"+COff))
+		fmt.Fprint(t, cardRow(cardPad, "", CGrey+strconv.Itoa(bg)+" with work in the background: it stops"+COff))
 	}
 	if editing > 0 {
-		fmt.Fprint(t, cardRow(pad, "", CRed+"nvim is open in "+strconv.Itoa(editing)+" review"+plural(editing)+": unsaved edits go"+COff))
+		fmt.Fprint(t, cardRow(cardPad, "", CRed+"nvim is open in "+strconv.Itoa(editing)+" review"+plural(editing)+": unsaved edits go"+COff))
 	}
 	fmt.Fprint(t, "\n")
-	c := choose(t, pad, []choice{{"y", "quit"}, {"n", "keep"}}, 1)
+	c := choose(t, cardPad, []choice{{"y", "quit"}, {"n", "keep"}}, 1)
 	_ = t.Close()
 	if c != 0 {
 		return cli.ErrCancelled

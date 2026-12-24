@@ -27,8 +27,6 @@ func TestPeekChoice(t *testing.T) {
 		{"adopt", lost, [][]string{{"_popup", "adopt"}}},
 		{"alt-1", "", [][]string{{"next"}}},
 		{"tidy", agent, [][]string{{"_popup", "tidy"}}},
-		{"rename", agent, [][]string{{"_popup", "rename", "7"}}},
-		{"rename", lost, nil},
 		{"restart", agent, [][]string{{"restart", "7"}}},
 		{"restart", lost, nil},
 		{"ctrl-e", lost, nil},

@@ -109,7 +109,6 @@ printf '07\n' >"$AT/hb.holding"
 ok "...one just held, while its agent closes" "$(FZF_SOCK=$AT/hb.sock foot | grep -o 'HOLDING 07')" "HOLDING 07"
 rm -f "$SD/${SK}_0.thread" "$SD/${SK}_2.thread"
 ok "...and not once it has" "$(FZF_SOCK=$AT/hb.sock foot | grep -c 'HOLDING')|$([ -f "$AT/hb.holding" ] || echo gone)" "0|gone"
-golden empty-card.txt "$(wvr _preview '' | strip)"
 
 # A thread whose agent has not reported yet: starting, then not reporting.
 NP=$(new_pane bash --noprofile --norc)
