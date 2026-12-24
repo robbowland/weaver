@@ -817,7 +817,7 @@ func (s Session) Say(ms int, text string) {
 	}
 	if s.callS("session.new_layer", map[string]any{"bounds": []float64{0, 1 - fh, fw, fh}, "focus": false,
 		"layout": map[string]any{"block": map[string]any{"flavor": terminal + ".shell", "label": cut(text), "options": map[string]any{
-			"shell": "none", "size": map[string]any{"columns": w, "rows": 1},
+			"shell": "none", "login": false, "size": map[string]any{"columns": w, "rows": 1},
 			"exit":    map[string]any{"on_completion": true, "quick_exit_threshold_ms": 0},
 			"command": []string{"/bin/sh", "-c", sayScript, "sh", text, strconv.FormatFloat(float64(ms)/1000, 'f', 3, 64)},
 		}}}}, &out) == nil && len(out.Blocks) > 0 {
