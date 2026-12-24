@@ -28,10 +28,9 @@ import (
 	"golang.org/x/term"
 )
 
-// The new-thread form (`wvr new`, n on the board, Alt N): fzf with the
-// task as its query and the thread's choices as its header. While it is
-// open its fields live in a file, as JSON (form); a long task written in
-// $EDITOR in FILE.task.
+// The new-thread form (`wvr new`, n on the board, Alt N): the thread it
+// would start (form), what its rows say of that, and the pickers that change
+// it. Its screen is formbox.go's.
 
 // form is the thread the form would start: its name as you edited it
 // (empty: formName's), the repository (its main checkout; empty: not in
@@ -62,16 +61,6 @@ func formName(fm form) string {
 		n = "review :: " + n
 	}
 	return n
-}
-
-func loadForm(f string) form {
-	fm := form{Where: WhereWorktree, Agent: agent.Claude}
-	bestEffort(store.Read(f, &fm)) // none yet: the defaults
-	return fm
-}
-
-func (fm form) save(f string) {
-	bestEffort(store.Write(f, fm)) // unsaved, the form starts from what it had
 }
 
 func tildify(p string) string {
@@ -125,9 +114,8 @@ func (e *Env) fetchFile(repo string) string {
 
 // fetchStart fetches repo's remote in the background, unless that is under
 // way or succeeded in the last minute. Its own session, so ssh can never ask
-// for a passphrase on the form's terminal; when done it redraws form sf's
-// header, if the form is open.
-func (e *Env) fetchStart(repo, sf string) {
+// for a passphrase on the form's terminal.
+func (e *Env) fetchStart(repo string) {
 	if repo == "" {
 		return
 	}
@@ -150,7 +138,7 @@ func (e *Env) fetchStart(repo, sf string) {
 		bestEffort(os.WriteFile(f+".rc", []byte("none\n"), 0o644))
 		return
 	}
-	c := exec.Command(e.Self, "_fetch", repo, rm, f, sf)
+	c := exec.Command(e.Self, "_fetch", repo, rm, f)
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if c.Start() == nil {
 		// Its pid, and when it started: a pid taken again by another
@@ -173,8 +161,8 @@ func fetchRuns(f string) (int, bool) {
 	return n, ok && n > 1 && process.StillRuns(pid, strings.TrimSpace(start), nil)
 }
 
-// Fetch is `wvr _fetch REPO REMOTE FETCHF [FORM]`: the fetch itself.
-func (e *Env) Fetch(repo, remote, f, sf string) {
+// Fetch is `wvr _fetch REPO REMOTE FETCHF`: the fetch itself.
+func (e *Env) Fetch(repo, remote, f string) {
 	c := exec.Command("git", "-C", repo, "fetch", "--prune", "--quiet", remote)
 	c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	if ef, err := os.Create(f + ".err"); err == nil {
@@ -190,75 +178,15 @@ func (e *Env) Fetch(repo, remote, f, sf string) {
 	}
 	bestEffort(files.WriteAtomic(f+".rc", []byte(strconv.Itoa(rc)+"\n")))
 	os.Remove(f + ".pid")
-	if sf == "" {
-		return
-	}
-	if s := e.formSock(sf); files.Exists(s) {
-		session.FzfPost(s, "reload("+session.Quote(e.Self)+" _form rows "+session.Quote(sf)+" {q})")
-	}
-}
-
-// formSock is form sf's fzf socket (in SockDir: macOS caps a socket's path
-// at about 104 bytes).
-func (e *Env) formSock(sf string) string {
-	return e.SockDir + "/form." + sf[strings.LastIndexByte(sf, '.')+1:] + ".sock"
 }
 
 // formField is one of the form's rows: its id (what enter and a click on it
-// do), its label, and its value, coloured.
+// change), its label, and its value, coloured.
 type formField struct{ id, label, col string }
 
-// FormHeader is the form's header for form file sf and the task typed so
-// far: what went wrong starting the thread, and how much of the task is
-// in $EDITOR's file beyond its first line.
-func (e *Env) FormHeader(sf, task, errs string) string {
-	var b strings.Builder
-	if errs != "" {
-		b.WriteString("        " + CRed + errs + COff + "\n")
-	}
-	if first, err := files.FirstLine(sf + ".task"); err == nil {
-		bs, _ := os.ReadFile(sf + ".task")
-		n := strings.Count(string(bs), "\n")
-		if len(bs) > 0 && bs[len(bs)-1] != '\n' {
-			n++
-		}
-		if lines := n - 1; first == task && lines > 0 {
-			b.WriteString("        " + CGrey + "+" + strconv.Itoa(lines) + " more lines" + COff + CDim + " (ctrl+e)" + COff + "\n")
-		}
-	}
-	// Its line stays when it says nothing, so a message coming or going
-	// never moves the rows. Past the limit on open threads, it says so; and
-	// what you held waits there, to look at before starting another.
-	if b.Len() == 0 {
-		held := 0
-		for _, r := range e.LostRows() {
-			if r.Held != "" {
-				held++
-			}
-		}
-		heldSays := ""
-		if held > 0 {
-			heldSays = strconv.Itoa(held) + " held under HELD on the board"
-		}
-		switch n := len(e.SessionFiles("thread")); {
-		case overWIP(n):
-			if heldSays != "" {
-				heldSays = " · " + heldSays
-			}
-			return "        " + CDim + strconv.Itoa(n) + " threads open, past your " + strconv.Itoa(wipLimit()) +
-				": h on the board holds one, x closes one" + heldSays + COff + "\n"
-		case heldSays != "":
-			return "        " + CDim + heldSays + ", waiting: ⏎ on one there resumes it" + COff + "\n"
-		}
-		return " \n"
-	}
-	return b.String()
-}
-
-// formFields are the thread's choices, for form file sf and the task typed
-// so far.
-func (e *Env) formFields(sf, task string) []formField {
-	fm := loadForm(sf)
+// formFields are the choices of the thread fm would start, for the task
+// typed so far.
+func (e *Env) formFields(fm form, task string) []formField {
 	var fs []formField
 	add := func(id, l, c string) { fs = append(fs, formField{id, l, c}) }
 	if n := formName(fm); n != "" {
@@ -322,35 +250,6 @@ func (e *Env) formFields(sf, task string) []formField {
 	return fs
 }
 
-// formStart is the form's first row, the one enter starts the thread from:
-// what it would start, in a line.
-func formStart(fm form, task string) string {
-	what := string(fm.Agent)
-	if fm.Mode == items.ModeReview {
-		what += ", read-only,"
-	}
-	// An item's thread with no task starts its agent told nothing.
-	waits := ""
-	if fm.Item != nil && strings.TrimSpace(task) == "" {
-		waits = ", waiting for you"
-	}
-	if fm.Where == WhereHere {
-		where := filepath.Base(fm.Here)
-		if br, _ := git.Line(fm.Here, "symbolic-ref", "--short", "-q", "HEAD"); br != "" {
-			where = br
-		}
-		return CGrey + what + " in " + where + ", where it is" + waits + COff
-	}
-	br := fm.Branch
-	if br == "" {
-		br = items.Slugify(task)
-	}
-	if br == "" {
-		return CGrey + what + " in a new worktree" + waits + COff
-	}
-	return CGrey + what + " in a new worktree, on " + br + waits + COff
-}
-
 // formGhost is the task's placeholder: an item's thread may start with
 // none.
 func formGhost(fm form) string {
@@ -360,105 +259,17 @@ func formGhost(fm form) string {
 	return "what should the agent do?"
 }
 
-// FormRows are the form's rows for fzf: id, then what it shows.
-// The form's rows are dense, grouped by what they are about with a blank
-// line between groups only (what it is, where it works, who works):
-// nearness says what belongs together, and a terminal's least gap is a
-// whole line, twice a row's height.
+// formGroup is the group each row is in, a blank line between groups only:
+// what the thread is, where it works, who works. Nearness says what belongs
+// together, and a terminal's least gap is a whole line.
 var formGroup = map[string]int{"name": 1, "from": 1, "mode": 1, "repo": 2, "where": 2, "branch": 2, "base": 2, "agent": 3}
 
-func (e *Env) FormRows(sf, task string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "start\t%s%6s%s  %s\n", CBold+CInk, "start", COff, formStart(loadForm(sf), task))
-	last := 0
-	for _, f := range e.formFields(sf, task) {
-		if g := formGroup[f.id]; g != last {
-			fmt.Fprintf(&b, "gap%d\t \n", g)
-			last = g
-		}
-		fmt.Fprintf(&b, "%s\t%s%6s%s  %s\n", f.id, CGrey, f.label, COff, f.col)
-	}
-	return b.String()
-}
-
-// formFocus is what the form does as its cursor lands on row id: its keys
-// in the footer, or, on a gap between groups, on in the direction it was
-// going ($FZF_ACTION).
-func formFocus(id string) string {
-	if !strings.HasPrefix(id, "gap") {
-		if a, ok := fzfAct("change-footer", formRowFooter(id)); ok {
-			return a + "\n"
-		}
-		return ""
-	}
-	switch a := os.Getenv("FZF_ACTION"); {
-	case a == "up", a == "page-up", a == "half-page-up", a == "scroll-up", strings.HasPrefix(a, "prev"), a == "first":
-		return "up\n"
-	}
-	return "down\n"
-}
-
-// formKeys are each row's key, for the footer: the row's action from
-// anywhere in the form.
-var formKeys = map[string]string{"name": "alt-n", "repo": "ctrl-r", "where": "alt-w", "branch": "alt-b", "base": "alt-B", "mode": "alt-m", "agent": "alt-c"}
-
-// formDoes is what enter does on each of the form's rows that has a
-// choice (start starts).
-var formDoes = map[string]string{"name": "NAME THE THREAD", "repo": "PICK THE REPOSITORY", "where": "PICK WHERE IT WORKS", "branch": "NAME THE BRANCH",
-	"base": "PICK WHERE IT STARTS", "mode": "SWITCH WORK / READ-ONLY", "agent": "SWITCH AGENT"}
-
-// formEnter is what enter does on row id, with the key that does it from
-// anywhere ("" on a row with nothing to do).
-func formEnter(id string) string {
-	switch {
-	case id == "start" || id == "":
-		return "START"
-	case formDoes[id] != "":
-		return formDoes[id] + " (" + keyLabel(formKeys[id]) + ")"
-	}
-	return ""
-}
-
-// formBackground is the form's key that starts the thread from any row and
-// leaves you where you are (enter, on start, takes you to it). Rex sends
-// shift+enter, which fzf cannot read, as this key in weaver's popups
-// (weaver.lua).
-const formBackground = "alt-enter"
+// formKeys are the keys that change each row's choice from anywhere in the
+// form.
+var formKeys = map[string]string{"name": "alt+n", "repo": "ctrl+r", "where": "alt+w", "branch": "alt+b", "base": "alt+B", "mode": "alt+m", "agent": "alt+c"}
 
 // formGap is the room between the form's footer hints.
 const formGap = 3
-
-// formEnters are the footer's first hints with the cursor on row id: what
-// enter does there, and on start what formBackground does too.
-func formEnters(id string) []choice {
-	hs := []choice{{"⏎", formEnter(id)}}
-	if id == "start" || id == "" {
-		hs = append(hs, choice{keyLabel(formBackground), "IN THE BACKGROUND"})
-	}
-	return hs
-}
-
-// formHints are the form's footer with the cursor on row id: what enter
-// does there, then how to move, the editor and cancelling. The same hints
-// in the same places on every row, enter's slot as wide as its widest, so
-// nothing in it moves as the cursor does: only what enter does changes.
-func formHints(id string) []choice {
-	w := ansi.StringWidth(hintLine(formEnters("start"), formGap))
-	for f := range formDoes {
-		w = max(w, ansi.StringWidth(hintLine(formEnters(f), formGap)))
-	}
-	hs := formEnters(id)
-	last := &hs[len(hs)-1]
-	pad := w - ansi.StringWidth(hintLine(hs, formGap))
-	if last.what == "" {
-		pad-- // hintLine puts a space before what there is
-	}
-	last.what += strings.Repeat(" ", max(pad, 0))
-	return append(hs, choice{"↑↓", "FIELDS"}, choice{"ctrl+e", "TASK IN $EDITOR"}, choice{"esc", "CANCEL"})
-}
-
-// formRowFooter is the form's footer on row id: its hints, each a button.
-func formRowFooter(id string) string { return hintLine(formHints(id), formGap) }
 
 // baseRow is the form's base row: where the new branch starts, and how the
 // fetch is going.
@@ -767,37 +578,22 @@ func (e *Env) New(args []string) error {
 		_, err := e.threadCreate(t, fm, nofocus)
 		return err
 	}
-	if _, err := exec.LookPath("fzf"); err != nil || !term.IsTerminal(0) || !term.IsTerminal(1) {
-		return errors.New(`what should the agent do? weaver new "<task>" (the form needs a terminal and fzf)`)
+	if !term.IsTerminal(0) || !term.IsTerminal(1) {
+		return errors.New(`what should the agent do? weaver new "<task>" (the form needs a terminal)`)
 	}
-	bestEffort(os.MkdirAll(e.StateDir, 0o755))
-	tf, err := os.CreateTemp(e.StateDir, "form.")
-	if err != nil {
-		return errors.New("cannot make the form's file")
-	}
-	sf := tf.Name()
-	_ = tf.Close() // empty: the form writes it by name
-	fm.save(sf)
-	defer func() {
-		os.Remove(sf)
-		os.Remove(sf + ".task")
-	}()
 	// An item's form starts with no task, so its agent is told nothing
 	// unless you say (WEAVER_ITEM_TASK=1: weaver's, "Implement ENG-42").
-	query := ""
 	if fm.Item != nil && os.Getenv("WEAVER_ITEM_TASK") == "1" {
-		query = fm.Item.Item.DefaultTask(mode)
+		t = fm.Item.Item.DefaultTask(mode)
 	}
 	for {
-		t, behind, err := e.newForm(sf, query, repoErr)
+		var behind bool
+		var err error
+		t, behind, err = e.askForm(&fm, t, repoErr)
 		if err != nil {
 			return err
 		}
-		query, repoErr = t, ""
-		if i := strings.IndexByte(query, '\n'); i >= 0 {
-			query = query[:i]
-		}
-		fm := loadForm(sf)
+		repoErr = ""
 		// Started in the background: made behind you by a process of its
 		// own, the form closing at once; here when that cannot start.
 		if behind && e.startBehind(t, fm) == nil {
@@ -990,146 +786,17 @@ func readKey() byte {
 // form again.
 var errBackToForm = errors.New("back to the form")
 
-// formStartsBehind is what the form prints after the task when you start
-// the thread in the background (formBackground).
-const formStartsBehind = "background"
-
-// newForm is the form until you start a thread it can start: the task, and
-// whether you started it in the background; or 130 when you cancel.
-func (e *Env) newForm(sf, query, errs string) (string, bool, error) {
-	q := session.Quote(e.Self)
-	qs := session.Quote(sf)
-	hd := q + " _form header " + qs + " {q}"
-	rows := q + " _form rows " + qs + " {q}"
-	fm := loadForm(sf)
-	// The fetch for a new branch's base starts now, while you type (and
-	// while the header is made).
-	if fm.Where == WhereWorktree && fm.Base == "" {
-		go e.fetchStart(fm.Repo, sf)
-	}
-	if err := e.SockDirReady(); err != nil {
-		return "", false, err
-	}
-	for {
-		h := strings.TrimRight(e.FormHeader(sf, query, errs), "\n")
-		sock := e.formSock(sf)
-		os.Remove(sock)
-		// The query printed first, whichever way the form ends: enter on
-		// start prints only it; formBackground, it then formStartsBehind
-		// (print is printed only as fzf accepts) and the row it was on.
-		args := []string{"--listen", sock, "--disabled", "--reverse", "--print-query"}
-		args = append(args, formFzf...)
-		// The task is the query; the rows are what enter (or a click) acts
-		// on: start, first, then each choice, which ↑↓, tab and the mouse
-		// move between. After a choice, the cursor is back on start.
-		args = append(args, "--border-label", newFormLabel(loadForm(sf)), "--prompt", formPrompt("task"), "--ghost", formGhost(loadForm(sf)),
-			"--query", query, "--header", h, "--footer", formRowFooter("start"), "--color", FzfColors,
-			// No --track: fzf would hold keys while a reload looked for the
-			// row. Typing is for the task, and puts the cursor on start.
-			"--delimiter", "\t", "--with-nth", "2..", "--cycle",
-			"--bind", "change:bg-cancel+bg-transform-header("+hd+")+reload("+rows+")+first",
-			"--bind", "focus:transform("+q+" _form focus {1})",
-			"--bind", "tab:down,btab:up",
-			"--bind", "enter,left-click:transform("+q+" _form keys {1} "+qs+")",
-			"--bind", formBackground+":print("+formStartsBehind+")+accept",
-			"--bind", "double-click:ignore",
-			"--bind", "click-footer:transform("+q+" _click form {1})",
-			"--bind", "load:transform("+q+" _form land "+qs+" {q})")
-		args = append(args, roomy()...)
-		for id, k := range formKeys {
-			args = append(args, "--bind", k+":"+formAct(q, qs, id))
-		}
-		args = append(args,
-			"--bind", "ctrl-e:execute("+q+" _form editor "+qs+" {q})+transform-query("+q+" _form query "+qs+" {q})+transform-header("+hd+")+reload("+rows+")")
-
-		c := fzfCmd(args, "SHELL=/bin/sh")
-		c.Stdin = strings.NewReader(e.FormRows(sf, query))
-		c.Stderr = os.Stderr
-		out, err := c.Output()
-		os.Remove(sock)
-		rc := 0
-		if x, ok := err.(*exec.ExitError); ok {
-			rc = x.ExitCode()
-		}
-		if rc == 130 {
-			return "", false, cli.ErrCancelled
-		}
-		if rc > 1 {
-			return "", false, errors.New("fzf failed (the form needs fzf 0.62 or newer)")
-		}
-		var rest string
-		query, rest, _ = strings.Cut(string(out), "\n")
-		behind := strings.HasPrefix(rest, formStartsBehind+"\n")
-		task := query
-		if first, err := files.FirstLine(sf + ".task"); err == nil && first == query {
-			if b, err := files.ReadTrim(sf + ".task"); err == nil {
-				task = b
-			}
-		}
-		if errs = checkThread(task, loadForm(sf)); errs == "" {
-			return task, behind, nil
-		}
-	}
-}
-
-// formAct is the action that changes the form's row id (a picker, which
-// needs the terminal, or a switch, which does not), then shows the rows
-// again with the cursor where it was (the row acted on, or the one its key
-// was pressed on): never moved on for you. The row is kept beside the form
-// (.at) for the reload's load to land on (_form land).
-func formAct(q, qs, id string) string {
-	ex := "execute"
-	if id == "mode" || id == "agent" {
-		ex = "execute-silent"
-	}
-	return "execute-silent(printf '%s' {1} >" + qs + ".at)+" + ex + "(" + q + " _form " + id + " " + qs + " {q})+reload(" + q + " _form rows " + qs + " {q})" +
-		"+transform-header(" + q + " _form header " + qs + " {q})+transform-border-label(" + q + " _form label " + qs + ")"
-}
-
-// Form is `wvr _form OP FILE [QUERY]`: what the form's keys do, run by fzf;
-// `wvr _form keys ID FILE` for its rows.
-func (e *Env) Form(op, sf, q string) {
-	switch op {
-	case "focus":
-		fmt.Print(formFocus(sf))
-		return
-	case "keys":
-		// What enter (or a click) on row sf does: start the thread, change
-		// that choice, or nothing.
-		switch id := sf; {
-		case id == "start":
-			fmt.Print("print-query")
-		case formKeys[id] != "":
-			fmt.Print(formAct(session.Quote(e.Self), session.Quote(q), id))
-		}
-		return
-	}
-	fm := loadForm(sf)
-	switch op {
-	case "header":
-		fmt.Print(e.FormHeader(sf, q, ""))
-	case "rows":
-		fmt.Print(e.FormRows(sf, q))
-	case "land":
-		// After a choice: the cursor back on the row it was on.
-		at, err := files.FirstLine(sf + ".at")
-		os.Remove(sf + ".at")
-		if err != nil || at == "" {
-			return
-		}
-		for i, l := range strings.Split(e.FormRows(sf, q), "\n") {
-			if id, _, _ := strings.Cut(l, "\t"); id == at {
-				fmt.Printf("pos(%d)\n", i+1)
-			}
-		}
+// formChoose changes fm's choice id for the task typed so far: a switch at
+// once, any other in its picker, left as it was when you go back.
+func (e *Env) formChoose(fm *form, id, task string) {
+	switch id {
 	case "where":
 		if fm.Repo == "" {
 			// Not a repository: only where it is.
 			fm.Where = WhereHere
-			fm.save(sf)
 			return
 		}
-		out := e.pick(e.formWheres(fm), formLabel("NEW THREAD › WHERE"), formPrompt("where"), "a new worktree, or a checkout that is there", whereValue(fm))
+		out := e.pick(e.formWheres(*fm), formLabel("NEW THREAD › WHERE"), formPrompt("where"), "a new worktree, or a checkout that is there", whereValue(*fm))
 		d := pickValue(out)
 		switch d {
 		case "":
@@ -1137,7 +804,7 @@ func (e *Env) Form(op, sf, q string) {
 		case "new":
 			fm.Where = WhereWorktree
 			if fm.Base == "" {
-				e.fetchStart(fm.Repo, sf)
+				e.fetchStart(fm.Repo)
 			}
 		default:
 			if strings.HasPrefix(d, "~/") {
@@ -1149,9 +816,6 @@ func (e *Env) Form(op, sf, q string) {
 			}
 			fm.Where, fm.Here = WhereHere, c
 		}
-		fm.save(sf)
-	case "label":
-		fmt.Print(newFormLabel(fm))
 	case "agent":
 		agents := adapter.All()
 		for i, a := range agents {
@@ -1160,24 +824,21 @@ func (e *Env) Form(op, sf, q string) {
 				break
 			}
 		}
-		fm.save(sf)
 	case "mode":
 		if fm.Mode == items.ModeReview {
 			fm.Mode = items.ModeWork
 		} else {
 			fm.Mode = items.ModeReview
 		}
-		fm.save(sf)
 	case "base":
 		// A base means a new worktree.
 		if fm.Where == WhereHere {
 			fm.Where = WhereWorktree
-			fm.save(sf)
 		}
 		if fm.Repo == "" {
 			return
 		}
-		out := e.pick(e.formBases(fm), formLabel("NEW THREAD › BASE"), formPrompt("base"), "where the new branch starts", baseValue(fm))
+		out := e.pick(e.formBases(*fm), formLabel("NEW THREAD › BASE"), formPrompt("base"), "where the new branch starts", baseValue(*fm))
 		if out == "" {
 			return
 		}
@@ -1189,9 +850,8 @@ func (e *Env) Form(op, sf, q string) {
 			d = ""
 		}
 		fm.Base = d
-		fm.save(sf)
 		if fm.Base == "" {
-			e.fetchStart(fm.Repo, sf)
+			e.fetchStart(fm.Repo)
 		}
 	case "name":
 		// The name it would start with, to edit; the default left as it
@@ -1200,7 +860,7 @@ func (e *Env) Form(op, sf, q string) {
 		if def == "" {
 			empty = "its agent's title"
 		}
-		n, ok := askName(formLabel("NEW THREAD › NAME"), formName(fm), cmp.Or(def, empty), empty,
+		n, ok := askName(formLabel("NEW THREAD › NAME"), formName(*fm), cmp.Or(def, empty), empty,
 			CGrey+"⏎"+COff+" "+CDim+"KEEP"+COff+"   "+CGrey+"esc"+COff+" "+CDim+"BACK"+COff)
 		if !ok {
 			return
@@ -1208,16 +868,14 @@ func (e *Env) Form(op, sf, q string) {
 		if fm.Name = oneline.Line(strings.TrimSpace(n)); fm.Name == def {
 			fm.Name = ""
 		}
-		fm.save(sf)
 	case "branch":
 		// A branch means a new worktree.
 		if fm.Where == WhereHere {
 			fm.Where = WhereWorktree
-			fm.save(sf)
 		}
 		br := fm.Branch
 		if br == "" {
-			br = items.Slugify(q)
+			br = items.Slugify(task)
 		}
 		args := append([]string{"--disabled", "--reverse"}, formFzf...)
 		args = append(args, "--border-label", formLabel("NEW THREAD › BRANCH"), "--prompt", formPrompt("branch"), "--query", br, "--ghost", "branch name",
@@ -1233,10 +891,9 @@ func (e *Env) Form(op, sf, q string) {
 		out := strings.TrimRight(string(b), "\n")
 		if out != "" && exec.Command("git", "check-ref-format", "--branch", out).Run() == nil {
 			fm.Branch = out
-			if out == items.Slugify(q) {
+			if out == items.Slugify(task) {
 				fm.Branch = ""
 			}
-			fm.save(sf)
 		}
 	case "repo":
 		out := e.pick(e.recentRepos(fm.Repo), formLabel("NEW THREAD › REPOSITORY"), formPrompt("repo"), "a repository, or a path", fm.Repo)
@@ -1265,22 +922,9 @@ func (e *Env) Form(op, sf, q string) {
 		}
 		// Another repository's bases are its own.
 		fm.Base = ""
-		fm.save(sf)
 		if fm.Where == WhereWorktree {
-			e.fetchStart(fm.Repo, sf)
+			e.fetchStart(fm.Repo)
 		}
-	case "editor":
-		first, err := files.FirstLine(sf + ".task")
-		if err != nil || first != q {
-			bestEffort(os.WriteFile(sf+".task", []byte(q+"\n"), 0o644))
-		}
-		editFile(sf + ".task")
-	case "query":
-		first := q
-		if l, err := files.FirstLine(sf + ".task"); err == nil {
-			first = l
-		}
-		fmt.Println(first)
 	}
 }
 

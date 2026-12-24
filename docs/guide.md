@@ -93,19 +93,21 @@ flag · repo/add-a-cli-flag`), and opening a thread puts you on its agent.
 `alt+N`, `wvr new`, or `n` on the board opens the new-thread form, in the
 repository of the pane you were on (else the one you used last).
 
-You type the task at the top. Under it, each choice has a row, with `start`
-first. `↑` and `↓` (or `tab`) move between rows, and `enter` (or a click) acts
-on the row you are on: on `start` it starts the thread and takes you to it; on
-a choice it changes that choice, then puts you back on `start`. `shift+enter`
-(or `alt+enter`), from any row, starts the thread in the background instead:
-you stay where you were, a message says it started, and the board shows it.
-The footer says what `enter` does where you are. Each choice also has a key
-that changes it from anywhere:
+You type the task in the box at the top, as you would a prompt to an agent:
+`enter` starts the thread and takes you to it, and `alt+enter` (or `ctrl+j`)
+is a new line. `shift+enter` starts it in the background instead: you stay
+where you were, a message says it started, and the board shows it.
+
+Under the box, each choice has a row. `tab` (or `↓` from the task's last line)
+moves on to them, and `enter` (or a click) changes the one you are on. Typing
+goes back to the task. Each choice also has a key, shown on its row, that
+changes it from anywhere:
 
 | Row | Key | Does |
 | --- | --- | --- |
-| `start` | `enter` | Start the thread and go to it (the row says what it would start) |
-|  | `shift+enter`, `alt+enter` | Start the thread in the background, from any row |
+|  | `enter` | Start the thread and go to it |
+|  | `alt+enter`, `ctrl+j` | A new line of the task |
+|  | `shift+enter` | Start the thread in the background, from any row |
 | `name` | `alt+n` | What the board, its window and Rex's sidebar call it: by default a pull request's or issue's number and title (read-only, after `review :: `), else the name its agent gives it |
 | `repo` | `ctrl+r` | Choose another repository: recent ones, any zoxide knows, or a path |
 | `where` | `alt+w` | A new worktree, or a checkout that exists: the main one or a worktree (one a thread already works in says so) |
@@ -113,7 +115,7 @@ that changes it from anywhere:
 | `base` | `alt+B` | Where a new branch starts: the remote's default branch, freshly fetched (the default); `@`, the HEAD of the checkout you are in; or any branch |
 | `mode` | `alt+m` | Work, or read-only: a review, or an investigation of a pull request or issue |
 | `agent` | `alt+c` | Switch between Claude Code and Codex |
-|  | `ctrl+e` | Write a long task in `$EDITOR` |
+|  | `ctrl+e` | Write the task in `$EDITOR` |
 |  | `esc` | Cancel |
 
 From a shell, `wvr new "fix the flaky test"` does the same, from the

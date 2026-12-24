@@ -141,7 +141,7 @@ ok "start: a Rex session of its name, home in its first window, the board in it"
 		R capture -s "$SID" -b "$(view | jq -r '.windows[0].layers[0].blocks[0].block_id')" --trim | sed 's/^/  | /'
 	}
 ok "start: weaver's keys written beside Rex's init.lua, and Rex told to read them" \
-	"$(grep -c "local wvr = \"$AT/bin/wvr\"" "$AT/weaver.lua")|$(grep -c 'require("weaver")' "$AT/start.out")|$(R api call client.keymap '{}' | jq '[.bindings[] | select(.source | startswith("weaver.lua"))] | length')" "1|0|12"
+	"$(grep -c "local wvr = \"$AT/bin/wvr\"" "$AT/weaver.lua")|$(grep -c 'require("weaver")' "$AT/start.out")|$(R api call client.keymap '{}' | jq '[.bindings[] | select(.source | startswith("weaver.lua"))] | length')" "1|0|11"
 
 # --- wvr in a Rex session weaver did not make (any Rex terminal's):
 # weaver's session, shown, never a board of that one
@@ -439,27 +439,25 @@ else
 fi
 
 # --- the form in its popup, as Alt N opens it (a floating layer made as
-# wvr's makes one: wvr opens a popup only when an app is attached):
-# shift+enter, pressed as the app sends it, starts the thread in the
-# background (weaver.lua makes it the form's alt+enter), and says so where
-# you are
-FL=$(R api call session.new_layer "$(jq -nc --arg s "$SID" --arg w "$AT/bin/wvr" --arg d "$AT/repo" '{session_id: $s, bounds: [0.2, 0.2, 0.6, 0.6], focus: true,
+# wvr's makes one: wvr opens a popup only when an app is attached), its keys
+# pressed as the app sends them: alt+enter is a new line of the task,
+# shift+enter starts the thread in the background and says so where you are
+FL=$(R api call session.new_layer "$(jq -nc --arg s "$SID" --arg w "$AT/bin/wvr" --arg d "$AT/repo" '{session_id: $s, bounds: [0.1, 0.1, 0.8, 0.8], focus: true,
 	layout: {block: {flavor: "com.superlogical.terminal.shell", label: "weaver", options: {command: [$w, "new", "--here"], cwd: $d}}}}')" | jq -r '.block_ids[0]')
-waitfor 'R capture -s "$SID" -b "$FL" 2>/dev/null | grep -q "IN THE BACKGROUND"' 50
+enter() { R api call client.key "{\"session_id\":\"$SID\",\"block_id\":\"$FL\",\"key\":{\"action\":\"press\",\"key\":\"enter\",\"mods\":\"$1\",\"text\":\"\",\"unshifted_codepoint\":13}}" >/dev/null; }
+waitfor 'R capture -s "$SID" -b "$FL" 2>/dev/null | grep -q "BACKGROUND"' 50
 R send -s "$SID" -b "$FL" 'second thread'
 waitfor 'R capture -s "$SID" -b "$FL" 2>/dev/null | grep -q "task  second thread"' 50
-# What weaver.lua decides shift+enter by, as the key is pressed (said if
-# the check fails): the session in weaver's registry, the block in a
-# floating layer, and the newest process of its foreground group, fzf.
-FG=$(R api call block.method "{\"session_id\":\"$SID\",\"block_id\":\"$FL\",\"method\":\"process\",\"args\":{}}" | jq -r '.foreground.pid // empty')
-SEEN="session $([ -f "$SD/rex/sessions/${SID/:/_}" ] && echo "weaver's" || echo unknown), block $(view | jq -r --arg b "$FL" '[.windows[].layers[] | select(.kind != "tiled") | .blocks[].block_id] | if index($b) then "floating" else "not floating" end'), newest process ${FG:+$(pgrep -l -n -g "$FG" | awk '{print $2}')}"
-k=$(R api call client.key "{\"session_id\":\"$SID\",\"block_id\":\"$FL\",\"key\":{\"action\":\"press\",\"key\":\"enter\",\"mods\":\"shift\",\"text\":\"\",\"unshifted_codepoint\":13}}" | jq -r .handled)
-waitfor '[ "$(threads | wc -l | tr -d " ")" = 2 ]' 100
-waitfor 'said | grep -q "in the background"' 30
-T2=$(threads | grep -vx "$T")
-ok "form: shift+enter in its popup starts the thread in the background, and says so" \
-	"$k|$(windows "$T2")|$(said | grep -o 'weaver: started [^|]*')" "true|02 second thread · repo/main/2|weaver: started 02 second thread · repo/main in the background" ||
-	echo "  as shift+enter was pressed: $SEEN"
+enter alt
+R send -s "$SID" -b "$FL" 'on two lines'
+waitfor 'R capture -s "$SID" -b "$FL" 2>/dev/null | grep -q "  on two lines"' 50
+enter shift
+waitfor 'said | grep -q "in the background"' 150
+SAID=$(said | grep -o 'weaver: started [^|]*') T2=$(threads | grep -vx "$T")
+A2=$(num "$(block_at "$T2" 1 1)")
+ok "form: a task of two lines, started in the background from its popup, which says so" \
+	"$(windows "$T2")|$(jq -r .task "$SD/rex-${S}_$A2.thread")|$SAID" "02 second thread · repo/main/2|second thread
+on two lines|weaver: started 02 second thread · repo/main in the background"
 
 # --- a thread's own window closed by hand while a helper runs: the thread
 # is closed as the board's x closes it, its session ending, helpers too

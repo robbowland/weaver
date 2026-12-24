@@ -89,9 +89,9 @@ func TestKeySaysItsError(t *testing.T) {
 	if out, code := wvr(false, "go", "nowhere"); out != usage+"\n" || code != 1 || said() != "" {
 		t.Errorf("wvr go nowhere from a terminal: %q, exit %d, said %q; want the usage on stderr alone, 1", out, code, said())
 	}
-	// _form without its arguments: an exit of 1 with nothing to say, as
+	// _fetch without its arguments: an exit of 1 with nothing to say, as
 	// cli.ErrSaid; wvr new --edit with the task left empty: cancelled.
-	if out, code := wvr(true, "_form"); out != "" || code != 1 || said() != "" {
+	if out, code := wvr(true, "_fetch"); out != "" || code != 1 || said() != "" {
 		t.Errorf("a key's wvr that has said all: %q, exit %d, said %q; want nothing more, 1", out, code, said())
 	}
 	if out, code := wvr(true, "new", "--edit"); out != "" || code != 130 || said() != "" {

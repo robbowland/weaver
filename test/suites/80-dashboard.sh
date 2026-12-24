@@ -72,28 +72,17 @@ done
 golden help.txt "$(FZF_SOCK=$AT/x.sock wvr _view help >/dev/null && FZF_SOCK=$AT/x.sock wvr _preview 0 | strip)"
 
 # Past the open threads you mean to have (WEAVER_WIP), the board's count
-# says so, and the form for a new thread on its spare line: a nudge, never
-# a block.
+# says so: a nudge, never a block.
 count() { LS_MODE=plain COLUMNS=120 wvr _rows | head -n 1 | grep -o 'THREADS \] [0-9/]*'; }
 ok "WIP: past WEAVER_WIP the board's count is against it, else as ever" \
 	"$(WEAVER_WIP=2 count)|$(count)|$(WEAVER_WIP=0 count)" "THREADS ] 3/2|THREADS ] 3|THREADS ] 3"
 jq -nc --arg w "$T/dash" '{name: "t", task: "t", worktree: $w, agent: "claude", num: 8}' >"$SD/${SK}_0.thread"
 jq -nc --arg w "$T/dash" '{name: "t", task: "t", worktree: $w, agent: "claude", num: 7}' >"$SD/${SK}_2.thread"
-ok "...and the form, its spare line telling how to close or hold one" \
-	"$(WEAVER_WIP=1 wvr _form header "$AT/wip.form" "" | strip | tr -s ' ')|$(wvr _form header "$AT/wip.form" "")" \
-	" 2 threads open, past your 1: h on the board holds one, x closes one| "
-# A held thread: the form says it waits, to look at before starting another.
-mkdir -p "$SD/lost"
-jq -nc --arg k "$SK" --arg w "$T/dash" '{lost: 1, held: 1, note: "try again", skey: $k, state: {session_id: "sid-held"},
-	thread: {name: "h", task: "h", worktree: $w, agent: "claude"}}' >"$SD/lost/${SK}_sid-held.json"
-ok "...and what is held, past the limit and within it" \
-	"$(WEAVER_WIP=1 wvr _form header "$AT/wip.form" "" | strip | tr -s ' ')|$(wvr _form header "$AT/wip.form" "" | strip | tr -s ' ')" \
-	" 2 threads open, past your 1: h on the board holds one, x closes one · 1 held under HELD on the board| 1 held under HELD on the board, waiting: ⏎ on one there resumes it"
-rm -f "$SD/lost/${SK}_sid-held.json"
 
 # Many held: HELD shows its three newest and folds the rest into a row of
 # their own; enter there (wvr _fold, its id) shows them all, and folds them
 # again.
+mkdir -p "$SD/lost"
 for i in 1 2 3 4 5; do
 	jq -nc --arg k "$SK" --arg w "$T/dash" --argjson h $((NOW - i * 60)) --arg n "next $i" \
 		'{lost: $h, held: $h, note: $n, skey: $k, state: {session_id: ("sid-h" + ($h | tostring))},

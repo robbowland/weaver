@@ -158,10 +158,9 @@ func (f *frame) take(s string) {
 	}
 }
 
-// screen is the frame's rows, each w wide: fzf's sharp border, the label
-// from its third column as fzf puts it, round the last of the lines that
-// fit (each cut onto the next as it must); and how many body rows the
-// lines take, the last on the one being written.
+// screen is the frame's rows, each w wide: the last of the lines that fit
+// (each cut onto the next as it must), boxed; and how many body rows they
+// take, the last on the one being written.
 func (f *frame) screen() ([]string, int) {
 	in, n := max(f.w-4, 1), max(f.h-2, 1)
 	var body []string
@@ -171,20 +170,26 @@ func (f *frame) screen() ([]string, int) {
 	if len(body) > n {
 		body = body[len(body)-n:]
 	}
-	label := f.label
-	if ansi.StringWidth(label) > f.w-4 {
+	return boxed(f.label, body, f.w, f.h), len(body)
+}
+
+// boxed is body in fzf's sharp border, w x h with it, label from its third
+// column as fzf puts it: each line of body as wide as fits or less.
+func boxed(label string, body []string, w, h int) []string {
+	in := max(w-4, 1)
+	if ansi.StringWidth(label) > w-4 {
 		label = ""
 	}
 	edge := CDim + "│" + COff
-	rows := []string{CDim + "┌─" + COff + label + CDim + strings.Repeat("─", max(f.w-3-ansi.StringWidth(label), 0)) + "┐" + COff}
-	for i := range n {
+	rows := []string{CDim + "┌─" + COff + label + CDim + strings.Repeat("─", max(w-3-ansi.StringWidth(label), 0)) + "┐" + COff}
+	for i := range max(h-2, 1) {
 		l := ""
 		if i < len(body) {
 			l = body[i]
 		}
-		rows = append(rows, edge+" "+l+COff+strings.Repeat(" ", in-ansi.StringWidth(l))+" "+edge)
+		rows = append(rows, edge+" "+l+COff+strings.Repeat(" ", max(in-ansi.StringWidth(l), 0))+" "+edge)
 	}
-	return append(rows, CDim+"└"+strings.Repeat("─", max(f.w-2, 0))+"┘"+COff), len(body)
+	return append(rows, CDim+"└"+strings.Repeat("─", max(w-2, 0))+"┘"+COff)
 }
 
 // paint draws the frame, a row at a time.

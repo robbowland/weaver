@@ -24,9 +24,9 @@ type popupSize struct {
 
 var (
 	// The new-thread form and its pickers: wide where there is room (paths
-	// are long), as tall as its rows and a picker's need, so its keys stay
-	// near what they act on.
-	formSize = popupSize{0.62, 96, 160, 0, 22, 22}
+	// are long), as tall as its rows and a task of some lines need, so its
+	// keys stay near what they act on.
+	formSize = popupSize{0.62, 96, 160, 0, 28, 28}
 	// A card: closing a thread, forgetting a lost one.
 	cardSize = popupSize{0.5, 80, 120, 0, 14, 14}
 	// A thread's new name: one line to type it on, with what it does.

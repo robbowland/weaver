@@ -836,6 +836,20 @@ can supersede an earlier one, and says so.
   than weaver telling topics apart: only the agent reads the conversation.
   Plain `wvr title` still never replaces yours, so the first prompt's
   request for a name (`titleNote`) leaves a name given in the form.
+- 2026-12-24: The form is a Bubble Tea screen, its task a text box (Rob: "The
+  'task' for the first message could do with being more of a text box like
+  agent tuis instead of just one long line"), superseding the 2026-10-14
+  entry on the form as one fzf and the start row of 2026-10-17. fzf's query
+  is one line for good, and it ran wvr three times for each key typed (its
+  header, rows and landing: 28, 24 and 8 ms, medians of 15 at a load of 20),
+  its fields in a file for them to share. The form now holds them itself and
+  makes its rows behind the typing. Its pickers are fzf's still.
+  - enter starts and shift+enter starts in the background, as Rob chose on
+    2026-11-19; alt+enter and ctrl+j are a new line, as in Claude Code. Rex's
+    shift+enter (CSI 27;2;13~) is a key Bubble Tea reads, so weaver.lua no
+    longer turns it into alt+enter, nor asks what reads the popup's keys.
+  - Bubble Tea adds 0.2 ms of package inits, which every hook pays, and
+    0.4 ms to a small program's start (medians of 100: 4.1 against 3.7 ms).
 
 ## Work items and views
 

@@ -177,7 +177,7 @@ const (
 
 // fetchWait waits for repo's fetch (started if need be), at most wait.
 func (e *Env) fetchWait(repo string, wait time.Duration) fetchResult {
-	e.fetchStart(repo, "")
+	e.fetchStart(repo)
 	f := e.fetchFile(repo)
 	said := false
 	start := time.Now()

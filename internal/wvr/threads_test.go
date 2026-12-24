@@ -182,7 +182,7 @@ func TestNameNotes(t *testing.T) {
 }
 
 // A process a command outside weaver's session starts (wvr _behind, which
-// the form's alt+⏎ starts; wvr _width) acts on the session that command
+// the form's shift+⏎ starts; wvr _width) acts on the session that command
 // chose: its environment names that session, as a pane of it would, and
 // no pane of the one it was started from.
 func TestChildrenOutsideTheSession(t *testing.T) {

@@ -70,8 +70,8 @@ func footClick(hs []choice, gap int, q string) string {
 	return ""
 }
 
-// Click is `wvr _click WHAT`: what a click does. On a footer (board, pick,
-// form ROW), fzf's action for the hint clicked; on the empty board's
+// Click is `wvr _click WHAT`: what a click does. On a footer (board, pick),
+// fzf's action for the hint clicked; on the empty board's
 // welcome (title), its key line's.
 func (e *Env) Click(args []string) {
 	q := session.Quote(e.Self)
@@ -82,8 +82,6 @@ func (e *Env) Click(args []string) {
 		fmt.Print(welcomeClick(len(e.viewNames()) > 0, q))
 	case "pick":
 		fmt.Print(footClick(pickHints, 3, q))
-	case "form":
-		fmt.Print(footClick(formHints(arg(args, 1)), formGap, q))
 	}
 }
 

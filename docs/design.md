@@ -67,20 +67,18 @@ pane>` (argv, no shell): its review panel, recorded as bound to it
 keeps 60) with the focus. Its window is named with its label from the
 start.
 
-A new branch starts from the remote's default branch
-(`origin`, else the first remote; its `HEAD`, else its `main` or `master`)
-after `git fetch --prune`. The form starts that fetch as it opens (and again
-when the repository changes), in its own session so ssh cannot prompt on the
-form's terminal, and redraws its header through fzf's `--listen` socket when
-the fetch is done; enter waits for it at most `$WEAVER_FETCH_TIMEOUT` seconds
-(10), and a successful fetch less than a minute old is reused (a failed one
-is tried again). Offline, too slow, or
-without a remote, the branch starts from the local default branch (the one
-the remote's `HEAD` names, else `main` or `master`) and one dim line says so.
-An explicit base (`--base`, the form's `alt-B`) is used as it is: `@` is the
-HEAD of the checkout you are in (Worktrunk runs with `-C` that checkout), `^`
-the default branch. A branch that exists only on the remote is checked out
-tracking it (`wt switch`).
+A new branch starts from the remote's default branch (`origin`, else the first
+remote; its `HEAD`, else its `main` or `master`) after `git fetch --prune`. The
+form starts that fetch as it opens (and again when the repository changes), in
+its own session so ssh cannot prompt on the form's terminal, and its base row
+says how the fetch is going; enter waits for it at most `$WEAVER_FETCH_TIMEOUT`
+seconds (10), and a successful fetch less than a minute old is reused (a failed
+one is tried again). Offline, too slow, or without a remote, the branch starts
+from the local default branch (the one the remote's `HEAD` names, else `main` or
+`master`) and one dim line says so. An explicit base (`--base`, the form's
+`alt+B`) is used as it is: `@` is the HEAD of the checkout you are in (Worktrunk
+runs with `-C` that checkout), `^` the default branch. A branch that exists only
+on the remote is checked out tracking it (`wt switch`).
 
 Each CLI in `internal/adapter` defines how to launch and resume a
 conversation, decode events, and reply to hooks. The registry also locates
@@ -471,7 +469,7 @@ branch against what the pull request merges into (its record's `base`).
 ### Commands for the dashboard
 
 - `wvr new [--from PANE]`: with no task and a terminal, the form. Exit 0
-  started (you are on the new tab unless `--no-focus`; the form's alt+enter
+  started (you are on the new tab unless `--no-focus`; the form's shift+enter
   hands it to `wvr _behind FILE`, a process of its own that makes it with
   `--no-focus`'s behaviour while the form closes, and says how it went,
   Worktrunk's and git's words going to `$STATE_DIR/behind.log`; a task it
@@ -832,15 +830,14 @@ That covers every way of moving (keys, page, first/last, mouse, a reload
 whose agent went away) in one place, for one `/bin/dash` spawn per move
 (about 1 ms).
 
-Outside home, `n` and `e` end fzf with a key (`print`), and `Ls` acts: `e`
-jumps and runs `wvr review`; `n` runs `wvr new --from <pane>` on the
-pane's terminal and reopens the dashboard when it is cancelled (130) or
-fails. Home keeps running: `e` and enter act in the background
-(`execute-silent`), as does enter on a lost thread (`wvr resume`, its
-failure said in a message), and `n` and `x` open the dialogs
-everything else opens (`wvr _popup new --from <pane>`, `_popup close
-<pane>`, `_popup forget <thread>`: the form 96 x 20, a card 80 x 12, over
-the board), whose status push reloads it.
+Outside home, `n` and `e` end fzf with a key (`print`), and `Ls` acts: `e` jumps
+and runs `wvr review`; `n` runs `wvr new --from <pane>` on the pane's terminal
+and reopens the dashboard when it is cancelled (130) or fails. Home keeps
+running: `e` and enter act in the background (`execute-silent`), as does enter
+on a lost thread (`wvr resume`, its failure said in a message), and `n` and `x`
+open the dialogs everything else opens (`wvr _popup new --from <pane>`, `_popup
+close <pane>`, `_popup forget <thread>`: the form, a card, over the board),
+whose status push reloads it.
 
 ### Transitions
 
@@ -864,36 +861,35 @@ to get back) and changes one thing at a time:
   CARD while the help does.
 - **Room:** a dialog takes a share of the terminal's width within bounds
   and the height its content needs (`popupSize`: the form 62% wide, 96 to
-  160, 22 tall; a card half as wide, 80 to 120, 14 tall), so its keys stay
+  160, 28 tall; a card half as wide, 80 to 120, 14 tall), so its keys stay
   near what they act on; alt+N's goes through `wvr _popup new` too. With
   room, the form and pickers have a margin (`--padding 1,2`). Rows stay
-  dense: the form's are grouped by what they are about (start; name, from
-  and mode; repo, where, branch and base; agent), a blank line (`gapN` rows,
-  which the cursor passes over) between groups only. The empty board
+  dense: the form's are grouped by what they are about (name, from and
+  mode; repo, where, branch and base; agent), a blank line between groups
+  only. The empty board
   is a welcome, centred a third of the way down, its key lines buttons
   (`click-header`, `wvr _click title`). weaver's fzf runs without
   `$FZF_DEFAULT_OPTS` (`fzfCmd`), so your settings change neither its look
   nor its keys.
-- **The form holds still:** a choice leaves the cursor where it was (on the
-  row acted on, or the one its key was pressed on: `.at`, then `_form land`
-  on the reload's load), never moved on to start; its rows are always the
-  same (where a checkout is picked, branch and base stay, saying why they
-  do not apply); its header keeps its line when it says nothing, so a
-  message never pushes the rows; a picker keeps the form's grid (its
-  prompt ending where the labels do, its rows under the values, the same
-  line between) and opens on the value chosen now.
+- **The form holds still:** its task box is as tall however little is typed; a
+  choice leaves the cursor where it was; its rows are always the same (where a
+  checkout is picked, branch and base stay, saying why they do not apply); the
+  line under the task stays when it says nothing, so a message never pushes the
+  rows; its footer says the same keys in the same places wherever the cursor is;
+  a picker keeps the form's grid (its prompt ending where the labels do, its
+  rows under the values, the same line between) and opens on the value chosen
+  now.
 
 ### Mouse
 
 Whatever shows a key is its button, and every mouse action has its key.
 
-- **Footers:** each is a list of hints (`choice`: key, what it does),
-  drawn by `hintLine`. fzf's `click-footer` runs `wvr _click board`, `_click
-  form <row>`, `_click pick` or `_items NAME click`, which finds the hint
-  at `$FZF_CLICK_FOOTER_COLUMN` in the same list (`hintAt`) and prints its
-  action (`hintAct`): `trigger(<its fzf key>)`, `^q` as `wvr _popup quit`
-  (ctrl+q: at once, or its card), nothing for `1-9` and `↑↓`.
-### Resume card
+- **Footers:** each is a list of hints (`choice`: key, what it does), drawn by
+  `hintLine`. fzf's `click-footer` runs `wvr _click board`, `_click pick` or
+  `_items NAME click`, which finds the hint at `$FZF_CLICK_FOOTER_COLUMN` in the
+  same list (`hintAt`) and prints its action (`hintAct`): `trigger(<its fzf
+  key>)`, `^q` as `wvr _popup quit` (ctrl+q: at once, or its card), nothing for
+  `1-9` and `↑↓`. ### Resume card
 
 `wvr _preview PANE LABEL`: the label in bold, then the state and its age,
 then aligned fields (asked, waits, background, said, review, tasks,
@@ -1029,12 +1025,12 @@ that one (home's).
   `split/`). A window made behind you is not drawn yet (Rex's 80 by 24
   terminals): its widths come from the width the app draws the session's
   windows at (`drawnCols`).
-- **Keys:** `config/rex.lua` (see Start, under [Rex](#rex)). alt+N opens
-  the form in a floating layer, which draws its own border (fzf's), and
-  what follows it there, the thread being made, is drawn in a frame like it
-  (`framed`): stderr goes through a pipe for the while, so Worktrunk's and
-  git's lines land inside too, cut to its width, and a failure's buttons sit
-  on a row of it (`frame.choose`).
+- **Keys:** `config/rex.lua` (see Start, under [Rex](#rex)). alt+N opens the
+  form in a floating layer, which draws its own border (as fzf's), and what
+  follows it there, the thread being made, is drawn in a frame like it
+  (`framed`): stderr goes through a pipe for the while, so Worktrunk's and git's
+  lines land inside too, cut to its width, and a failure's buttons sit on a row
+  of it (`frame.choose`).
 
 ## Rex
 
@@ -1184,16 +1180,7 @@ best-effort and says nothing of failing.
   have stderr alone. A key whose
   wvr cannot run at all is the terminal's, not swallowed. In a floating
   layer (weaver's popups: the form, a card, alt+y's board) the keys are the
-  popup's program's, but for shift+enter where fzf reads them, which
-  weaver.lua types into the popup as alt+enter (ESC CR): Rex sends
-  shift+enter as CSI 27;2;13~, which fzf has no name for and passes over,
-  and the form's alt+enter starts a thread in the background. No other
-  popup takes alt+enter. What reads is the newest process in the
-  terminal's foreground process group (`pgrep -n -g`): Rex's `process`
-  names the group's leader, wvr in every popup, also while the form's
-  ctrl+e has `$EDITOR` open under its fzf, where ESC CR would leave insert
-  mode. Under fzf and outside a popup shift+enter is the terminal's, as
-  Rex sends it. Rex starts a key's wvr at once, not after the last
+  popup's program's. Rex starts a key's wvr at once, not after the last
   one's: `wvr review` holds the session's UI lock (`uiLock`) and `wvr next`
   tries it, so a press while the last is at work does not undo it. alt+j
   and alt+k are the app's own `session.next` and `session.previous`

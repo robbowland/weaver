@@ -213,18 +213,11 @@ var commands = map[string]command{
 	"_from": {session: true, run: (*wvr.Env).From},
 	// A thread the form started in the background, made behind you.
 	"_behind": {session: true, run: (*wvr.Env).Behind},
-	"_form": {run: func(e *wvr.Env, args []string) error {
-		if len(args) < 2 {
-			return &cli.ExitError{Code: 1}
-		}
-		e.Form(args[0], args[1], arg(args, 2))
-		return nil
-	}},
 	"_fetch": {run: func(e *wvr.Env, args []string) error {
 		if len(args) < 3 {
 			return &cli.ExitError{Code: 1}
 		}
-		e.Fetch(args[0], args[1], args[2], arg(args, 3))
+		e.Fetch(args[0], args[1], args[2])
 		return nil
 	}},
 	"_agent":     {session: true, run: func(e *wvr.Env, args []string) error { return e.AgentPane(arg(args, 0)) }},
