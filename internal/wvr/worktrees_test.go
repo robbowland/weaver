@@ -171,6 +171,8 @@ func TestRemovalWaitsForReadableThreadRecords(t *testing.T) {
 	}
 }
 
+// While a thread's record cannot be read its checkout stays. One whose
+// state alone cannot is lost, its checkout still its own.
 func TestGCDefersRemovalOnUnreadableRecords(t *testing.T) {
 	ownWorktrunk(t)
 	rextest.Server(t, rex.Bin())
@@ -202,8 +204,15 @@ func TestGCDefersRemovalOnUnreadableRecords(t *testing.T) {
 				t.Fatal(err)
 			}
 			e.Sweep()
-			if !files.Exists(f) || !files.Exists(wt) {
-				t.Errorf("GC retained record %v, checkout %v", files.Exists(f), files.Exists(wt))
+			if !files.Exists(wt) {
+				t.Error("GC removed the checkout")
+			}
+			if name == "rex-gone_1.json" {
+				if rows := e.LostRows(); len(rows) != 1 || rows[0].Dir != wt {
+					t.Errorf("lost threads: %+v, want the one in %s", rows, wt)
+				}
+			} else if !files.Exists(f) {
+				t.Error("GC removed the record")
 			}
 		})
 	}

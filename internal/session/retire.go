@@ -3,6 +3,7 @@ package session
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,8 +69,10 @@ func (e *Env) endThread(b string, fate rex.Fate) bool {
 	if err != nil {
 		return false
 	}
+	// A state cut short (the machine stopped as it was written) never reads
+	// again, and its thread's record says enough.
 	st, err := store.ReadState(b + ".json")
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if failed := new(fs.PathError); errors.As(err, &failed) && !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
 	skey := KeyOfFile(b + ".thread")
