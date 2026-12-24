@@ -1,23 +1,30 @@
 package wvr
 
 import (
+	"cmp"
 	"maps"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/robbowland/weaver/internal/git"
 	"github.com/robbowland/weaver/internal/github"
+	"github.com/robbowland/weaver/internal/items"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
 )
 
-// A thread's pull request on the board: the one the GITHUB view's cache
-// holds for the thread's item or its branch, else, its branch merged into
-// its remote's default branch as git says, merged. The home board's tender
-// reads them (notePRs) into $STATE_DIR/<skey>.prs, a pane's each; the
+// A thread's pull request on the board: its item's, else the newest from its
+// branch, as GitHub says; and, its branch merged into its remote's default
+// branch as git says, merged. The home board's tender asks for them
+// (notePRs) and keeps them in $STATE_DIR/<skey>.prs, a pane's each; the
 // board's rows and cards read that file alone, so a redraw asks neither
 // GitHub nor git.
+
+// prsEvery is how often GitHub is asked again for the same pull request.
+const prsEvery = 5 * time.Minute
 
 // prState is how a thread's pull request stands.
 type prState string
@@ -106,25 +113,6 @@ func prSignal(c prChecks, r prReview) string {
 	return CGrey
 }
 
-// prFor is the pull request among its (the view's cache's) for the
-// thread k ties (firstTied): the one its item names, else the one whose
-// branch, as a thread from it names it (prBranch), is the thread's.
-func prFor(k threadKey, its []github.Item) (threadPR, bool) {
-	var prs []github.Item
-	for _, it := range its {
-		if it.Kind == github.PRs {
-			prs = append(prs, it)
-		}
-	}
-	j := firstTied(len(prs), func(j int) (threadKey, itemKey) {
-		return k, itemKey{ref: prs[j].Ref(), repo: prs[j].Repo, branch: prBranch(prs[j])}
-	})
-	if j < 0 {
-		return threadPR{}, false
-	}
-	return prOfItem(prs[j]), true
-}
-
 // prsFile keeps each thread's pull request, by its agent's pane.
 func (e *Env) prsFile() string { return e.StateDir + "/" + e.SKey + ".prs" }
 
@@ -137,14 +125,49 @@ func (e *Env) readPRs() map[string]threadPR {
 }
 
 // prMemo is what the tender keeps between its rounds: each repository's
-// GitHub name, and what git said of each worktree as it was then.
+// GitHub name, what GitHub said of each pull request (github.PullRequests)
+// and when it was asked, and what git said of each worktree as it was then.
 type prMemo struct {
 	slugs  slugMemo
+	said   map[github.Wanted]*github.Item
+	asked  map[github.Wanted]time.Time
 	merged map[string]string // root, HEAD and the default's tip: what it merged into ("" not merged)
 }
 
 func newPRMemo() *prMemo {
-	return &prMemo{slugs: slugMemo{}, merged: map[string]string{}}
+	return &prMemo{slugs: slugMemo{}, said: map[github.Wanted]*github.Item{}, asked: map[github.Wanted]time.Time{}, merged: map[string]string{}}
+}
+
+// ask asks GitHub for those of wanted it has not been asked for within
+// prsEvery, all at once. One it does not answer for stays as it was said.
+func (m *prMemo) ask(wanted []github.Wanted) {
+	now := time.Now()
+	var due []github.Wanted
+	for _, w := range wanted {
+		if w.Repo != "" && now.Sub(m.asked[w]) >= prsEvery {
+			m.asked[w] = now
+			due = append(due, w)
+		}
+	}
+	if len(due) > 0 {
+		maps.Copy(m.said, github.PullRequests(due))
+	}
+}
+
+// wantedOf is thread th's pull request, as GitHub is asked for it: its
+// item's, else its branch's; the zero Wanted when it has neither on GitHub.
+func (m *prMemo) wantedOf(th store.Thread) github.Wanted {
+	if th.Item != nil && th.Item.Kind == string(items.KindPR) {
+		if ref, err := items.ParseRef(items.KindPR, th.Item.Ref); err == nil {
+			if pr, ok := ref.(items.GitHubRef); ok && pr.Repo != "" {
+				return github.Wanted{Repo: pr.Repo, Number: pr.Num}
+			}
+		}
+	}
+	if k := m.slugs.keyOf(th); k.repo != "" && k.branch != "" {
+		return github.Wanted{Repo: k.repo, Branch: k.branch}
+	}
+	return github.Wanted{}
 }
 
 // mergedInto is the remote's default branch (origin/main) the branch the
@@ -196,32 +219,31 @@ func committed(root, branch string) bool {
 	return false
 }
 
-// notePRs reads each thread's pull request (the view's cache, then git)
-// into prsFile, and has the boards show them when they changed. A thread's
-// pull request merged as git says keeps the number the cache gave it
-// before.
+// notePRs reads each thread's pull request (GitHub, then git) into prsFile,
+// and has the boards show them when they changed. Until GitHub answers, a
+// thread keeps the one it had.
 func (e *Env) notePRs(m *prMemo) {
-	before := e.readPRs()
-	c := readGitHub(e)
-	its := c.items()
-	now := map[string]threadPR{}
+	threads := map[string]store.Thread{} // by its record
+	wants := map[string]github.Wanted{}
 	for _, f := range e.SessionFiles("thread") {
-		th, err := store.ReadThread(f)
-		if err != nil {
-			continue
+		if th, err := store.ReadThread(f); err == nil {
+			threads[f], wants[f] = th, m.wantedOf(th)
 		}
-		pane := string(session.PaneOfFile(f))
-		k := m.slugs.keyOf(th)
-		pr, ok := prFor(k, its)
-		if into := m.mergedInto(th.Worktree, k.branch); into != "" {
-			if !ok {
-				pr = before[pane]
-				if pr.State != prOpen && pr.State != prMerged {
-					pr = threadPR{}
-				}
+	}
+	m.ask(slices.Collect(maps.Values(wants)))
+	before, now := e.readPRs(), map[string]threadPR{}
+	for f, th := range threads {
+		pane, want := string(session.PaneOfFile(f)), wants[f]
+		pr, ok := before[pane]
+		if said, answered := m.said[want]; answered || want.Repo == "" || pr.Into != "" {
+			pr, ok = threadPR{}, false
+			if said != nil && (want.Number > 0 || said.State == "OPEN" || holds(th.Worktree, said.HeadCommit)) {
+				pr, ok = prOfItem(*said), true
+				followBase(f, th, *said)
 			}
-			pr.State, pr.Into, ok = prMerged, into, true
-			pr.Checks, pr.Review = "", ""
+		}
+		if into := m.mergedInto(th.Worktree, cmp.Or(want.Branch, m.slugs.keyOf(th).branch)); into != "" {
+			pr, ok = threadPR{Num: pr.Num, State: prMerged, Into: into}, true
 		}
 		if ok {
 			now[pane] = pr
@@ -233,5 +255,25 @@ func (e *Env) notePRs(m *prMemo) {
 	bestEffort(os.MkdirAll(e.StateDir, 0o755))
 	if store.Write(e.prsFile(), now) == nil {
 		e.PushStatus()
+	}
+}
+
+// holds: has the pull request whose head is commit all the worktree at root
+// has? One closed or merged before the branch's name was used again, or
+// before its latest commits, has not: it says nothing of the thread.
+func holds(root, commit string) bool {
+	return git.OK(root, "merge-base", "--is-ancestor", "HEAD", commit)
+}
+
+// followBase keeps the base of a pull request's thread (its record f) what
+// pr merges into now: one retargeted on GitHub, a stacked one to main after
+// its parent merged, say, is reviewed against its new base from the panel's
+// next round.
+func followBase(f string, th store.Thread, pr github.Item) {
+	if th.Item == nil || th.Item.Kind != string(items.KindPR) || pr.Base == "" {
+		return
+	}
+	if want := prBaseRef(th.Repo, pr.Base); want != th.Base {
+		store.UpdateThread(f, func(t *store.Thread) { t.Base = want })
 	}
 }

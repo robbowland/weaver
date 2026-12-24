@@ -354,8 +354,7 @@ Agents are grouped under these headings:
 - **one heading per repository**, its name in capitals (`WEAVER`): its
   threads by stage, each stage under a dim sub-heading with its count
   (`working · 2`). **working** threads run a turn, longest first; **pr
-  open** threads have a pull request open, a draft too, as the GITHUB view
-  last saw it; **idle** threads are the rest (idle, interrupted, or
+  open** threads have a pull request open, a draft too, as GitHub last said; **idle** threads are the rest (idle, interrupted, or
   finished and seen). Within pr open and idle, the most recent comes first.
   A repository whose threads are all in one stage has no sub-headings. The
   repository with the most threads running comes first, then the one most
@@ -423,15 +422,13 @@ its agent again on its conversation, `x` closes the thread.
 | `q`, `esc` | Back to your thread |
 | `ctrl+q` | Quit the session |
 
-The card shows its thread's pull request, when the GITHUB view has seen
-it (`pr  #45 · checks failing`, `review requested`, `merged`, `closed`; one
-merged into the default branch as git says shows as merged even after the
-view stops listing it), what the agent was asked, what it waits on or runs, what it
-last said, how many of your review comments it has not seen yet (they go
-with your next message), its tasks, subagents and files, and its
-worktree's git status. It
-sits beside the list when the pane is at least 150 columns wide, else under
-it, and gives way to the list when space is short (`s` still shows it).
+The card shows its thread's pull request, as GitHub said within the last 5
+minutes (`pr #45 · checks failing`, `review requested`, `merged`, `closed`),
+what the agent was asked, what it waits on or runs, what it last said, how many
+of your review comments it has not seen yet (they go with your next message),
+its tasks, subagents and files, and its worktree's git status. It sits beside
+the list when the pane is at least 150 columns wide, else under it, and gives
+way to the list when space is short (`s` still shows it).
 
 `wvr ls | cat` prints the board as text.
 

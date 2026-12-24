@@ -1,6 +1,7 @@
 package wvr
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,41 +13,9 @@ import (
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/github"
 	"github.com/robbowland/weaver/internal/jsonx"
-	"github.com/robbowland/weaver/internal/page"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
 )
-
-// A thread's pull request is the one its item names, else the one whose
-// branch (a fork's as pr-N) is the thread's in the same repository.
-func TestPRFor(t *testing.T) {
-	its := []github.Item{
-		{Kind: github.Issues, Repo: "o/r", Number: 7, Head: "fix-tests"},
-		{Kind: github.PRs, Repo: "o/r", Number: 45, Head: "fix-tests", FailingChecks: []string{"ci"}},
-		{Kind: github.PRs, Repo: "o/other", Number: 46, Head: "docs"},
-		{Kind: github.PRs, Repo: "o/r", Number: 47, Head: "main", HeadInFork: true, Review: "APPROVED", PassingChecks: 3},
-		{Kind: github.PRs, Repo: "o/r", Number: 48, Head: "x", State: "MERGED"},
-	}
-	for _, c := range []struct {
-		name string
-		k    threadKey
-		want threadPR
-		ok   bool
-	}{
-		{"by branch", threadKey{repo: "O/R", branch: "fix-tests"}, threadPR{Num: 45, State: prOpen, Checks: "failing"}, true},
-		{"a fork's, as pr-N", threadKey{repo: "o/r", branch: "pr-47"}, threadPR{Num: 47, State: prOpen, Checks: "passing", Review: "approved"}, true},
-		{"by its item", threadKey{ref: "o/r#48"}, threadPR{Num: 48, State: prMerged}, true},
-		{"by its item, in any case", threadKey{ref: "O/R#48", repo: "o/r", branch: "fix-tests"}, threadPR{Num: 48, State: prMerged}, true},
-		{"another repository's branch", threadKey{repo: "o/r", branch: "docs"}, threadPR{}, false},
-		{"its repository not known", threadKey{branch: "fix-tests"}, threadPR{}, false},
-		{"no pull request", threadKey{repo: "o/r", branch: "nothing"}, threadPR{}, false},
-	} {
-		got, ok := prFor(c.k, its)
-		if got != c.want || ok != c.ok {
-			t.Errorf("%s: %+v %v, want %+v %v", c.name, got, ok, c.want, c.ok)
-		}
-	}
-}
 
 // A thread is tied to its work item by the branch its worktree is on now,
 // which its agent may have made or switched to since the thread was made;
@@ -190,10 +159,30 @@ func TestMergedInto(t *testing.T) {
 	}
 }
 
-// The tender reads each thread's pull request from the view's cache into
-// the session's file, which the board's rows and the card read: a thread
-// at rest whose checks fail says so; once its branch is on origin's main,
-// it is merged, keeping its number.
+// githubSays has gh answer as GitHub does for r0, the first pull request
+// asked for: answer, as JSON ("" fails); and counts what it is asked in the
+// file it returns, a line each time.
+func githubSays(t *testing.T, answer string) (asked string) {
+	t.Helper()
+	d := t.TempDir()
+	asked = filepath.Join(d, "asked")
+	script := "#!/bin/sh\necho asked >>'" + asked + "'\n[ -s '" + d + "/answer' ] || exit 1\ncat '" + d + "/answer'\n"
+	if answer != "" {
+		answer = `{"data":{"r0":` + answer + `}}`
+	}
+	said := os.WriteFile(filepath.Join(d, "answer"), []byte(answer), 0o644)
+	if err := errors.Join(said, os.WriteFile(filepath.Join(d, "gh"), []byte(script), 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", d+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return asked
+}
+
+// The tender asks GitHub for each thread's pull request and keeps it in the
+// session's file, which the board's rows and the card read: a thread at rest
+// whose checks fail says so. One squashed into main, which git cannot see,
+// is merged as GitHub says, while the thread has nothing since; one whose
+// commit is on origin's main, as git says.
 func TestNotePRs(t *testing.T) {
 	t.Setenv("COLUMNS", "120")
 	t.Setenv("COLOR", "")
@@ -204,44 +193,72 @@ func TestNotePRs(t *testing.T) {
 	if err := store.Write(e.ThreadFile("17"), store.Thread{Num: 7, Name: "feat", Repo: repo, Branch: "feat", Worktree: wt, Pane: &pane}); err != nil {
 		t.Fatal(err)
 	}
-	c := ghCache{Results: map[github.Kind][]github.Result{github.PRs: {
-		{Section: github.Section{Title: "Mine"}, List: page.List[github.Item]{Fetched: time.Now(), Items: []github.Item{
-			{Kind: github.PRs, Repo: "o/r", Number: 45, Head: "feat", State: "OPEN", FailingChecks: []string{"ci"}, Requested: []string{"amy"}},
-		}}},
-	}}}
-	if err := store.Write(ghCacheFile(e), c); err != nil {
-		t.Fatal(err)
+	row := session.Row{Pane: "17", Tnum: 7, Title: "feat", State: agent.StateIdle, Since: time.Now().Unix() - 60, Root: wt, Turn: 1}
+	shows := func(when string, want threadPR, line, cardLine string) {
+		t.Helper()
+		if got := e.readPRs()["17"]; got != want {
+			t.Fatalf("%s: read %+v, want %+v", when, got, want)
+		}
+		if b := e.board(true, []session.Row{row}, nil, time.Now().Unix()); !strings.Contains(spaced(b), line) {
+			t.Errorf("%s: the board:\n%s", when, b)
+		}
+		if got := ansi.Strip(card(agent.Record{}, row, "", 80, "", "", 0, 0, 0, 0, e.readPRs()["17"])); !strings.Contains(got, cardLine) {
+			t.Errorf("%s: the card:\n%s", when, got)
+		}
 	}
+	gitRun(t, wt, "commit", "-q", "--allow-empty", "-m", "feat")
+	head := gitRun(t, wt, "rev-parse", "HEAD")
+	pr := func(state, more string) string {
+		return `{"pullRequests":{"nodes":[{"number":45,"state":"` + state + `","headRefName":"feat","headRefOid":"` + head + `"` + more + `}]}}`
+	}
+
+	failing := threadPR{Num: 45, State: prOpen, Checks: "failing", Review: "requested"}
+	asked := githubSays(t, pr("OPEN", `,"reviewRequests":{"nodes":[{"requestedReviewer":{"login":"amy"}}]},
+		"last":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[{"__typename":"CheckRun","name":"ci","status":"COMPLETED","conclusion":"FAILURE"}]}}}}]}`))
 	m := newPRMemo()
 	e.notePRs(m)
-	want := threadPR{Num: 45, State: prOpen, Checks: "failing", Review: "requested"}
-	if got := e.readPRs()["17"]; got != want {
-		t.Fatalf("read %+v, want %+v", got, want)
+	e.notePRs(m)
+	shows("open", failing, "| feat | checks failing |", "pr         #45 · checks failing · review requested")
+	if b, _ := os.ReadFile(asked); string(b) != "asked\n" {
+		t.Errorf("two rounds in a row asked GitHub: %q, want once", b)
 	}
-	row := session.Row{Pane: "17", Tnum: 7, Title: "feat", State: agent.StateIdle, Since: time.Now().Unix() - 60, Root: wt, Turn: 1}
-	if b := e.board(true, []session.Row{row}, nil, time.Now().Unix()); !strings.Contains(spaced(b), "| feat | checks failing |") {
-		t.Errorf("the board, its checks failing:\n%s", b)
+
+	githubSays(t, "")
+	e.notePRs(newPRMemo())
+	shows("GitHub not answering", failing, "| feat | checks failing |", "pr         #45 · checks failing")
+
+	githubSays(t, pr("MERGED", ""))
+	e.notePRs(newPRMemo())
+	shows("squashed", threadPR{Num: 45, State: prMerged}, "| feat | merged · x closes |", "pr         #45 · merged")
+
+	gitRun(t, wt, "commit", "-q", "--allow-empty", "-m", "more")
+	e.notePRs(newPRMemo())
+	if got, ok := e.readPRs()["17"]; ok {
+		t.Errorf("work since it merged: %+v, want no pull request", got)
 	}
-	if got := ansi.Strip(card(agent.Record{}, row, "", 80, "", "", 0, 0, 0, 0, e.readPRs()["17"])); !strings.Contains(got, "pr         #45 · checks failing · review requested") {
-		t.Errorf("the card:\n%s", got)
-	}
-	// Merged on GitHub (gone from the view's open sections), its commit on
-	// origin's main.
-	gitRun(t, wt, "commit", "-q", "--allow-empty", "-m", "feat")
+
 	gitRun(t, wt, "update-ref", "refs/remotes/origin/main", "HEAD")
-	c.Results[github.PRs][0].Items = nil
-	if err := store.Write(ghCacheFile(e), c); err != nil {
+	githubSays(t, `{"pullRequests":{"nodes":[]}}`)
+	e.notePRs(newPRMemo())
+	shows("pushed to main", threadPR{State: prMerged, Into: "origin/main"}, "| feat | merged · x closes |", "pr         merged into origin/main")
+}
+
+// A pull request's thread follows it by its number, whatever its branch,
+// and is reviewed against what it merges into now.
+func TestNotePRsItem(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	repo, wt := ghRepo(t)
+	e := &Env{&session.Env{StateDir: t.TempDir(), SKey: "rex-w", Session: "w"}}
+	pane := jsonx.Int(17)
+	stacked := store.Thread{Num: 7, Name: "feat", Repo: repo, Branch: "feat", Worktree: wt, Pane: &pane,
+		Base: "origin/parent", Item: &store.ThreadItem{Kind: "pr", Ref: "o/r#45"}}
+	if err := store.Write(e.ThreadFile("17"), stacked); err != nil {
 		t.Fatal(err)
 	}
-	e.notePRs(m)
-	want = threadPR{Num: 45, State: prMerged, Into: "origin/main"}
-	if got := e.readPRs()["17"]; got != want {
-		t.Fatalf("merged: read %+v, want %+v", got, want)
-	}
-	if b := e.board(true, []session.Row{row}, nil, time.Now().Unix()); !strings.Contains(spaced(b), "| feat | merged · x closes |") {
-		t.Errorf("the board, merged:\n%s", b)
-	}
-	if got := ansi.Strip(card(agent.Record{}, row, "", 80, "", "", 0, 0, 0, 0, e.readPRs()["17"])); !strings.Contains(got, "pr         #45 · merged") {
-		t.Errorf("the card, merged:\n%s", got)
+	githubSays(t, `{"pullRequest":{"number":45,"state":"OPEN","baseRefName":"main","isCrossRepository":true}}`)
+	e.notePRs(newPRMemo())
+	th, err := store.ReadThread(e.ThreadFile("17"))
+	if got := e.readPRs()["17"]; err != nil || got != (threadPR{Num: 45, State: prOpen}) || th.Base != "origin/main" {
+		t.Errorf("read %+v, base %q (%v); want #45 open, reviewed against origin/main", got, th.Base, err)
 	}
 }

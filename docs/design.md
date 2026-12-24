@@ -424,14 +424,14 @@ that name from the default branch). Started in an existing checkout, it must
 be on the pull request's branch.
 
 A pull request's repository is found among the checkouts weaver knows (yours,
-recent threads' and agents', `~/code/<name>` and the like, zoxide's of the
-same name) by the GitHub URL of a remote as configured; none known, the form
-asks (`^r`). A branch that already has a running thread in this session goes
-to that thread instead. A pull request's thread's record keeps what it
-merges into as its `base`, so reviews compare with that, and follows it:
-each time the GITHUB view asks GitHub again (`followBases`), a pull
-request retargeted there (a stacked one moved to main after its parent
-merged) changes its thread's `base`, which the panel's next round takes.
+recent threads' and agents', `~/code/<name>` and the like, zoxide's of the same
+name) by the GitHub URL of a remote as configured; none known, the form asks
+(`^r`). A branch that already has a running thread in this session goes to that
+thread instead. A pull request's thread's record keeps what it merges into as
+its `base`, so reviews compare with that, and follows it: when GitHub is next
+asked for it (`followBase`), a pull request retargeted there (a stacked one
+moved to main after its parent merged) changes its thread's `base`, which the
+panel's next round takes.
 
 The form's task starts empty (weaver's, above, with `WEAVER_ITEM_TASK=1`),
 and an item's thread may start without one: its agent then runs with no
@@ -743,23 +743,22 @@ file, `commondir` and `HEAD`.
 
 ### Pull requests on the board
 
-A thread's pull request is the one the GITHUB view's cache
-(`github.json`) holds for its item (a thread from a pull request), else
-the one whose branch, as a thread from it names it (`pr-N` for a fork's),
-is the branch its worktree is on, in the same repository on GitHub (its
-checkout's remote, `items.GitHubRepo`): the rule by which the GITHUB view
-finds an item's thread (`firstTied`). The cache holds open pull
-requests alone, so a merged one is read from git: the worktree's HEAD in
-its remote's default branch (`origin/HEAD`, else its main or master), on
-a branch that is not that one and whose reflog has a commit made on it (a
-branch never committed to is in the default branch from the start).
-Squash and rebase merges, which git cannot see, show nothing once GitHub
-has merged them. The home board's own process reads them (`tend`: at once,
-then every minute, its git answers kept while HEAD and the default branch
-stay where they were) into `$STATE_DIR/<skey>.prs`, and pushes the boards
-a refresh when they change; a merged one keeps the number the cache gave
-it. The rows and the card read that file alone: a redraw asks neither
-GitHub nor git, and a thread the file does not have shows nothing.
+A thread's pull request is its item's (a thread from a pull request), by its
+number, else the newest made from the branch its worktree is on, in its
+checkout's repository on GitHub (its remote's, `items.GitHubRepo`), a fork's
+branch of the same name aside. The home board's own process (`tend`) asks GitHub
+for them all in one request (`github.PullRequests`): at once, then every 5
+minutes, and for a new thread's or branch's within a minute. One found by its
+branch that is merged or closed counts only while its head has all the worktree
+has: the branch's name may have been used again, or the thread gone on. Git is
+asked too, every minute: a branch is merged when the worktree's HEAD is in its
+remote's default branch (`origin/HEAD`, else its main or master), the branch is
+not that one and its reflog has a commit made on it (a branch never committed to
+is in the default branch from the start). What they say is kept in
+`$STATE_DIR/<skey>.prs`, and the boards get a refresh when it changes; until
+GitHub answers, a thread keeps what it had. The rows and the card read that file
+alone: a redraw asks neither GitHub nor git, and a thread the file does not have
+shows nothing.
 
 On its card, under `from`, a `pr` line: `#45 · checks failing · review
 requested` (draft, checks failing, running or passing, changes requested,

@@ -118,6 +118,7 @@ type Item struct {
 	PassingChecks int      `json:"passingChecks,omitempty"`
 	RunningChecks int      `json:"runningChecks,omitempty"`
 	HeadInFork    bool     `json:"headInFork,omitempty"`
+	HeadCommit    string   `json:"headCommit,omitempty"`
 }
 
 // Ref is the item as weaver names it: owner/name#N.
@@ -139,7 +140,7 @@ fragment pr on PullRequest {
   author { login }
   updatedAt
   repository { nameWithOwner }
-  headRefName baseRefName isCrossRepository
+  headRefName headRefOid baseRefName isCrossRepository
   reviewDecision
   additions deletions changedFiles
   commits { totalCount }
@@ -300,6 +301,7 @@ type node struct {
 		NameWithOwner string `json:"nameWithOwner"`
 	} `json:"repository"`
 	HeadRefName       string `json:"headRefName"`
+	HeadRefOid        string `json:"headRefOid"`
 	BaseRefName       string `json:"baseRefName"`
 	IsCrossRepository bool   `json:"isCrossRepository"`
 	ReviewDecision    string `json:"reviewDecision"`
@@ -364,7 +366,7 @@ func (n node) item(k Kind) Item {
 		return it
 	}
 	it.Draft, it.Head, it.Base, it.HeadInFork = n.IsDraft, n.HeadRefName, n.BaseRefName, n.IsCrossRepository
-	it.Review = n.ReviewDecision
+	it.HeadCommit, it.Review = n.HeadRefOid, n.ReviewDecision
 	it.Additions, it.Deletions, it.Files, it.Commits = n.Additions, n.Deletions, n.ChangedFiles, n.Commits.TotalCount
 	for _, r := range n.ReviewRequests.Nodes {
 		if who := r.RequestedReviewer.Login; who != "" {
@@ -494,6 +496,74 @@ func Fetch(held Held, search ...Section) (sections, searches map[Kind][]Result) 
 		out[k], found[k] = rs[:len(Sections[k])], rs[len(Sections[k]):]
 	}
 	return out, found
+}
+
+// Wanted is a pull request to ask for: Repo's (owner/name) by its number, or,
+// with none, the newest made from its branch Branch.
+type Wanted struct {
+	Repo   string
+	Number int
+	Branch string
+}
+
+// PullRequests asks GitHub for every one of wanted in one request: each that
+// was answered for, nil when there is no such pull request. One in a
+// repository gh cannot read is not in the answer, nor is any when asking
+// failed.
+func PullRequests(wanted []Wanted) map[Wanted]*Item {
+	b, _ := gh(wantedQuery(wanted)) // it fails for one, but answers for the rest
+	var resp struct {
+		Data map[string]*struct {
+			PullRequest  *node `json:"pullRequest"`
+			PullRequests struct {
+				Nodes []node `json:"nodes"`
+			} `json:"pullRequests"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(b, &resp) != nil {
+		return nil
+	}
+	got := map[Wanted]*Item{}
+	for i, w := range wanted {
+		repo := resp.Data["r"+strconv.Itoa(i)]
+		if repo == nil {
+			continue
+		}
+		got[w] = nil
+		found := repo.PullRequests.Nodes
+		if repo.PullRequest != nil {
+			found = []node{*repo.PullRequest}
+		}
+		for _, n := range found {
+			// A fork's branch only shares the name.
+			if w.Number > 0 || !n.IsCrossRepository {
+				it := n.item(PRs)
+				got[w] = &it
+				break
+			}
+		}
+	}
+	return got
+}
+
+// wantedQuery is the request for wanted, the one at i as ri.
+func wantedQuery(wanted []Wanted) string {
+	quoted := func(s string) string {
+		b, _ := json.Marshal(s)
+		return string(b)
+	}
+	var q strings.Builder
+	q.WriteString("query {\n")
+	for i, w := range wanted {
+		owner, name, _ := strings.Cut(w.Repo, "/")
+		ask := fmt.Sprintf("pullRequest(number: %d) { ...pr }", w.Number)
+		if w.Number == 0 {
+			ask = fmt.Sprintf("pullRequests(headRefName: %s, first: 5, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ...pr } }", quoted(w.Branch))
+		}
+		fmt.Fprintf(&q, "  r%d: repository(owner: %s, name: %s) { %s }\n", i, quoted(owner), quoted(name), ask)
+	}
+	q.WriteString("}\n" + prFields + "\n")
+	return q.String()
 }
 
 // Filter is a search of your own (a view's f): what it is called, and its

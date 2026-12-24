@@ -863,6 +863,12 @@ can supersede an earlier one, and says so.
     two agents in one worktree would work over each other.
   - Any other link is left out of the branch's name, unless it is all the
     task says.
+- 2026-12-24: The home board asks GitHub for its threads' pull requests by
+  itself. It read them from the GITHUB view's cache, which holds open ones
+  that involve you: one squashed into main, which git cannot see either, left
+  the board without a word, and those are the threads to close. A request for
+  a full board took about 2 s and found one of each: merged, and closed. It
+  needs no view, nor to have one open.
 
 ## Work items and views
 
