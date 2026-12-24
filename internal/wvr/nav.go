@@ -19,6 +19,7 @@ import (
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/oneline"
 	"github.com/robbowland/weaver/internal/session"
+	"github.com/robbowland/weaver/internal/store"
 	"golang.org/x/term"
 )
 
@@ -288,52 +289,13 @@ func (e *Env) goBack(ws []mux.Window, cur mux.Window, home mux.WindowID) {
 	}
 }
 
-// uiLock is one `wvr review` or `wvr next` per session at a time: it waits for the one at work (at most 10 s), looking every 20 ms so
-// a queue of key presses keeps up. A lock older than 10 s was left by a
-// killed process. Its release.
-func (e *Env) uiLock() func() {
-	release, _ := e.takeUILock(false)
-	return release
-}
-
-// tryUILock is uiLock for a key pressed again while the first press is at
-// work: dropped (false) rather than waiting.
-func (e *Env) tryUILock() (func(), bool) {
-	return e.takeUILock(true)
-}
-
-func (e *Env) takeUILock(nowait bool) (func(), bool) {
-	d := e.StateDir + "/" + e.SKey + ".ui"
-	bestEffort(os.MkdirAll(e.StateDir, 0o755))
-	for i := 0; ; i++ {
-		if os.Mkdir(d, 0o755) == nil {
-			break
-		}
-		now := time.Now().Unix()
-		t := now
-		if l, err := files.FirstLine(d + "/at"); err == nil {
-			if n, ok := cli.Atoi(l); ok {
-				t = int64(n)
-			}
-		} else if st, err := os.Stat(d); err == nil {
-			// Taken by a press that never said when (killed between the
-			// two): when its directory was made.
-			t = st.ModTime().Unix()
-		}
-		if now-t > 10 {
-			os.RemoveAll(d)
-			continue
-		}
-		if nowait {
-			return func() {}, false
-		}
-		if i >= 500 {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
+// uiLock takes the session's lock on moving you about, one `wvr review` or
+// `wvr next` at a time, waiting at most wait for the one at work.
+func (e *Env) uiLock(wait time.Duration) (release func(), err error) {
+	if err := os.MkdirAll(e.StateDir, 0o755); err != nil {
+		return nil, err
 	}
-	bestEffort(os.WriteFile(d+"/at", []byte(strconv.FormatInt(time.Now().Unix(), 10)+"\n"), 0o644))
-	return func() { os.RemoveAll(d) }, true
+	return store.TryLock(e.StateDir+"/"+e.SKey+".ui", wait)
 }
 
 // Next is `wvr next` (Alt 1): to the agent that has needed you longest;
@@ -344,11 +306,13 @@ func (e *Env) takeUILock(nowait bool) (func(), bool) {
 func (e *Env) Next() {
 	// Pressed again while the last press is still at work: that one moves
 	// you, so this one does nothing.
-	release, ok := e.tryUILock()
-	if !ok {
+	release, err := e.uiLock(0)
+	if errors.Is(err, store.ErrLocked) {
 		return
 	}
-	defer release()
+	if err == nil {
+		defer release()
+	}
 	rows, now := e.AgentRows()
 	type c struct {
 		class   int

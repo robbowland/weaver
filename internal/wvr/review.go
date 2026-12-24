@@ -127,8 +127,11 @@ func (e *Env) Review(args []string) error {
 			target = p
 		}
 	}
-	release := e.uiLock()
-	defer release()
+	// After 10 s it goes on without the lock: a second panel beside the
+	// first is better than a key that does nothing.
+	if release, err := e.uiLock(10 * time.Second); err == nil {
+		defer release()
+	}
 	panes, ok := e.Panes()
 	if !ok {
 		return errors.New("could not list the panes: Rex did not answer")

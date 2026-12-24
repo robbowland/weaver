@@ -32,34 +32,6 @@ func TestIsHome(t *testing.T) {
 	}
 }
 
-// A UI lock left by a press killed before it wrote when it took it (its
-// directory alone) goes stale as one that says when does: never holding
-// alt+1 off for good.
-func TestUILockLeftWithoutItsTime(t *testing.T) {
-	dir := t.TempDir()
-	e := &Env{&session.Env{StateDir: dir, SKey: "rex-w"}}
-	d := dir + "/rex-w.ui"
-	if err := os.Mkdir(d, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	old := time.Now().Add(-time.Minute)
-	if err := os.Chtimes(d, old, old); err != nil {
-		t.Fatal(err)
-	}
-	release, ok := e.tryUILock()
-	if !ok {
-		t.Fatal("a lock left a minute ago without its time holds the UI")
-	}
-	release()
-	// One just taken (its time not written yet) holds.
-	if err := os.Mkdir(d, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := e.tryUILock(); ok {
-		t.Error("a lock just taken did not hold")
-	}
-}
-
 // _pos puts a board's cursor on a thread's row among the rows the board
 // shows (those it last loaded), leaving its keys and what its refresh
 // compares with as they are: new rows of its own would put the cursor by
