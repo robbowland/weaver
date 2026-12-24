@@ -112,6 +112,16 @@ func (e *Env) GoLocal() {
 	e.GoHome()
 }
 
+// ShellPath is the PATH your login shell gave home, which home notes as it
+// starts, for a wvr that no login shell started: a key's, or Alt y's
+// popover's. "" when none is noted.
+func (e *Env) ShellPath() string {
+	path, _ := files.FirstLine(e.shellPathFile())
+	return path
+}
+
+func (e *Env) shellPathFile() string { return e.StateDir + "/path" }
+
 // peek shows Alt y's popover over thread window cur (`wvr _peek`): the
 // board, most of the terminal, its cursor on cur's agent; with local, the
 // board of the agents in Rex session local alone.
@@ -125,7 +135,11 @@ func (e *Env) peek(cur mux.Window, local string) bool {
 	f := e.SockDir + "/" + e.SKey + ".peek." + strconv.Itoa(os.Getpid())
 	os.Remove(f)
 	defer os.Remove(f)
-	c, ok := e.Mux().Popup(peekSize.of, mux.Spawn{Argv: []string{e.Self, "_peek", f, string(e.agentIn(cur.ID)), local}, Sh: true})
+	sp := mux.Spawn{Argv: []string{e.Self, "_peek", f, string(e.agentIn(cur.ID)), local}, Sh: true}
+	if path := e.ShellPath(); path != "" {
+		sp.Env = []string{"PATH=" + path}
+	}
+	c, ok := e.Mux().Popup(peekSize.of, sp)
 	if !ok || c.Run() != nil {
 		return false
 	}
@@ -151,9 +165,6 @@ func (e *Env) Peek(args []string) error {
 	if local != "" {
 		os.Setenv("LS_SESSION", local)
 	}
-	// It starts through sh (peek), whose PATH may lack Homebrew's bin, where
-	// fzf is beside wvr.
-	os.Setenv("PATH", os.Getenv("PATH")+":"+filepath.Dir(e.Self))
 	return e.ls(file, at)
 }
 

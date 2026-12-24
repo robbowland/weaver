@@ -40,6 +40,12 @@ func main() {
 		os.Exit(2)
 	}
 	e := wvr.Load()
+	if os.Getenv("WEAVER_KEY") == "1" {
+		// Rex runs a key's wvr with an app's PATH.
+		if path := e.ShellPath(); path != "" {
+			os.Setenv("PATH", path)
+		}
+	}
 	if c.session && e.Session == "" {
 		exit(e, noSession(e))
 	}

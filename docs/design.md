@@ -15,6 +15,7 @@ Change one only with what reads it, and record why in
 | `$STATE_DIR/<skey>_<pane>.thread` | the thread record of the agent in pane `<pane>`, when `wvr new` started it (below). The process that closes, loses or forgets it holds a lock on `.ending.lock`, which the kernel releases if that process is killed |
 | `$STATE_DIR/new/<skey>_<token>/` | a thread being opened: `task` (or `resume`), `context` when it has one, `lost` (the path of the lost record it resumes) and `thread.json` until the agent's pane takes them |
 | `$STATE_DIR/threads/<created>-<id>/` | a thread's own files, for its life (`store.Thread.Dir`: named for its record's `created` and its random `id`, which nothing changes, so they follow it through a new pane, lost and resumed; a record from before threads had ids keeps `<created>-<hash>`, its `worktree`'s FNV-32a hash): `review-comments`, the ids of the tuicr comments its agent has been given, one a line (see [Review panel](#review-panel)); `context`, what its agent is told each time it starts (see [Work items](#work-items)). `GC` alone removes it, once no record of its thread names it (`.thread`, `new/`, `lost/`: open, opening, lost or held) and it has stood an hour unchanged |
+| `$STATE_DIR/path` | the PATH your login shell gave home, noted as home starts (`ShellPath`): for a key's wvr, which Rex runs with an app's, and alt+y's popover, which `/bin/sh` starts |
 | `$STATE_DIR/repos` | repositories threads were started in, most recent first |
 | `$STATE_DIR/fetch/<repo path, / as %>.{pid,rc,err}` | a repository's background fetch for a new branch's base: its pid while it runs, then git's status (or `none`: no remote) and its errors |
 | `$STATE_DIR/close.log` | what a `wvr close` finishing in the background said |
@@ -949,7 +950,7 @@ that one (home's).
   know.
 - **alt+y:** `wvr go home` (run in the pane's directory). From a thread, a
   popover over it (`peek`): a floating layer over most of the window, running
-  (through `/bin/sh`: `Spawn.Sh`) `wvr _peek FILE AGENT`, the board (`ls` with its socket named `.fzf.p<pid>`,
+  (through `/bin/sh`: `Spawn.Sh`, with home's PATH) `wvr _peek FILE AGENT`, the board (`ls` with its socket named `.fzf.p<pid>`,
   so hooks reload it, and its cursor on AGENT's row). One popup at a time, so a
   key there that would open a dialog or go elsewhere ends the popover with its
   choice (`peekChoice`) written to FILE, one wvr command a line, its words
@@ -1162,7 +1163,8 @@ best-effort and says nothing of failing.
   `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, unless empty, `WEAVER_AGENT_WIDTH`,
   `WEAVER_AGENT_MIN_COLS`, `WEAVER_AGENT`): Rex's server runs them with an app's
   environment, where `rex.Bin` would find no rex but the app's server's own, and
-  weaver its state in the wrong place. They run in the pane's directory (its
+  weaver its state in the wrong place. PATH is home's (`$STATE_DIR/path`), not
+  in weaver.lua, which Rex would read again each time it differed. They run in the pane's directory (its
   program's when it reports none), from home when that has gone; what wvr says
   on stderr goes to Rex's log, and with `WEAVER_KEY=1`, which weaver.lua sets,
   wvr's exit says its error as a message too (`weaver: …`, for 4 s; not a

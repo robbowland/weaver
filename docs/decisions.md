@@ -1248,6 +1248,12 @@ can supersede an earlier one, and says so.
   4, 624 ms through fish and 128 ms through `sh`; opened straight after, 173 and
   183 ms. The other popups keep the login shell: the form runs your editor
   and the cards your git hooks, which may need what it sets.
+- 2026-12-24: Home notes the PATH your login shell gave it, for a wvr no login
+  shell started. The entry above was wrong that fzf and git are enough: the
+  board marks an agent behind an update by finding `claude`, which may be in a
+  directory only your shell adds, and the marks went from alt+y's board. A
+  key's wvr never had that PATH either, so enter on a held thread there refused
+  to resume it ("claude is not installed"), and said so to nobody.
 - 2026-10-29: weaver can run on Rex as well as tmux (`WEAVER_MUX=rex`),
   while Rob tries Rex; tmux stays the default. Much of weaver on tmux is
   what a terminal multiplexer app already does: its status line, popups,

@@ -824,9 +824,6 @@ func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, err
 	if !ok {
 		return "", fmt.Errorf("unknown agent %q", th.Agent)
 	}
-	if !a.Installed() {
-		return "", fmt.Errorf("%s is not installed", th.Agent)
-	}
 	th.Profile = cmp.Or(th.Profile, new(a.Profile()))
 	if th.Agent == agent.Claude && sid != "" {
 		if pid := session.ClaudeRunning(a.Dir(*th.Profile))[sid]; pid != "" {
@@ -997,21 +994,17 @@ func (e *Env) Resume(args []string) error {
 	if err := e.toWeaverSession(); err != nil {
 		return err
 	}
-	failed := 0
+	var failed []error
 	for _, f := range match {
 		msg, err := e.threadRestore(f, false)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "weaver: "+err.Error())
-			failed++
+			failed = append(failed, err)
 			continue
 		}
 		fmt.Println(msg)
 	}
 	e.PushStatusAndLabels()
-	if failed > 0 {
-		return cli.ErrSaid
-	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // cardPlace clears the terminal and gives the pad that sets a card about
