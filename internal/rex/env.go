@@ -7,16 +7,27 @@ import (
 	"time"
 
 	"github.com/robbowland/weaver/internal/adapter"
+	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/mux"
 )
 
 // LaunchSettings carries the caller's settings to both key commands and
-// login shells. Rex may have started with different CLI profiles.
+// login shells. Rex may have started with different CLI profiles, or
+// another state directory, so that one is always named. An XDG directory
+// set to nothing is never handed on: Claude Code and Neovim take it for the
+// directory they run in, and leave their files in a thread's worktree.
 func LaunchSettings(yield func(string, string) bool) {
-	for _, key := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-		"WEAVER_AGENT_WIDTH", "WEAVER_AGENT_MIN_COLS", "WEAVER_VIEWS", "WEAVER_AGENT"} {
+	if !yield("XDG_STATE_HOME", files.StateHome()) {
+		return
+	}
+	for _, key := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME"} {
+		if dir := os.Getenv(key); dir != "" && !yield(key, dir) {
+			return
+		}
+	}
+	for _, key := range []string{"WEAVER_AGENT_WIDTH", "WEAVER_AGENT_MIN_COLS", "WEAVER_VIEWS", "WEAVER_AGENT"} {
 		value, set := os.LookupEnv(key)
-		if (set || key == "XDG_STATE_HOME" || key == "WEAVER_AGENT") && !yield(key, value) {
+		if (set || key == "WEAVER_AGENT") && !yield(key, value) {
 			return
 		}
 	}

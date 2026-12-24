@@ -3,6 +3,7 @@
 package files
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -43,6 +44,12 @@ func Put(f, text string) error {
 		return nil
 	}
 	return WriteAtomic(f, []byte(text+"\n"))
+}
+
+// StateHome is where programs keep their state: $XDG_STATE_HOME, else
+// ~/.local/state.
+func StateHome() string {
+	return cmp.Or(os.Getenv("XDG_STATE_HOME"), os.Getenv("HOME")+"/.local/state")
 }
 
 // Exists is whether f is there (a broken link counts).

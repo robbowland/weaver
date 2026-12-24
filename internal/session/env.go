@@ -12,6 +12,7 @@ import (
 
 	"github.com/robbowland/weaver/internal/adapter"
 	"github.com/robbowland/weaver/internal/cli"
+	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/rex"
 )
@@ -35,12 +36,7 @@ type Env struct {
 // (rex.Chosen; outside one, none), and where weaver keeps its files.
 func Load() *Env {
 	e := &Env{}
-	home := os.Getenv("HOME")
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		state = home + "/.local/state"
-	}
-	e.StateDir = filepath.Join(state, "weaver")
+	e.StateDir = filepath.Join(files.StateHome(), "weaver")
 	e.LostDir = e.StateDir + "/lost"
 	e.SockDir = "/tmp/weaver-" + strconv.Itoa(os.Getuid())
 	e.ClaudeDir = adapter.ClaudeDir()

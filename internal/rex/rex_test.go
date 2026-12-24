@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"net/url"
 	"os"
@@ -1385,6 +1386,24 @@ esac
 	// one, while that is still the window the app shows.
 	if i, j := strings.Index(string(b), "new_layer"), strings.Index(string(b), "focus_window"); i < 0 || j < 0 || i > j {
 		t.Errorf("the message came after the fallback:\n%s", b)
+	}
+}
+
+// An XDG directory set to nothing reaches no program: Claude Code and
+// Neovim would keep their state in the worktree they run in.
+func TestLaunchSettingsHandOnNoEmptyDirectory(t *testing.T) {
+	t.Setenv("HOME", "/home")
+	for _, key := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"} {
+		t.Setenv(key, "")
+	}
+	got := map[string]string{}
+	for key, value := range LaunchSettings {
+		if strings.HasPrefix(key, "XDG_") {
+			got[key] = value
+		}
+	}
+	if want := map[string]string{"XDG_STATE_HOME": "/home/.local/state"}; !maps.Equal(got, want) {
+		t.Errorf("XDG directories handed on = %q, want %q", got, want)
 	}
 }
 
