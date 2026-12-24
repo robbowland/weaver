@@ -340,6 +340,22 @@ func TestSweepKeepsWorkStatusPassesOver(t *testing.T) {
 			put(t, wt+"/own/folder/file", "edited\n")
 			in(wt, "-c", "sequence.editor=echo break >", "rebase", "-q", "-i", "--autostash", "HEAD")
 		}, "its rebase is not finished"},
+		{"a merge that set edits aside", func(in func(string, ...string), wt string) {
+			in(wt, "commit", "-q", "--allow-empty", "-m", "ours")
+			in(wt, "branch", "theirs", "HEAD~")
+			in(wt, "switch", "-q", "theirs")
+			in(wt, "commit", "-q", "--allow-empty", "-m", "theirs")
+			in(wt, "switch", "-q", "done")
+			put(t, wt+"/own/folder/file", "edited\n")
+			in(wt, "merge", "-q", "--autostash", "--no-commit", "theirs")
+		}, "its merge is not finished"},
+		{"a bisect", func(in func(string, ...string), wt string) { in(wt, "bisect", "start") }, "its bisect is not finished"},
+		{"a folder git cannot read", func(_ func(string, ...string), wt string) {
+			put(t, wt+"/data/rows", "x\n")
+			if err := os.Chmod(wt+"/data", 0); err != nil {
+				t.Fatal(err)
+			}
+		}, "git status: warning: could not open directory 'data/': Permission denied"},
 	} {
 		t.Run(c.what, func(t *testing.T) {
 			e, repo, wt, in := sweepable(t, func(in func(string, ...string), repo string) {
@@ -352,6 +368,7 @@ func TestSweepKeepsWorkStatusPassesOver(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
+			t.Cleanup(func() { _ = os.Chmod(wt+"/data", 0o700) }) // so the folder git cannot read can go
 			c.do(in, wt)
 			in(repo, "merge", "-q", "done")
 			if why := e.worktreeRemovable(wt); why != c.want {

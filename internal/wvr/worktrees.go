@@ -15,6 +15,7 @@ import (
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/git"
 	"github.com/robbowland/weaver/internal/mux"
+	"github.com/robbowland/weaver/internal/oneline"
 	"github.com/robbowland/weaver/internal/rex"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
@@ -105,8 +106,8 @@ func dropDir(ws []madeWorktree, dir string) []madeWorktree {
 
 // worktreeRemovable: may worktree dir be removed? Only a linked worktree,
 // not locked, with no other repository in it (one git ignores is kept as it
-// goes: keepIgnored), no rebase under way and nothing uncommitted or
-// untracked, whose HEAD is merged into the default branch or pushed to its
+// goes: keepIgnored), no rebase, merge or the like under way and nothing
+// uncommitted or untracked, whose HEAD is merged into the default branch or pushed to its
 // upstream. Why not.
 func (e *Env) worktreeRemovable(dir string, except ...mux.PaneID) string {
 	if why := unmergedOrDirty(dir); why != "" {
@@ -142,12 +143,20 @@ func unmergedOrDirty(dir string) string {
 	} else if has {
 		return "it has another repository in it"
 	}
-	if files.Exists(gd+"/rebase-merge") || files.Exists(gd+"/rebase-apply") {
-		return "its rebase is not finished" // and may have set edits aside (autostash)
+	for _, op := range unfinished {
+		if files.Exists(gd + "/" + op.file) {
+			return "its " + op.what + " is not finished"
+		}
 	}
 	// Untracked files however status is set to show them (ignored ones
 	// are kept aside as it goes: removeWorktree).
-	out, err := exec.Command("git", "-C", dir, "status", "--porcelain", "--untracked-files=all").Output()
+	status := exec.Command("git", "-C", dir, "status", "--porcelain", "--untracked-files=all")
+	var warned strings.Builder
+	status.Stderr = &warned
+	out, err := status.Output()
+	if said, _, _ := strings.Cut(warned.String(), "\n"); said != "" {
+		return "git status: " + oneline.Line(said) // a folder it cannot read, say, which is no error to it
+	}
 	if err != nil {
 		return "git status failed"
 	}
@@ -178,6 +187,15 @@ func unmergedOrDirty(dir string) string {
 		return ahead + " commit" + plural(n) + " not pushed to " + up
 	}
 	return "its commits are neither merged nor pushed"
+}
+
+// unfinished are what git keeps in a worktree's own directory while an
+// operation is under way there. It goes with the worktree, and holds the
+// edits a rebase or a merge set aside (autostash), of which git status says
+// nothing.
+var unfinished = []struct{ file, what string }{
+	{"rebase-merge", "rebase"}, {"rebase-apply", "rebase"}, {"MERGE_HEAD", "merge"}, {"MERGE_AUTOSTASH", "merge"},
+	{"CHERRY_PICK_HEAD", "cherry-pick"}, {"REVERT_HEAD", "revert"}, {"sequencer", "cherry-pick or revert"}, {"BISECT_LOG", "bisect"},
 }
 
 // hasRepository: does worktree dir, its git directory gd, hold another
