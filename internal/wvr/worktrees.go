@@ -3,6 +3,7 @@ package wvr
 import (
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -285,8 +286,9 @@ var madeAgain = []string{
 // for madeAgain's and Finder's .DS_Store; and tracked files that git was
 // told not to look for changes in (update-index --skip-worktree,
 // --assume-unchanged). One of madeAgain's is passed over only when git
-// ignores it as a folder, and it is no repository (a checkout of your pages
-// in dist/). What git ignores in one file by file is kept, a tool's too (a
+// ignores it as a folder, but for the repositories in it, which can have
+// commits of yours (a checkout of your pages in dist/, a package you edit in
+// .venv/src). What git ignores in one file by file is kept, a tool's too (a
 // .venv whose own .gitignore says *): git does not say whose it is.
 func unseenByGit(dir string) ([]string, error) {
 	ignored, err := exec.Command("git", "-C", dir, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching").Output()
@@ -296,11 +298,13 @@ func unseenByGit(dir string) ([]string, error) {
 	var paths []string
 	for l := range strings.SplitSeq(string(ignored), "\x00") {
 		p, ok := strings.CutPrefix(l, "!! ")
-		folder := strings.HasSuffix(p, "/") && !files.Exists(filepath.Join(dir, p, ".git"))
-		if !ok || folder && slices.Contains(madeAgain, filepath.Base(p)) || filepath.Base(p) == ".DS_Store" {
-			continue
+		switch {
+		case !ok || filepath.Base(p) == ".DS_Store":
+		case strings.HasSuffix(p, "/") && slices.Contains(madeAgain, filepath.Base(p)):
+			paths = append(paths, repositoriesIn(dir, p)...)
+		default:
+			paths = append(paths, filepath.Clean(p))
 		}
-		paths = append(paths, filepath.Clean(p))
 	}
 	tracked, err := exec.Command("git", "-C", dir, "ls-files", "-v", "-z").Output()
 	if err != nil {
@@ -316,6 +320,22 @@ func unseenByGit(dir string) ([]string, error) {
 		}
 	}
 	return paths, nil
+}
+
+// repositoriesIn are the repositories in folder p of dir, p itself among
+// them, relative to dir.
+func repositoriesIn(dir, p string) []string {
+	var found []string
+	_ = filepath.WalkDir(filepath.Join(dir, p), func(f string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() || !files.Exists(f+"/.git") {
+			return nil // a folder it cannot read: a tool's, as the rest
+		}
+		if rel, err := filepath.Rel(dir, f); err == nil {
+			found = append(found, rel)
+		}
+		return fs.SkipDir
+	})
+	return found
 }
 
 // copyInto copies file or folder from into folder to (made if need be), a

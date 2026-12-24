@@ -248,10 +248,10 @@ func put(t *testing.T, f, s string) {
 // What git does not have of a worktree, and does not say, is kept aside as
 // it goes: ignored files and folders whole (a clone in one, its commits
 // too), and edits git was told not to look for. Only folders a tool makes
-// again are not.
+// again are not, but for a repository in one.
 func TestSweepKeepsWhatGitDoesNotHave(t *testing.T) {
 	e, _, wt, in := sweepable(t, func(_ func(string, ...string), repo string) {
-		put(t, repo+"/.gitignore", ".env\n/notes/\n/data/\n/site/*/\nnode_modules/\n.DS_Store\n")
+		put(t, repo+"/.gitignore", ".env\n/notes/\n/data/\n/site/*/\nnode_modules/\n.venv/\n.DS_Store\n")
 		for _, f := range []string{"skipped.yml", "assumed.yml", "gone.yml", "same.yml"} {
 			put(t, repo+"/"+f, "a: 1\n")
 		}
@@ -259,20 +259,23 @@ func TestSweepKeepsWhatGitDoesNotHave(t *testing.T) {
 		put(t, repo+"/build/make.sh", "x\n")
 	})
 	want := map[string]string{
-		".env":                 "TOKEN=x\n",
-		"build/.env":           "TOKEN=y\n",
-		"dist/.env":            "TOKEN=z\n", // git has nothing in it, and does not ignore it
-		"target/.gitignore":    "*\n",       // ignores itself: yours or a tool's, git does not say
-		"target/plan.md":       "mine\n",
-		"site/dist/.git/HEAD":  "ref: refs/heads/pages\n",
-		"notes/deep/plan.md":   "a day of notes\n",
-		"data/clone/work.txt":  "never pushed\n",
-		"data/clone/.git/HEAD": "ref: refs/heads/mine\n",
-		"skipped.yml":          "a: 2 # mine\n",
-		"assumed.yml":          "a: 3 # mine\n",
+		".venv/src/greet/.git/HEAD": "ref: refs/heads/edited\n",
+		".env":                      "TOKEN=x\n",
+		"build/.env":                "TOKEN=y\n",
+		"dist/.env":                 "TOKEN=z\n", // git has nothing in it, and does not ignore it
+		"target/.gitignore":         "*\n",       // ignores itself: yours or a tool's, git does not say
+		"target/plan.md":            "mine\n",
+		"site/dist/.git/HEAD":       "ref: refs/heads/pages\n",
+		"notes/deep/plan.md":        "a day of notes\n",
+		"data/clone/work.txt":       "never pushed\n",
+		"data/clone/.git/HEAD":      "ref: refs/heads/mine\n",
+		"skipped.yml":               "a: 2 # mine\n",
+		"assumed.yml":               "a: 3 # mine\n",
 	}
 	put(t, wt+"/data/clone/README", "x\n")
 	in(wt+"/data/clone", "init", "-q", "-b", "mine")
+	put(t, wt+"/.venv/src/greet/greet.py", "x\n")
+	in(wt+"/.venv/src/greet", "init", "-q", "-b", "edited")
 	put(t, wt+"/site/dist/index.html", "x\n")
 	in(wt+"/site/dist", "init", "-q", "-b", "pages")
 	in(wt, "update-index", "--skip-worktree", "skipped.yml", "gone.yml")
@@ -284,7 +287,7 @@ func TestSweepKeepsWhatGitDoesNotHave(t *testing.T) {
 	if err := os.Symlink("plan.md", wt+"/notes/deep/link"); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"node_modules/pkg.js", "packages/a/node_modules/pkg.js", "packages/gone/node_modules/pkg.js", ".DS_Store", "site/build/x.js"} {
+	for _, f := range []string{"node_modules/pkg.js", "packages/a/node_modules/pkg.js", "packages/gone/node_modules/pkg.js", ".DS_Store", "site/build/x.js", ".venv/lib/x.py"} {
 		put(t, wt+"/"+f, "made again\n")
 	}
 	var out strings.Builder
@@ -303,7 +306,7 @@ func TestSweepKeepsWhatGitDoesNotHave(t *testing.T) {
 	if l, err := os.Readlink(trash[0] + "/notes/deep/link"); err != nil || l != "plan.md" {
 		t.Errorf("a link is kept as %q (%v)", l, err)
 	}
-	for _, f := range []string{"node_modules", "packages", "site/build", ".DS_Store", "same.yml", "build/make.sh"} {
+	for _, f := range []string{"node_modules", "packages", "site/build", ".DS_Store", "same.yml", "build/make.sh", ".venv/lib"} {
 		if files.Exists(trash[0] + "/" + f) {
 			t.Errorf("%s is kept", f)
 		}

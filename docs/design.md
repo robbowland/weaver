@@ -522,15 +522,16 @@ Worktrunk (`wt remove --no-delete-branch --foreground`) refuses a dirty
 worktree itself, but not one whose work `git status` passes over, which would
 go with it. Weaver keeps a worktree with a submodule, as `git worktree
 remove` does, or with a repository made in one of its own folders
-(`hasRepository`), and one with a rebase that is not finished, whose
-`--autostash` holds your edits. What else git does not have is copied first
+(`hasRepository`), and one with a rebase, a merge or the like that is not
+finished (`unfinished`), whose `--autostash` holds your edits. It keeps one
+git status has a warning about, too: a folder it cannot read. What else git does not have is copied first
 (`unseenByGit`) to `$STATE_DIR/trash/<name>-<when>-<suffix>/`: ignored files
 and whole ignored folders (an `.env`, notes, a clone), and tracked files git
 was told not to look for changes in (`--skip-worktree`,
 `--assume-unchanged`). Only `.DS_Store` and ignored folders a tool makes
 again (`madeAgain`: `node_modules`, `target`, `.venv`…) are not: a folder
-that list does not name is kept, and so is one that is a repository, and what
-git ignores file by file in one (a `.venv` whose own `.gitignore` says `*`).
+that list does not name is kept, and so are the repositories in one
+(`repositoriesIn`), and what git ignores file by file in one (a `.venv` whose own `.gitignore` says `*`).
 Each removal gets its own backup for a month. Even if Worktrunk reports
 an error, the checkout may already be gone. Weaver keeps the backup and
 includes its path in the error. The sweep takes such a worktree off its
