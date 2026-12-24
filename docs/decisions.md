@@ -659,6 +659,14 @@ can supersede an earlier one, and says so.
   the board's `m` set the record's `in_reviews`, never its `mode`, so a
   thread filed there keeps working as it did; a read-only thread stays
   under REVIEWS, since nothing but its mode would say it was a review.
+- 2026-12-24: A thread can be filed in a group of any name (Rob: "a way to
+  manually group things"), REVIEWS being one, so there is one way to file and
+  one field for it (`group`, in place of `in_reviews`). A group is only a name
+  on its threads: nothing to make, order or delete. `m` asks for the name in
+  place, as `r` does, for the marked threads at once, where it switched
+  between REVIEWS and the project: a key more for a move agents mostly make
+  themselves. Groups go above the repositories, as you made them; what needs
+  you stays on top whatever its group. Rob has not seen this layout yet.
 - 2026-12-09: Several threads close with one card: `space` marks rows on
   the board, `x` closes every one marked (Rob: closing several meant
   reopening alt+y's popover and a card for each). Rob chose marking over

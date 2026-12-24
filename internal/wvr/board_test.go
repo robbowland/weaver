@@ -245,8 +245,8 @@ func boardScene(t *testing.T) (*Env, []session.Row, []session.LostRow, int64) {
 		{Pane: "18", Tnum: 8, Title: "Oldest", State: agent.StateIdle, Since: now - 3*86400, Root: at("weaver", "oldest"), Turn: 1},
 		{Pane: "12", Tnum: 2, Title: "Wildlife spawns", State: agent.StateWorking, Since: now - 540, Nsub: 2, Root: at("morrowind-modding", "main"), Turn: 4},
 		{Pane: "16", Tnum: 6, Title: "Combat AI tuning", State: agent.StateIdle, Since: now - 3*3600, Root: at("morrowind-modding", "ai"), Turn: 1},
-		{Pane: "19", Tnum: 9, Title: "Review the docs", State: agent.StateNeedsYou, Since: now - 60, Waiting: "a question", Root: at("app", "docs"), Review: true, Turn: 1},
-		{Pane: "20", Tnum: 10, Title: "Review the API", State: agent.StateIdle, Since: now - 600, Root: at("app", "api"), Review: true, Turn: 1},
+		{Pane: "19", Tnum: 9, Title: "Review the docs", State: agent.StateNeedsYou, Since: now - 60, Waiting: "a question", Root: at("app", "docs"), Group: store.GroupReviews, Turn: 1},
+		{Pane: "20", Tnum: 10, Title: "Review the API", State: agent.StateIdle, Since: now - 600, Root: at("app", "api"), Group: store.GroupReviews, Turn: 1},
 		{Pane: "21", Tnum: 11, Title: "Release notes", State: agent.StateIdle, Since: now - 5400, Root: at("weaver", "notes"), Turn: 1},
 	}
 	lost := []session.LostRow{{Sid: "sid-held", Target: "sid-held", Title: "Held one", Dir: at("weaver", "held"), Held: strconv.FormatInt(now-7200, 10), Note: "next: the docs"}}
@@ -308,6 +308,38 @@ HELD · 1
 [=] | Held one | next: the docs | weaver/held | 2h`
 	if g := strings.Join(lines, "\n"); g != want {
 		t.Errorf("the board as text:\n%s\nwant:\n%s", g, want)
+	}
+}
+
+// Threads filed in a group of yours, its name in any case, are under one
+// heading above the repositories', each with its repository and branch; one
+// that needs you is under NEEDS YOU all the same.
+func TestBoardGroup(t *testing.T) {
+	t.Setenv("COLUMNS", "120")
+	t.Setenv("COLOR", "")
+	e, agents, _, now := boardScene(t)
+	for i, group := range map[int]string{0: "Launch", 4: "Launch", 6: "launch", 7: "Launch"} {
+		agents[i].Group = group
+	}
+
+	got := e.board(true, agents, nil, now)
+
+	var lines []string
+	for l := range strings.SplitSeq(got, "\n") {
+		lines = append(lines, spaced(l))
+	}
+	want := `
+LAUNCH · 3
+working · 1
+[/] | Wildlife spawns | 2 subagents | morrowind-modding/main | 9m
+idle · 2
+[ ] | Combat AI tuning | morrowind-modding/ai | 3h
+[x] | Older | Done long ago. | weaver/older | 2d
+
+WEAVER · 4
+`
+	if g := strings.Join(lines, "\n"); !strings.Contains(g, want) || !strings.Contains(g, "\nNEEDS YOU · 3\n") {
+		t.Errorf("the board as text:\n%s\nwant in it:\n%s", g, want)
 	}
 }
 

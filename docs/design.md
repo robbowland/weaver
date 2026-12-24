@@ -230,7 +230,7 @@ the agent's other files. Readers ignore fields they don't know.
 | `mode` | string | `review`: read-only, whenever its agent starts (new, resumed, restarted): the adapter applies `--permission-mode auto` for Claude Code or `--sandbox read-only` for Codex, the prompt (or with no task its context, [Work items](#work-items)) telling it to change no files and make no commits, and that reading, read-only commands and comments on the item are expected; absent otherwise |
 | `title` | string | its name (the form's `name` row or `wvr new --name`; for one from an item, by default the item's, `#45 Add a flag`, read-only `review :: #45 Add a flag`; later `wvr rename`, the board's `r`), which rows, cards, window labels and lost rows show in place of its agent's `title`; absent for none |
 | `agent_title` | string | the name its agent gave it last (`wvr title`), shown when it has no `title`; `wvr title --new-topic` sets it and clears `title`; absent for none |
-| `in_reviews` | bool | filed under REVIEWS on the board (`wvr move`, the board's `m`), its `mode` as it is; absent for not |
+| `group` | string | the group it is filed in on the board (`wvr move`, the board's `m`), `reviews` for REVIEWS, its `mode` as it is; absent for its project. A record from before groups has `in_reviews` instead, which `store.ReadThread` makes `reviews` |
 | `conv_name` | string | the name weaver started its conversation with (`claude -n`, its `name` then), which Claude Code reports as the conversation's `title`: not a name of its agent's, so never shown; absent in a record from before it was kept |
 
 A thread is a Rex session of its own, labelled `NN name`
@@ -688,7 +688,8 @@ to start one, with nothing to select.
 | --- | --- | --- |
 | NEEDS YOU | needs you (`[!]` red), then done and not yet seen (`[x]` green), from every repository, read-only threads too | longest waiting first, finished longest ago first |
 | a repository's, its name in capitals (two of one name, a section each, its folder's parent after the name: `API · ~/work`) | its threads by stage, each under a dim sub-heading `  <stage> · <n>` (none when they are all in one): `working` (`session.NeedWait`: `[/]` grey; a thread whose agent has not reported, for its first 2 minutes), `pr open` (its pull request open, Pull requests on the board), then `idle`, the rest: done and seen (`[x]` faint), idle (`[ ]` faint), interrupted (`[-]` grey), exited (its pane kept: R, x), not reporting | longest working first, then most recent first, within each stage |
-| REVIEWS | a thread's agent under REVIEWS (`Thread.UnderReviews`: read-only, `mode` `review`, or filed there, `in_reviews`), at work or at rest | as a repository's |
+| a group's, its name in capitals | the threads filed in it, by stage as a repository's are, each with its repository and branch | as a repository's; the groups busiest first, above the repositories |
+| REVIEWS | a thread's agent in the group `reviews` (`Thread.Filed`: filed there, or read-only, `mode` `review`, and in no other group), at work or at rest | as a repository's |
 | LOST, HELD | lost and held threads (Lost threads) | newest first |
 
 A thread is in NEEDS YOU by what its agent asks of you (`session.Need`:
@@ -699,12 +700,13 @@ command and last reply are `Record.Lead`'s: of the agent and its forks, the
 one that needs you, else one at work, else one at rest, and of two alike the
 one whose state began last. A fork whose process has gone without a
 SessionEnd is first taken out of the state file);
-else under REVIEWS when it is under them; else in its repository's
+else in its group (`Thread.Filed`), REVIEWS or one of yours, which go by name
+in any case; else in its repository's
 section, by the repository part of `git.WhereOf` (the name its row's
-repo/branch shows before the `/`). `wvr move [PANE] [reviews|project]`
-(PANE as for rename; else the agent this pane belongs to) files a thread
-under REVIEWS or back under its project, and with neither under the one
-it is not; a read-only thread stays under REVIEWS, which it says. The border's
+repo/branch shows before the `/`). `wvr move [PANE] GROUP|reviews|project`
+(PANE as for rename; else the agent this pane belongs to) files a thread;
+a read-only one put back under its project stays under REVIEWS, which it says.
+The border's
 counts, ctrl+q's question (needs you or working: mid-turn), alt+1,
 the card, close's card, quit's card and `wvr restart`'s mid-turn guard all
 take it from there, so none says otherwise. So NEEDS YOU's count is the
@@ -793,9 +795,8 @@ Browsing hides fzf's input (`--no-input`), so letters are keys: `enter` and
 adopt (`wvr _popup adopt <pane>`: an agent row that is no thread is adopted from
 its pane into a thread's session, said in a message; anything else, the empty
 board included, opens the picker of conversations in the form's popup), `e`
-(`ctrl-e`) jump and open its review, `m` move it under REVIEWS or back under its
-project (`wvr move PANE`; where it is filed now, or why a read-only thread
-stays, as a message), `s` card or screen, `?` keys, `ctrl-r` reload, `q` and
+(`ctrl-e`) jump and open its review, `m` file it, or those marked, in a group (`wvr _mode move PANE...`, an edit in
+place as `r` is; why a read-only thread stays, as a message), `s` card or screen, `?` keys, `ctrl-r` reload, `q` and
 `esc` close. `space` marks an agent's row and moves down (`toggle+down`;
 `right-click` and fzf's shift-clicks mark the row clicked), fzf's `--multi`,
 whose marks `--id-nth 1` keeps across `reload-sync`; on any other row they do

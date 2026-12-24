@@ -63,7 +63,7 @@ type Row struct {
 	Tnum                                                              int    // its thread's number; 0 for none
 	Thread                                                            int    // the thread it is of: its own, or a helper's (rollUp); 0 for none
 	Via                                                               *Row   // on a thread's agent: its helper that has needed you longest, nil for none (rollUp)
-	Review                                                            bool   // its thread is under REVIEWS (store.Thread.UnderReviews)
+	Group                                                             string // the group its thread is in on the board (store.Thread.Filed); empty for its project
 	Exited                                                            bool   // its agent has exited and left its pane (kept: R starts it again, x closes it)
 	Doing                                                             string // the command it runs now
 }
@@ -177,7 +177,7 @@ func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
 		// What its thread is shown as (store.Thread.Shown), its
 		// conversation's title among its names.
 		r.Title = oneline.Line(t.Shown(s.Title))
-		r.Review = t.UnderReviews()
+		r.Group = t.Filed()
 		r.Nsub = len(s.AllSubagents())
 		r.Pid = oneline.Line(string(s.Pid))
 		r.Pstart = oneline.Line(s.ProcStart)
@@ -235,7 +235,7 @@ func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
 		rows = append(rows, Row{Pane: pane, Window: p.Window, Session: p.Session, State: agent.StateStarting,
 			Root: oneline.Line(t.Worktree), Since: since, Prompt: oneline.Line(t.Task), Sfile: f,
 			WindowName: oneline.Line(p.WindowName), SessionName: oneline.Line(p.SessionName), Agent: agent.Kind(oneline.Line(string(agent.Recorded(t.Agent)))),
-			Tname: oneline.Line(t.Name), Tnum: t.Num, Title: oneline.Line(t.Shown("")), Review: t.UnderReviews(),
+			Tname: oneline.Line(t.Name), Tnum: t.Num, Title: oneline.Line(t.Shown("")), Group: t.Filed(),
 			Exited: p.Exited})
 	}
 	starts := process.Starts(pids)

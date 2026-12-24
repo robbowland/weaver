@@ -1,19 +1,25 @@
 package wvr
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/robbowland/weaver/internal/mux"
+	"github.com/robbowland/weaver/internal/oneline"
 	"github.com/robbowland/weaver/internal/store"
 )
 
-// Move is `wvr move [PANE] [reviews|project]`: the thread of the agent in
-// PANE (else the one this pane belongs to) filed under REVIEWS on the
-// board, or back under its project; neither, the other one (the board's
-// m). Its mode stays as it is: a thread filed under REVIEWS works as
-// before.
+// toProject is the group `wvr move` takes for no group: the thread back
+// under its project.
+const toProject = "project"
+
+// Move is `wvr move [PANE] GROUP|reviews|project`: the thread of the agent
+// in PANE (else the one this pane belongs to) filed on the board under a
+// heading of that name, REVIEWS, or its project. Only where it is listed
+// changes: it works as before.
 func (e *Env) Move(args []string) error {
 	if err := e.toWeaverSession(); err != nil {
 		return err
@@ -26,43 +32,58 @@ func (e *Env) Move(args []string) error {
 		p = e.agentOf(e.MyPane)
 	}
 	to := strings.Join(args, " ")
-	if to != "" && to != "reviews" && to != "project" {
-		return errors.New("usage: wvr move [pane-id] [reviews|project]")
+	if strings.TrimSpace(to) == "" {
+		return errors.New("usage: wvr move [pane-id] group|reviews|project")
 	}
 	if p == "" {
 		return errors.New("wvr move files the thread of the agent it runs in, or pane-id's: run it there")
 	}
-	reviews, err := e.moveThread(p, to)
+	group, err := e.moveThread(p, to)
 	if err != nil {
 		return err
 	}
 	e.PushStatus()
-	if reviews {
-		fmt.Println("weaver: this thread is filed under REVIEWS")
-	} else {
-		fmt.Println("weaver: this thread is filed under its project")
-	}
+	fmt.Println("weaver: this thread is filed under " + cmp.Or(strings.ToUpper(group), "its project"))
 	return nil
 }
 
-// moveThread files the thread whose agent is pane p under REVIEWS (to
-// "reviews"), under its project ("project"), or ("") under the one it is
-// not under: whether it is under REVIEWS now. A read-only thread stays
-// there (store.Thread.UnderReviews).
-func (e *Env) moveThread(p mux.PaneID, to string) (bool, error) {
+// moveThread files the thread whose agent is pane p in group to (empty, or
+// toProject: none, its project), and is the group it is in now. A
+// read-only thread in no other group stays under REVIEWS
+// (store.Thread.Filed).
+func (e *Env) moveThread(p mux.PaneID, to string) (string, error) {
 	if _, err := store.ReadThread(e.ThreadFile(p)); err != nil {
-		return false, e.notThread(p)
+		return "", e.notThread(p)
 	}
-	var want, under bool
+	group := oneline.Line(strings.TrimSpace(to))
+	switch strings.ToLower(group) {
+	case toProject:
+		group = ""
+	case store.GroupReviews:
+		group = store.GroupReviews
+	}
+	filed := ""
 	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
-		want = to == "reviews" || to == "" && !th.UnderReviews()
-		th.InReviews = want
-		under = th.UnderReviews()
+		th.Group = group
+		filed = th.Filed()
 	}) {
-		return false, errors.New("cannot write its thread record")
+		return "", errors.New("cannot write its thread record")
 	}
-	if want != under {
-		return under, errors.New("a read-only thread stays under REVIEWS")
+	if filed != group {
+		return filed, errors.New("a read-only thread stays under REVIEWS")
 	}
-	return under, nil
+	return filed, nil
+}
+
+// groups are the groups this session's threads are in, REVIEWS among them,
+// each once whatever its case, in order.
+func (e *Env) groups() []string {
+	var gs []string
+	for _, th := range e.liveThreads() {
+		if g := th.Filed(); g != "" && !slices.ContainsFunc(gs, func(x string) bool { return strings.EqualFold(x, g) }) {
+			gs = append(gs, g)
+		}
+	}
+	slices.Sort(gs)
+	return gs
 }

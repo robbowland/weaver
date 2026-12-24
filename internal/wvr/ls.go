@@ -181,7 +181,7 @@ func (e *Env) ls(peek, at string) error {
 	} else {
 		jumpAct, editAct, newAct, quitAct, resumeAct = pick("jump"), pick("ctrl-e"), pick("new"), "abort", pick("resume")
 	}
-	// x, a and tab open dialogs or go to other windows: in
+	// x and a open dialogs: in
 	// the popover, which is in the way of both, they end it and say so.
 	// x closes the threads marked, when any are, else the row's.
 	closeAct := "transform:if [ \"$FZF_SELECT_COUNT\" -gt 0 ]; then echo 'execute-silent(" + q + " _popup close {+2})'; " +
@@ -201,10 +201,9 @@ func (e *Env) ls(peek, at string) error {
 	renameAct := "transform:case {1} in a*) " + q + " _mode rename {2} ;; esac"
 	holdAct := "transform:case {1} in a*) " + q + " _mode hold {2} ;; esac"
 	restartAct := "transform:case {1} in a*) echo 'execute-silent(" + q + " restart {2})' ;; esac"
-	// Under REVIEWS or back under its project, in the popover too. Where
-	// it is filed now, or why not (a read-only thread), as a message (wvr
-	// _say): a row under NEEDS YOU stays there either way.
-	moveAct := "transform:case {1} in a*) echo 'execute-silent(o=$(" + q + " move {2} 2>&1); " + q + " _say \"$o\")' ;; esac"
+	// Filed in a group (modes.go), in the popover too: the threads marked,
+	// when any are, else the row's.
+	moveAct := "transform:if [ \"$FZF_SELECT_COUNT\" -gt 0 ]; then " + q + " _mode move {+2}; else case {1} in a*) " + q + " _mode move {2} ;; esac; fi"
 	if peek != "" {
 		closeAct = "transform:if [ \"$FZF_SELECT_COUNT\" -gt 0 ]; then echo 'print(close)+accept'; else case {1} in a*|l*) echo 'print(close)+accept' ;; esac; fi"
 		restartAct = "transform:case {1} in a*) echo '" + pick("restart") + "' ;; esac"
@@ -308,7 +307,7 @@ func (e *Env) ls(peek, at string) error {
 			"--bind", "focus:" + focusRefresh("transform(COLOR=1 "+q+" _refresh)") + `+transform:case {1} in a*) ;; *) case $FZF_ACTION in up|page-up|half-page-up|offset-up|scroll-up|up-match|prev-*) t={4}; [ -n "$t" ] || t={5} ;; *) t={5}; [ -n "$t" ] || t={4} ;; esac; [ -n "$t" ] && echo "pos($t)" ;; esac`,
 			"--bind", "j:down,k:up,g,home:first,G,end:last,q:" + quitAct,
 			// An edit open (modes.go) is done; else the row's thread.
-			"--bind", "enter,double-click:transform:case \"$FZF_PROMPT\" in rename\\ *|hold\\ *) " + q + " _modedone \"$FZF_PROMPT\" \"$FZF_QUERY\" ;; " +
+			"--bind", "enter,double-click:transform:case \"$FZF_PROMPT\" in rename\\ *|hold\\ *|move\\ *) " + q + " _modedone \"$FZF_PROMPT\" \"$FZF_QUERY\" ;; " +
 				"*) case {1} in a*) echo '" + jumpAct + "' ;; l*) echo '" + resumeAct + "' ;; m*) echo 'execute-silent(" + q + " _fold {1})+reload-sync(" + q + " _rows)' ;; esac ;; esac",
 		}
 		for _, r := range [][3]int{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}} {

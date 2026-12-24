@@ -20,8 +20,9 @@ import (
 	"github.com/robbowland/weaver/internal/store"
 )
 
-// The board's edits in place: r (rename) and h (hold) turn its input line
-// into a prompt for the row's thread, `rename 03 › its name`, the board's
+// The board's edits in place: r (rename), h (hold) and m (move) turn its
+// input line into a prompt for the row's thread, `rename 03 › its name` (m's
+// for the threads marked, when any are: `move 03 05 › `), the board's
 // keys let go so they type; enter does it, esc leaves things as they were.
 // The prompt names the thread, so moving the cursor meanwhile changes
 // nothing.
@@ -30,12 +31,13 @@ import (
 const (
 	editRename = "rename"
 	editHold   = "hold"
+	editMove   = "move"
 )
 
-var reEditPrompt = regexp.MustCompile(`^(rename|hold) (\d+) › $`)
+var reEditPrompt = regexp.MustCompile(`^(rename|hold|move) (\d+(?: \d+)*) › $`)
 
 // editing is the edit the board's prompt ($FZF_PROMPT) is open for, and
-// which thread: its number; "" when browsing.
+// which thread: its number (m's: their numbers); "" when browsing.
 func editing() (kind, which string) {
 	m := reEditPrompt.FindStringSubmatch(os.Getenv("FZF_PROMPT"))
 	if m == nil {
@@ -52,18 +54,23 @@ func browseActs(q string) string {
 	return "clear-query+enable-search+wait+hide-input+change-prompt(/ )+change-ghost(search threads)+rebind(" + lsKeys + ")+transform(" + q + " _hf)"
 }
 
-// EditMode is `wvr _mode KIND PANE`: fzf's actions that open the edit KIND
-// on the board for the thread of the agent in PANE.
+// EditMode is `wvr _mode KIND PANE...`: fzf's actions that open the edit
+// KIND on the board for the threads of the agents in PANE (one, but for
+// move's).
 func (e *Env) EditMode(args []string) error {
 	kind, p := arg(args, 0), mux.PaneID(arg(args, 1))
 	q := session.Quote(e.Self)
-	th, err := store.ReadThread(e.ThreadFile(p))
-	if err != nil || th.Num == 0 {
-		fmt.Println("change-footer(" + CGrey + "not a thread yet: a adopts it" + COff + ")")
-		return nil
+	var th store.Thread
+	open := "show-input+unbind(" + lsKeys + ")+disable-search+change-prompt(" + kind
+	for _, a := range args[min(1, len(args)):] {
+		var err error
+		if th, err = store.ReadThread(e.ThreadFile(mux.PaneID(a))); err != nil || th.Num == 0 {
+			fmt.Println("change-footer(" + CGrey + "not a thread yet: a adopts it" + COff + ")")
+			return nil
+		}
+		open += fmt.Sprintf(" %02d", th.Num)
 	}
-	which := fmt.Sprintf("%02d", th.Num)
-	open := "show-input+unbind(" + lsKeys + ")+disable-search+change-prompt(" + kind + " " + which + " › )"
+	open += " › )"
 	switch kind {
 	case editRename:
 		name, _ := e.shownName(p)
@@ -71,8 +78,14 @@ func (e *Env) EditMode(args []string) error {
 	case editHold:
 		// Its footer says, while you type, if holding stops a turn.
 		fmt.Println(open + "+clear-query+change-ghost(what's next, for when you come back)+transform(" + q + " _hf)")
+	case editMove:
+		// Several start with none: they may be in as many groups.
+		if len(args) > 2 {
+			th.Group = ""
+		}
+		fmt.Println(open + "+change-ghost(a group's name, or reviews; empty: its project)+transform(" + q + " _hf)+change-query:" + th.Group)
 	default:
-		return errors.New("usage: wvr _mode rename|hold PANE")
+		return errors.New("usage: wvr _mode rename|hold|move PANE")
 	}
 	return nil
 }
@@ -87,6 +100,18 @@ func (e *Env) EditDone(args []string) error {
 	back := browseActs(q)
 	if m == nil {
 		fmt.Println(back)
+		return nil
+	}
+	if m[1] == editMove {
+		for n := range strings.FieldsSeq(m[2]) {
+			if p, ok := e.paneOfThread(n); ok {
+				if _, err := e.moveThread(p, text); err != nil {
+					e.Mux().Say(4000, "weaver: "+n+": "+err.Error())
+				}
+			}
+		}
+		e.PushStatus()
+		fmt.Println("clear-multi+reload-sync(" + q + " _rows)+" + back)
 		return nil
 	}
 	p, ok := e.paneOfThread(m[2])
@@ -181,11 +206,22 @@ func (e *Env) paneOfThread(which string) (mux.PaneID, bool) {
 	if err != nil {
 		return "", false
 	}
-	fs, _ := filepath.Glob(e.StateDir + "/" + e.SKey + "_*.thread")
-	for _, f := range fs {
-		if th, err := store.ReadThread(f); err == nil && th.Num == n {
-			return mux.PaneID(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), e.SKey+"_"), ".thread")), true
+	for p, th := range e.liveThreads() {
+		if th.Num == n {
+			return p, true
 		}
 	}
 	return "", false
+}
+
+// liveThreads are this session's threads, by their agent's pane.
+func (e *Env) liveThreads() map[mux.PaneID]store.Thread {
+	ths := map[mux.PaneID]store.Thread{}
+	fs, _ := filepath.Glob(e.StateDir + "/" + e.SKey + "_*.thread")
+	for _, f := range fs {
+		if th, err := store.ReadThread(f); err == nil {
+			ths[mux.PaneID(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), e.SKey+"_"), ".thread"))] = th
+		}
+	}
+	return ths
 }

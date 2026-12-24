@@ -255,9 +255,9 @@ func cardRoom(items, cols, lines int) string {
 
 // The board's sections, each under its heading: what needs you, pinned on
 // top across every repository (needs you, then done and not yet looked at:
-// what alt+1 visits, in its order); then a section per repository, its
-// project, named for it; then REVIEWS, threads at work or at rest that are
-// read-only or filed there (store.Thread.UnderReviews); then the threads
+// what alt+1 visits, in its order); then a section per group you filed
+// threads in (store.Thread.Filed), and per repository, its project, each
+// named for it; then REVIEWS, a group of its own place; then the threads
 // lost with their session, and those you put on hold. A section's key
 // names its items: its heading h<key>, the gap above it g<key>, its fold
 // row m<key>, and a project's stage sub-heading s<key>.<stage>.
@@ -267,6 +267,13 @@ const (
 	secLost    = "lost"
 	secHeld    = "held"
 )
+
+// groupKey is the section key of the group of that name, in any case: its
+// name's hash, since you may type anything.
+func groupKey(name string) string { return groupPrefix + pathKey(strings.ToLower(name)) }
+
+// groupPrefix starts a group's section key, as p does a project's.
+const groupPrefix = "u"
 
 // projectKey is the section key of repository repo's project: its name,
 // in characters an fzf action and the shell pass as they are.
@@ -279,7 +286,7 @@ func projectKey(repo string) string {
 	}, repo)
 }
 
-// pathKey is a short key of path p, for a section's key: its FNV-32a
+// pathKey is a short key of p, a path or a name, for a section's key: its FNV-32a
 // hash.
 func pathKey(p string) string {
 	h := fnv.New32a()
@@ -312,10 +319,10 @@ func wipLimit() int {
 func overWIP(n int) bool { return wipLimit() > 0 && n > wipLimit() }
 
 // boardRow is a row of the board: in section sec, ordered there by key;
-// its repository's name, folder (git.Where.Home), and where that is
+// the group it is in (in a group's section), else its repository's name, folder (git.Where.Home), and where that is
 // (place: its parent, tildified) when another repository has its name.
 type boardRow struct {
-	sec, repo, home, place                   string
+	sec, group, repo, home, place            string
 	key, pane, tab, glyph, name, fact, where string
 	age, label, root, num                    string
 	since                                    int64
@@ -343,21 +350,22 @@ var (
 
 // section is one of the board's sections: its key, heading and rows (as
 // indexes, in order), and its fold, how many of them show before the rest
-// fold into a row of their own (-1: none fold); a project's, its
-// repository's name, and where it is when another has that name.
+// fold into a row of their own (-1: none fold); its name, a group's or a
+// project's repository's, and where that is when another has that name.
 type section struct {
-	key, head, repo, place string
+	key, head, name, place string
 	rows                   []int
 	fold                   int
 	working                int
 	latest                 int64
-	stages                 [stageCount]int // a project's rows in each stage
+	stages                 [stageCount]int // a group's or a project's rows in each stage
 }
 
 // Where a section goes among the board's (section.rank): what needs you,
-// the projects, then reviews, lost and held.
+// your groups, the projects, then reviews, lost and held.
 const (
 	rankNeeds = iota
+	rankGroup
 	rankProject
 	rankReviews
 	rankLost
@@ -376,11 +384,15 @@ func (s *section) rank() int {
 	case secHeld:
 		return rankHeld
 	}
+	if strings.HasPrefix(s.key, groupPrefix) {
+		return rankGroup
+	}
 	return rankProject
 }
 
-// project: is s a repository's section?
-func (s *section) project() bool { return s.rank() == rankProject }
+// staged: do section s's rows go by stage, its old ones folded: a group's
+// and a project's?
+func (s *section) staged() bool { return s.rank() == rankGroup || s.rank() == rankProject }
 
 // subheads is how many stage sub-headings section s shows: one for each
 // stage its rows are in, none when they are all in one.
@@ -404,10 +416,10 @@ func (s *section) subhead(st stage, p palette) (id, text string) {
 }
 
 // sections are rows rs (in order) in their sections, in the board's order:
-// what needs you, the projects busiest first (the most at work, then the
-// latest to change), then reviews, lost and held. With fold (the board,
-// not its text), HELD's past its newest heldFold and a project's threads
-// idle past idleOld fold, two or more of them.
+// what needs you, your groups and then the projects, each busiest first (the
+// most at work, then the latest to change), then reviews, lost and held. With
+// fold (the board, not its text), HELD's past its newest heldFold and a
+// group's or a project's threads idle past idleOld fold, two or more of them.
 func sections(rs []boardRow, order []int, fold bool) []*section {
 	by := map[string]*section{}
 	var ss []*section
@@ -416,13 +428,14 @@ func sections(rs []boardRow, order []int, fold bool) []*section {
 		s := by[r.sec]
 		if s == nil {
 			head := map[string]string{secNeeds: "NEEDS YOU", secReviews: "REVIEWS", secLost: "LOST", secHeld: "HELD"}[r.sec]
+			name := cmp.Or(r.group, r.repo, "/")
 			if head == "" {
-				head = strings.ToUpper(cmp.Or(r.repo, "/"))
+				head = strings.ToUpper(name)
 				if r.place != "" {
 					head += " · " + r.place
 				}
 			}
-			s = &section{key: r.sec, head: head, repo: r.repo, place: r.place, fold: -1}
+			s = &section{key: r.sec, head: head, name: name, place: r.place, fold: -1}
 			by[r.sec] = s
 			ss = append(ss, s)
 		}
@@ -432,9 +445,9 @@ func sections(rs []boardRow, order []int, fold bool) []*section {
 		}
 		s.latest = max(s.latest, r.since)
 	}
-	// A project's rows by stage, each stage's in the order they came.
+	// A group's or a project's rows by stage, each stage's in the order they came.
 	for _, s := range ss {
-		if !s.project() {
+		if !s.staged() {
 			continue
 		}
 		slices.SortStableFunc(s.rows, func(i, j int) int { return cmp.Compare(rs[i].stage, rs[j].stage) })
@@ -462,7 +475,7 @@ func sections(rs []boardRow, order []int, fold bool) []*section {
 		switch {
 		case s.key == secHeld:
 			keep = min(keep, heldFold)
-		case s.project():
+		case s.staged():
 			// Its old threads are its last, idle's: latest first.
 			for _, i := range s.rows {
 				if rs[i].old {
@@ -506,7 +519,7 @@ func (s *section) foldRow(open bool, p palette) (mark, text, label string) {
 	if open {
 		mark, act = "-", " · ⏎ folds them again"
 	}
-	in := cmp.Or(s.repo, "/")
+	in := s.name
 	if s.place != "" {
 		in += " · " + s.place
 	}
@@ -701,7 +714,7 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 		}
 		name := a.Called()
 		// Its section is what it asks of you (session.Need), as the status
-		// line counts it, else its project; the glyph and fact say how.
+		// line counts it, else its group or project; the glyph and fact say how.
 		need := a.Need(now)
 		pr := prs[string(a.Pane)]
 		glyph, fact := stateCell(a, now, p), rowSignals(rowFact(a, now), a, now, pr, outdated(a, installed))
@@ -716,12 +729,14 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 		}
 		// In a project, its heading names the repository: the branch is
 		// what tells its rows apart.
-		sec, where := projectKey(w.Repo), w.Branch
+		sec, where, group := projectKey(w.Repo), w.Branch, ""
 		switch {
 		case need == session.NeedYou || need == session.NeedLook:
 			sec, where = secNeeds, w.Name()
-		case a.Review:
+		case a.Group == store.GroupReviews:
 			sec, where = secReviews, w.Name()
+		case a.Group != "":
+			sec, where, group = groupKey(a.Group), w.Name(), a.Group
 		}
 		st := stageIdle
 		switch {
@@ -731,7 +746,7 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 			st = stagePR
 		}
 		pn, _ := strconv.Atoi(string(a.Pane))
-		r := boardRow{sec: sec, repo: w.Repo, home: w.Home, key: fmt.Sprintf("%d%011d%08d", need, k, pn), pane: string(a.Pane), tab: string(a.Window), glyph: glyph,
+		r := boardRow{sec: sec, group: group, repo: w.Repo, home: w.Home, key: fmt.Sprintf("%d%011d%08d", need, k, pn), pane: string(a.Pane), tab: string(a.Window), glyph: glyph,
 			name: name, fact: fact, where: where, age: age(now - since), root: a.Root, since: since, stage: st,
 			working: need == session.NeedWait, old: need == session.NeedNothing && st == stageIdle && now-since > idleOld}
 		r.label = name + " · " + w.Name() + " · turn " + strconv.Itoa(a.Turn)
@@ -1273,6 +1288,12 @@ func (e *Env) boardHints() []choice {
 	switch kind, which := editing(); {
 	case kind == editRename:
 		items = []string{"⏎ SAVE", "esc CANCEL", "ctrl+u CLEAR"}
+	case kind == editMove:
+		items = []string{"⏎ FILE", "esc CANCEL", "ctrl+u CLEAR"}
+		// The groups there are, to file it in one of them.
+		if gs := e.groups(); len(gs) > 0 {
+			items = append(items, "· "+strings.ToUpper(strings.Join(gs, ", ")))
+		}
 	case kind == editHold:
 		items = []string{"⏎ HOLD", "esc CANCEL"}
 		// Said while you type, where the ghost would go.

@@ -53,14 +53,26 @@ type Thread struct {
 	// -n, its branch then), which Claude Code keeps as the conversation's
 	// title: no name of its agent's.
 	ConvName string `json:"conv_name,omitempty"`
-	// InReviews is whether its agent (wvr move), or you on the board (m),
-	// filed it under REVIEWS, its mode left as it is.
+	// Group is the heading its agent (wvr move), or you on the board (m),
+	// filed it under, its mode left as it is; empty for none.
+	Group string `json:"group,omitempty"`
+	// InReviews is Group's REVIEWS as weaver kept it before groups:
+	// ReadThread makes it one.
 	InReviews bool `json:"in_reviews,omitempty"`
 }
 
-// UnderReviews is whether the board lists it under REVIEWS: read-only
-// (Mode review), or filed there (InReviews).
-func (t Thread) UnderReviews() bool { return t.Mode == agent.ModeReview || t.InReviews }
+// GroupReviews is the group of threads that review someone else's work,
+// the board's REVIEWS.
+const GroupReviews = "reviews"
+
+// Filed is the group the board lists it in, empty for its project's: the
+// one it is filed in, else REVIEWS for a read-only thread.
+func (t Thread) Filed() string {
+	if t.Group == "" && t.Mode == agent.ModeReview {
+		return GroupReviews
+	}
+	return t.Group
+}
 
 // ReviewDir is the worktree the thread's review shows while its agent works
 // in root. That is root, unless root is in a main checkout, which gives the
@@ -200,6 +212,9 @@ func Read(f string, v any) error {
 func ReadThread(f string) (Thread, error) {
 	var t Thread
 	err := Read(f, &t)
+	if t.InReviews {
+		t.Group, t.InReviews = GroupReviews, false
+	}
 	return t, err
 }
 

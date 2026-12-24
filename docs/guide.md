@@ -315,16 +315,18 @@ Agents are grouped under these headings:
   recently active. A single
   repository has its heading too, and two of one name (`~/code/api`,
   `~/work/api`) have one each, saying where each is (`API · ~/work`);
+- **your groups**, above the repositories: threads you filed together under a
+  name you typed (`m` on the board, or `wvr move [PANE] NAME`), whatever their
+  repository, laid out as a repository's are. A group is there while a thread
+  is in it, and a thread held or lost comes back to its group;
 - **REVIEWS**: reviews running a turn or at rest, since you watch them
   less closely: read-only threads (reviews and investigations), and
   threads filed there, which work as before. A thread's agent files its
   thread there once it knows it reviews someone else's work (`wvr move
   reviews`), and back under its repository when the conversation moves on
-  to other work (`wvr move project`). `m` on the board, or `wvr move [PANE]`
-  from a shell, moves a thread between REVIEWS and its repository and says
-  where it is filed now; a read-only thread stays under REVIEWS. One that
-  needs you, or has finished and you haven't looked yet, is under NEEDS
-  YOU;
+  to other work (`wvr move project`). A read-only thread stays there unless
+  you file it in a group of your own. One that needs you, or has finished and
+  you haven't looked yet, is under NEEDS YOU;
 - **LOST**: threads whose session went, and that weaver hasn't brought back
   ([Keeping threads](#keeping-threads));
 - **HELD**: threads you put on hold, each with what's next
@@ -366,7 +368,7 @@ its agent again on its conversation, `x` closes the thread.
 | `h` | Hold the thread: say what's next, and it waits under HELD ([Putting a thread on hold](#putting-a-thread-on-hold)) |
 | `r` | Rename the thread ([Renaming a thread](#renaming-a-thread)) |
 | `R` | Restart its agent, resuming its conversation ([Restarting an agent](#restarting-an-agent)) |
-| `m` | File the thread under REVIEWS, or back under its repository; it says where the thread is filed now |
+| `m` | File the thread, or every one marked with `space`, in a group: type its name, `reviews` for REVIEWS, or nothing for its repository. The hints list the groups there are |
 | `a` | Adopt the agent, if you started it by hand; elsewhere, pick a conversation to resume as a thread ([Adopting](#adopting-a-conversation)) |
 | `v`, `e`, `ctrl+e` | Jump to the thread and open its review |
 | `s` | Swap the card for the agent's screen, and back |

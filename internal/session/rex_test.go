@@ -105,10 +105,9 @@ func countRex(t *testing.T) func() int {
 	}
 }
 
-// A thread filed under REVIEWS (in_reviews), not read-only, is a row under
-// REVIEWS (Row.Review), whether its agent has reported (a state) or not
+// A thread filed in a group is a row in it (Row.Group), whether its agent has reported (a state) or not
 // yet (its record alone).
-func TestRowsFiledUnderReviews(t *testing.T) {
+func TestRowsFiledInGroup(t *testing.T) {
 	rextest.Server(t, rex.Bin())
 	e := &Env{StateDir: t.TempDir() + "/state"}
 	if err := os.MkdirAll(e.StateDir, 0o755); err != nil {
@@ -128,7 +127,7 @@ func TestRowsFiledUnderReviews(t *testing.T) {
 		}
 		n, _ := strconv.Atoi(string(p))
 		pane := jsonx.Int(n)
-		if err := store.Write(e.PaneFile(p, "thread"), store.Thread{Num: num, Name: "t", Pane: &pane, Created: now, InReviews: true}); err != nil {
+		if err := store.Write(e.PaneFile(p, "thread"), store.Thread{Num: num, Name: "t", Pane: &pane, Created: now, Group: "launch"}); err != nil {
 			t.Fatal(err)
 		}
 		if reported {
@@ -140,12 +139,12 @@ func TestRowsFiledUnderReviews(t *testing.T) {
 
 	rows, _ := e.AgentRows()
 
-	review := map[int]bool{}
+	group := map[int]string{}
 	for _, r := range rows {
-		review[r.Tnum] = r.Review
+		group[r.Tnum] = r.Group
 	}
-	if len(rows) != 2 || !review[1] || !review[2] {
-		t.Errorf("%d rows, under REVIEWS by thread %v; want 2, both (1 reported, 2 not yet)", len(rows), review)
+	if len(rows) != 2 || group[1] != "launch" || group[2] != "launch" {
+		t.Errorf("%d rows, in groups by thread %v; want 2, both in launch (1 reported, 2 not yet)", len(rows), group)
 	}
 }
 
