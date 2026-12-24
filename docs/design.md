@@ -93,7 +93,8 @@ A new SessionStart can.
 The agent's pane takes the thread from `$STATE_DIR/new/<skey>_<token>/`:
 it moves `thread.json` to `<skey>_<its pane>.thread`, deletes `task` (read
 first, which claims it), removes the directory, then execs the agent with the
-task as its prompt. A thread restored
+task as its prompt. One no pane took within two minutes, everything having
+stopped, becomes a lost thread that starts with that prompt. A thread restored
 after its session went leaves `resume` (the session id) there instead of
 `task`. Its pane uses `claude --resume <session_id>` or `codex resume <session_id>`
 and starts afresh when the ID is unknown. A thread closed
@@ -475,7 +476,8 @@ branch against what the pull request merges into (its record's `base`).
   `--no-focus`'s behaviour while the form closes, and says how it went,
   Worktrunk's and git's words going to `$STATE_DIR/behind.log`; a task it
   could not make a thread of is kept there whole, with why, and its
-  message names the file), 130
+  message names the file; one cut short, everything having stopped, is made
+  as weaver starts again), 130
   cancelled (nothing made), 1 error (one line on stderr). `--from` starts in
   that agent's repository. Outside weaver's session it starts the thread in
   weaver's (`toWeaverSession`), from the directory it runs in, as `wvr

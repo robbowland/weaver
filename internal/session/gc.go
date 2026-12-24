@@ -20,6 +20,7 @@ import (
 // It also removes old files and dead sockets.
 func (e *Env) GC() {
 	e.gcAgents()
+	e.gcOpening()
 	e.gcFiles()
 	rex.Prune(e.RexDir())
 }
@@ -59,6 +60,31 @@ func (e *Env) gcAgents() {
 	for _, f := range paneFiles(e.StateDir, "thread") {
 		if !files.Exists(strings.TrimSuffix(f, ".thread") + ".json") {
 			e.Retire(f) // its agent never reported
+		}
+	}
+}
+
+// gcOpening is GC's threads whose pane never came to take them from their
+// meeting place, everything having stopped as they opened: lost, each to
+// start with its first prompt. One that was being resumed or restarted has
+// its record still.
+func (e *Env) gcOpening() {
+	tasks, _ := filepath.Glob(e.StateDir + "/new/*_*/task")
+	for _, task := range tasks {
+		st, err := os.Lstat(task)
+		if err != nil || time.Since(st.ModTime()) < startWait*time.Second {
+			continue
+		}
+		d := filepath.Dir(task)
+		th, err := store.ReadThread(d + "/thread.json")
+		if err != nil {
+			continue
+		}
+		_ = os.MkdirAll(th.Dir(e.StateDir), 0o755)
+		_ = os.Rename(d+"/context", th.ContextFile(e.StateDir)) // when it has one
+		skey := filepath.Base(d)[:strings.LastIndexByte(filepath.Base(d), '_')]
+		if e.keepLost(skey, agent.Record{}, th) && os.Rename(task, th.PromptFile(e.StateDir)) == nil {
+			os.RemoveAll(d)
 		}
 	}
 }

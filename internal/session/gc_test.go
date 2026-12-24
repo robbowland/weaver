@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net"
 	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -72,6 +74,46 @@ func TestGCKeepsHeldThreads(t *testing.T) {
 		if _, err := os.Stat(e.LostDir + "/" + name); (err == nil) != want {
 			t.Errorf("%s kept: %v, want %v", name, err == nil, want)
 		}
+	}
+}
+
+// A thread that was still opening when everything stopped is lost, with its
+// first prompt and context to start with; one opening now is left alone, as
+// is one that was being resumed, whose record is elsewhere.
+func TestGCKeepsThreadsNeverOpened(t *testing.T) {
+	dir := t.TempDir()
+	e := &Env{StateDir: dir, LostDir: dir + "/lost"}
+	th := store.Thread{ID: store.NewThreadID(), Num: 3, Task: "say hello", Worktree: dir}
+	old := time.Now().Add(-time.Hour)
+	for f, at := range map[string]time.Time{"rex-my_demo_11/task": old, "rex-s_12/task": time.Now(), "rex-s_13/resume": old} {
+		d := dir + "/new/" + filepath.Dir(f)
+		rec := store.Thread{ID: store.NewThreadID()}
+		if at.Equal(old) && filepath.Base(f) == "task" {
+			rec = th
+		}
+		if err := store.Write(d+"/thread.json", rec); err != nil {
+			t.Fatal(err)
+		}
+		for name, text := range map[string]string{filepath.Base(f): "say hello, in full", "context": "o/r#45"} {
+			if err := os.WriteFile(d+"/"+name, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_ = os.Chtimes(d+"/"+name, at, at)
+		}
+	}
+	e.gcOpening()
+	rows := e.LostRows()
+	if len(rows) != 1 || rows[0].Num != "3" || rows[0].Skey != "rex-my_demo" || rows[0].Task != "say hello" {
+		t.Errorf("lost: %+v, want the one never opened", rows)
+	}
+	for f, want := range map[string]string{th.PromptFile(dir): "say hello, in full", th.ContextFile(dir): "o/r#45"} {
+		if b, err := os.ReadFile(f); string(b) != want {
+			t.Errorf("%s: %q (%v), want %q", filepath.Base(f), b, err, want)
+		}
+	}
+	left, _ := filepath.Glob(dir + "/new/*")
+	if want := []string{dir + "/new/rex-s_12", dir + "/new/rex-s_13"}; !slices.Equal(left, want) {
+		t.Errorf("opening still: %v, want %v", left, want)
 	}
 }
 

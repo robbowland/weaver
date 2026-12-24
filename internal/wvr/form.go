@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -707,9 +708,17 @@ func (e *Env) startBehind(task string, fm form) error {
 	if err := store.Write(f, behindJob{Task: task, Form: fm}); err != nil {
 		return err
 	}
-	lg, err := os.OpenFile(e.behindLog(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	err := e.runBehind(f)
 	if err != nil {
 		os.Remove(f)
+	}
+	return err
+}
+
+// runBehind makes job f's thread in a process of its own.
+func (e *Env) runBehind(f string) error {
+	lg, err := os.OpenFile(e.behindLog(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
 		return err
 	}
 	defer func() { _ = lg.Close() }()
@@ -717,11 +726,35 @@ func (e *Env) startBehind(task string, fm form) error {
 	c.Stdout, c.Stderr = lg, lg
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Start(); err != nil {
-		os.Remove(f)
 		return err
 	}
 	bestEffort(c.Process.Release())
 	return nil
+}
+
+// behindAgain makes the threads whose making in the background was cut
+// short, everything having stopped. One that got as far as a record is a
+// thread already, lost or open.
+func (e *Env) behindAgain() {
+	records, err := e.ThreadRecords()
+	if err != nil {
+		return
+	}
+	jobs, _ := filepath.Glob(e.StateDir + "/behind.*.*[0-9]")
+	for _, f := range jobs {
+		var j behindJob
+		st, err := os.Stat(f)
+		if err != nil || store.Read(f, &j) != nil {
+			continue
+		}
+		if slices.ContainsFunc(records, func(r session.ThreadRecord) bool {
+			return r.Thread.Task == j.Task && int64(r.Thread.Created) >= st.ModTime().Unix()
+		}) {
+			os.Remove(f)
+			continue
+		}
+		bestEffort(e.runBehind(f))
+	}
 }
 
 // Behind is `wvr _behind FILE`: the thread the form started in the
@@ -731,6 +764,14 @@ func (e *Env) startBehind(task string, fm form) error {
 // form that had it has gone.
 func (e *Env) Behind(args []string) error {
 	f := arg(args, 0)
+	release, err := store.TryLock(f, 0)
+	if err != nil {
+		return nil // being made
+	}
+	defer func() {
+		os.Remove(f + ".lock")
+		release()
+	}()
 	var j behindJob
 	if err := store.Read(f, &j); err != nil {
 		os.Remove(f)

@@ -729,7 +729,7 @@ func (e *Env) launchAgain(th store.Thread, st agent.Record, sid string) adapter.
 	if err != nil || st.Turn > 0 || a.Saved == nil || a.Saved(a.Dir(*cmp.Or(th.Profile, new(""))), sid) {
 		return resume
 	}
-	return adapter.Launch{SessionID: sid, Name: th.ConvName, Task: string(first), Context: resume.Context}
+	return adapter.Launch{SessionID: sid, Name: cmp.Or(th.ConvName, th.Name), Task: string(first), Context: resume.Context}
 }
 
 func agentLaunch(th store.Thread, in adapter.Launch) (adapter.Invocation, error) {

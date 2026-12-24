@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/robbowland/weaver/internal/agent"
+	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/items"
 	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
@@ -95,6 +96,46 @@ func TestNewOutsideTheSession(t *testing.T) {
 	e = &Env{&session.Env{StateDir: e.StateDir, SockDir: e.SockDir, ClaudeDir: e.ClaudeDir, Self: e.Self}}
 	if err := e.New([]string{"--here", "--no-focus", "say hello"}); err == nil || !strings.Contains(err.Error(), "no Rex session demo of weaver's is running") {
 		t.Errorf("wvr new with weaver's not running: %v, want it said", err)
+	}
+}
+
+// A thread being made in the background when everything stopped is made as
+// weaver starts again, once: not while its making runs on, nor when it has a
+// record already.
+func TestBehindAgain(t *testing.T) {
+	dir := t.TempDir()
+	e := &Env{&session.Env{StateDir: dir + "/state", LostDir: dir + "/lost", SKey: "rex-w", Self: dir + "/wvr"}}
+	put(t, e.Self, "#!/bin/sh\necho \"$@\" >> "+dir+"/ran\n")
+	if err := os.Chmod(e.Self, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cut, made := e.StateDir+"/behind.1.1", e.StateDir+"/behind.1.2"
+	for f, task := range map[string]string{cut: "say hello", made: "say goodbye"} {
+		if err := store.Write(f, behindJob{Task: task}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Write(e.ThreadFile("5"), store.Thread{Num: 1, Task: "say goodbye", Created: time.Now().Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := store.TryLock(cut, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Behind([]string{cut}); err != nil || !files.Exists(cut) {
+		t.Errorf("made while its making runs on: %v", err)
+	}
+	unlock()
+	e.behindAgain()
+	var ran []byte
+	for range 100 {
+		if ran, _ = os.ReadFile(dir + "/ran"); len(ran) > 0 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if want := "_behind " + cut + "\n"; string(ran) != want || files.Exists(made) {
+		t.Errorf("ran %q, want %q; the job of the thread made is there: %v", ran, want, files.Exists(made))
 	}
 }
 

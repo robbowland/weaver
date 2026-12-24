@@ -138,11 +138,11 @@ func loadsWeaver(init string) bool {
 }
 
 // Boot is `wvr _boot SOCKET`: what the weaver session needs as it starts,
-// behind its home board (whose fzf listens on SOCKET): old states swept, the
-// threads it lost back (unless WEAVER_RESTORE=0), the counts and the
-// threads' labels, whose push reloads the board, and the worktrees
-// weaver made that are done with. A message says which threads and
-// worktrees did not go as they should.
+// behind its home board (whose fzf listens on SOCKET): old states swept,
+// the threads it lost, or was making, back (unless WEAVER_RESTORE=0), the
+// counts and the threads' labels, whose push reloads the board, and the
+// worktrees weaver made that are done with. A message says which threads
+// and worktrees did not go as they should.
 func (e *Env) Boot(sock string) {
 	e.GC()
 	var said []string
@@ -150,6 +150,7 @@ func (e *Env) Boot(sock string) {
 		if n := e.ResumeSession(); n > 0 {
 			said = append(said, fmt.Sprintf("%d thread%s did not come back (see hook.log): wvr resume --all tries again", n, plural(n)))
 		}
+		e.behindAgain()
 	}
 	for range 20 {
 		if st, err := os.Stat(sock); err == nil && st.Mode()&os.ModeSocket != 0 {
