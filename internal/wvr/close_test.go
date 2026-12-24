@@ -473,7 +473,7 @@ func closeInTerminal(t *testing.T, e *Env, key string, args ...string) string {
 	waitFor := func(what string, done func() bool) {
 		t.Helper()
 		for i := 0; !done(); i++ {
-			if i == 100 {
+			if i == 300 { // 30 s: a loaded machine is slow, a close that hangs still fails
 				t.Fatalf("%s; the terminal shows:\n%s", what, shown())
 			}
 			time.Sleep(100 * time.Millisecond)

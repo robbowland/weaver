@@ -52,6 +52,7 @@ ok() {
 	else
 		echo "FAIL $1: got [$2] want [$3]"
 		fail=$((fail + 1))
+		return 1
 	fi
 }
 done_suite() {
