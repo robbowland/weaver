@@ -1,0 +1,2 @@
+# This folder turns on Rob's rules for `jig check`, which reads them from the installed jig. It is tracked so that every
+# worktree has it.
