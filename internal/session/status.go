@@ -75,16 +75,6 @@ func (e *Env) pushStatus(labels bool) {
 			}
 		}
 	}
-	// The views (GITHUB, LINEAR) show the threads of their items too:
-	// <skey>.view.NAME.PID.sock.
-	views, _ := filepath.Glob(e.SockDir + "/" + e.SKey + ".view.*.*.sock")
-	for _, s := range views {
-		name, _, _ := strings.Cut(strings.TrimPrefix(filepath.Base(s), e.SKey+".view."), ".")
-		if !FzfPost(s, "transform("+q+" _items "+name+" refresh)") {
-			os.Remove(s)
-			os.Remove(s + ".rows")
-		}
-	}
 	if labels && e.Session != "" {
 		rows, _ := e.AgentRows()
 		e.threadTabLabels(rows)

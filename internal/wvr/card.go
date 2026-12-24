@@ -543,7 +543,7 @@ func (e *Env) lostCard(target, title string) string {
 }
 
 // View is the preview's next view, as fzf actions (`wvr _view screen`,
-// s or tab: card, screen, card; `wvr _view help`, ?: the keys, and back).
+// s: card, screen, card; `wvr _view help`, ?: the keys, and back).
 func View(what string) string {
 	base := sockBase()
 	if base == "" {

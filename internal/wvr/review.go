@@ -109,7 +109,7 @@ func (e *Env) agentWhere(p mux.PaneID) (root string, known bool) {
 // Review is `wvr review [--full] [PANE]` (alt+v, v on the board): go to the
 // review panel of the focused agent (or PANE's), or open one on its left in
 // the worktree it is in; in a pane that is no agent's, a panel beside it in
-// its directory; on home's board or in a view, none: a message says to use
+// its directory; on home's board, none: a message says to use
 // the board's v. --full: the panel fills the window.
 func (e *Env) Review(args []string) error {
 	full, target := false, mux.PaneID("")
@@ -138,7 +138,7 @@ func (e *Env) Review(args []string) error {
 			return errors.New("cannot find the focused pane")
 		}
 	}
-	// Home's board and a view are lists, no agent's: a panel there would
+	// Home's board is a list, no agent's: a panel there would
 	// split into the list's window. Which thread's review is the board's v.
 	if e.onList(panes, target) {
 		e.Mux().Say(4000, "weaver: alt+v opens a thread's review: on the board, use v")

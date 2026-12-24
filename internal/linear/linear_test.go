@@ -54,11 +54,11 @@ func TestGet(t *testing.T) {
 			return `{"data":{"issue":null}}`
 		}
 		return `{"data":{"issue":{"identifier":"ENG-42","title":"Greet by name","description":"Say hello.","url":"u","branchName":"amy/eng-42-greet",
-			"state":{"name":"Todo"},"creator":{"name":"Amy","displayName":"amy"},
+			"creator":{"name":"Amy","displayName":"amy"},
 			"comments":{"nodes":[{"body":"Soon?","user":{"name":"Bob","displayName":"bob"}},{"body":"Linked.","user":null}]}}}}`
 	})
 	want := Issue{Identifier: "ENG-42", Title: "Greet by name", Description: "Say hello.", URL: "u", BranchName: "amy/eng-42-greet",
-		State: "Todo", Creator: "Amy", Comments: []Comment{{Author: "bob", Body: "Soon?"}, {Body: "Linked."}}}
+		Creator: "Amy", Comments: []Comment{{Author: "bob", Body: "Soon?"}, {Body: "Linked."}}}
 	if got, err := Get("ENG-42"); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("Get: %+v, %v; want %+v", got, err, want)
 	}

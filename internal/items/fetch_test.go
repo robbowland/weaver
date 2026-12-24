@@ -22,7 +22,7 @@ func fakeGH(t *testing.T, threads bool) {
 	}
 	script := `#!/bin/sh
 case "$1 $2" in
-"pr view") echo '{"number":45,"title":"Add a flag","body":"Adds --name.","url":"u","author":{"login":"alice"},"state":"OPEN","headRefName":"add-flag","baseRefName":"main","isCrossRepository":false,"comments":[]}' ;;
+"pr view") echo '{"number":45,"title":"Add a flag","body":"Adds --name.","url":"u","author":{"login":"alice"},"headRefName":"add-flag","baseRefName":"main","isCrossRepository":false,"comments":[]}' ;;
 "api graphql")
 	case "$*" in
 	*'{repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads('*) ` + answer + ` ;;

@@ -95,7 +95,7 @@ func ghNotes(cs []ghComment) []Note {
 
 func fetchPR(r GitHubRef) (Item, error) {
 	out, err := github.Gh("pr", "view", strconv.Itoa(r.Num), "-R", r.Repo, "--json",
-		"number,title,body,url,author,state,headRefName,baseRefName,isCrossRepository,comments")
+		"number,title,body,url,author,headRefName,baseRefName,isCrossRepository,comments")
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +103,6 @@ func fetchPR(r GitHubRef) (Item, error) {
 		Title             string `json:"title"`
 		Body              string `json:"body"`
 		URL               string `json:"url"`
-		State             string `json:"state"`
 		HeadRefName       string `json:"headRefName"`
 		BaseRefName       string `json:"baseRefName"`
 		IsCrossRepository bool   `json:"isCrossRepository"`
@@ -116,7 +115,7 @@ func fetchPR(r GitHubRef) (Item, error) {
 		return nil, fmt.Errorf("gh: %v", err)
 	}
 	it := PullRequest{Repo: r.Repo, Num: r.Num, Head: p.HeadRefName, Base: p.BaseRefName, Fork: p.IsCrossRepository,
-		Text: Text{Title: p.Title, Body: p.Body, URL: p.URL, State: p.State, Author: p.Author.Login, Comments: ghNotes(p.Comments)}}
+		Text: Text{Title: p.Title, Body: p.Body, URL: p.URL, Author: p.Author.Login, Comments: ghNotes(p.Comments)}}
 	// Review comments are in threads, which gh pr view leaves out: the
 	// unresolved ones, as the author has yet to answer them.
 	owner, name, _ := strings.Cut(r.Repo, "/")
@@ -184,7 +183,7 @@ func reviewThreads(owner, name string, n int) ([]Note, error) {
 
 func fetchIssue(r GitHubRef) (Item, error) {
 	out, err := github.Gh("issue", "view", strconv.Itoa(r.Num), "-R", r.Repo, "--json",
-		"number,title,body,url,author,state,comments")
+		"number,title,body,url,author,comments")
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +191,6 @@ func fetchIssue(r GitHubRef) (Item, error) {
 		Title  string `json:"title"`
 		Body   string `json:"body"`
 		URL    string `json:"url"`
-		State  string `json:"state"`
 		Author struct {
 			Login string `json:"login"`
 		} `json:"author"`
@@ -202,7 +200,7 @@ func fetchIssue(r GitHubRef) (Item, error) {
 		return nil, fmt.Errorf("gh: %v", err)
 	}
 	return GitHubIssue{Repo: r.Repo, Num: r.Num, Text: Text{Title: p.Title, Body: p.Body, URL: p.URL,
-		State: p.State, Author: p.Author.Login, Comments: ghNotes(p.Comments)}}, nil
+		Author: p.Author.Login, Comments: ghNotes(p.Comments)}}, nil
 }
 
 func fetchLinear(r LinearRef) (Item, error) {
@@ -211,7 +209,7 @@ func fetchLinear(r LinearRef) (Item, error) {
 		return nil, err
 	}
 	it := LinearIssue{ID: p.Identifier, Branch: p.BranchName, Text: Text{Title: p.Title, URL: p.URL, Body: p.Description,
-		State: p.State, Author: p.Creator}}
+		Author: p.Creator}}
 	if it.ID == "" {
 		it.ID = r.ID
 	}

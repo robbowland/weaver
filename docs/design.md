@@ -683,7 +683,7 @@ line (the search input takes its place, so nothing moves), the agents under a
 heading per section, sections apart by one blank line, fzf's footer with the keys
 that work now, then the card. The card goes beside the list when the pane can
 be 150 columns wide (74 of them), else below it, where it gets what the list
-leaves: under 6 lines it is hidden, and `s`, `tab` or `?` show it over the
+leaves: under 6 lines it is hidden, and `s` or `?` show it over the
 list. When even the list would not fit, the gaps between sections go first, so
 a heading never shows without its rows. With no agents, the board says how
 to start one, with nothing to select.
@@ -891,11 +891,13 @@ to get back) and changes one thing at a time:
 Whatever shows a key is its button, and every mouse action has its key.
 
 - **Footers:** each is a list of hints (`choice`: key, what it does), drawn by
-  `hintLine`. fzf's `click-footer` runs `wvr _click board`, `_click pick` or
-  `_items NAME click`, which finds the hint at `$FZF_CLICK_FOOTER_COLUMN` in the
+  `hintLine`. fzf's `click-footer` runs `wvr _click board` or
+  `_click pick`, which finds the hint at `$FZF_CLICK_FOOTER_COLUMN` in the
   same list (`hintAt`) and prints its action (`hintAct`): `trigger(<its fzf
   key>)`, `^q` as `wvr _popup quit` (ctrl+q: at once, or its card), nothing for
-  `1-9` and `↑↓`. ### Resume card
+  `1-9` and `↑↓`.
+
+### Card
 
 `wvr _preview PANE LABEL`: the label in bold, then the state and its age,
 then aligned fields (asked, waits, background, said, review, tasks,
@@ -905,7 +907,7 @@ subagents, files, git), each wrapped under itself, at most a few lines.
 panel](#review-panel)), absent for none. `git` is the worktree's
 `git status` in one line: branch, ahead/behind, changed and new files. A
 thread whose agent has not reported shows its record (task, worktree).
-`s`/`tab` swap in the agent's screen (`Mux.Screen`) under
+`s` swaps in the agent's screen (`Mux.Screen`) under
 `screen · name · repo/branch · turn`, as many lines as fit; `?` the keys.
 
 ## The weaver session

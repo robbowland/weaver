@@ -116,7 +116,6 @@ type Issue struct {
 	Description string
 	URL         string
 	BranchName  string
-	State       string
 	Creator     string
 	Comments    []Comment
 }
@@ -135,7 +134,6 @@ func Get(id string) (Issue, error) {
 		Issue *struct {
 			Identifier, Title, Description, URL, BranchName string
 
-			State    struct{ Name string }
 			Creator  *person
 			Comments struct {
 				Nodes []struct {
@@ -147,7 +145,6 @@ func Get(id string) (Issue, error) {
 	}
 	q := `query Issue($id: String!) { issue(id: $id) {
   identifier title description url branchName
-  state { name }
   creator { name displayName }
   comments(first: 50) { nodes { body user { name displayName } } }
 } }`
@@ -158,7 +155,7 @@ func Get(id string) (Issue, error) {
 		return Issue{}, fmt.Errorf("linear: no issue %s", id)
 	}
 	it := Issue{Identifier: d.Issue.Identifier, Title: d.Issue.Title, Description: d.Issue.Description, URL: d.Issue.URL,
-		BranchName: d.Issue.BranchName, State: d.Issue.State.Name}
+		BranchName: d.Issue.BranchName}
 	if d.Issue.Creator != nil {
 		it.Creator = d.Issue.Creator.Name
 	}

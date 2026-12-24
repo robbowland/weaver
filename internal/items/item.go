@@ -134,13 +134,12 @@ type Note struct {
 }
 
 // Text is what every work item has: its title and where it lives,
-// its text, who wrote it, its state, and the comments on it.
+// its text, who wrote it, and the comments on it.
 type Text struct {
 	Title    string `json:"title,omitempty"`
 	URL      string `json:"url,omitempty"`
 	Body     string `json:"body,omitempty"`
 	Author   string `json:"author,omitempty"`
-	State    string `json:"state,omitempty"`
 	Comments []Note `json:"comments,omitempty"`
 }
 
