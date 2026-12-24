@@ -1331,6 +1331,11 @@ can supersede an earlier one, and says so.
 - 2026-10-15: The weaver tmux config and the hooks' settings come from the
   binary's own files, so an install reaches a running session as `wvr`
   next attaches, and a package needs no files of its own beside the binary.
+- 2026-12-24: weaver no longer unpacks what it carries, superseding that part
+  of the entry above. Its Neovim plugin and tmux configuration had to be
+  files; since they went, one caller unpacked everything to read one file
+  back, which it now reads from the binary. What earlier versions unpacked
+  stays in `$XDG_DATA_HOME/weaver/runtime` until you delete it.
 
 - 2026-10-16: The command is `wvr` (Rob's call), short to type; the
   product, its repository, formula, tmux server and session, state and

@@ -673,8 +673,7 @@ Homebrew's, and Homebrew's again once you remove it.
 
 ### Files
 
-wvr unpacks the files it carries under `~/.local/share/weaver/runtime`. Its state,
-including agents' states and lost threads, lives under
+weaver's state, including agents' states and lost threads, lives under
 `~/.local/state/weaver`.
 
 ## Settings

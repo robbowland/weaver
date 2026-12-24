@@ -1211,7 +1211,4 @@ then wait for the agent that started them to close their window once
 nothing they owned is uncommitted, small commits of only the paths an agent
 changed, done reported as `git log --oneline <base>..HEAD`, and review
 comments read with tuicr's CLI. It names the rex skill for Rex's commands
-rather than repeat them; a skill loads when its description matches. Unpacking its
-files also removes what weaver kept beside them until it dropped its Neovim
-plugin: the plugin's copy (`$XDG_DATA_HOME/weaver/nvim`, which Neovim
-configs loaded) and the plugins it fetched for it (`weaver/plugins`).
+rather than repeat them; a skill loads when its description matches.

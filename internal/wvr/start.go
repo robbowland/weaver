@@ -8,10 +8,9 @@ import (
 	"strings"
 	"time"
 
+	weaver "github.com/robbowland/weaver"
 	"github.com/robbowland/weaver/internal/files"
-
 	"github.com/robbowland/weaver/internal/rex"
-	"github.com/robbowland/weaver/internal/setup"
 )
 
 // Start is `wvr [start [session]]` outside a session: weaver's Rex
@@ -80,11 +79,7 @@ func (e *Env) Start(name string) error {
 // rex/init.lua in the configuration directory): whether init.lua loads
 // it, and whether it was not already as written.
 func (e *Env) writeRexKeys() (loads, changed bool, err error) {
-	dir, err := setup.Runtime()
-	if err != nil {
-		return false, false, err
-	}
-	src, err := os.ReadFile(dir + "/config/rex.lua")
+	src, err := weaver.Files.ReadFile("config/rex.lua")
 	if err != nil {
 		return false, false, err
 	}

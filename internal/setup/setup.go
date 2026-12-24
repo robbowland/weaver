@@ -49,11 +49,6 @@ func Run(args []string, self string, out io.Writer) error {
 			return &cli.ExitError{Code: 2, Err: errors.New("usage: wvr setup [--dry-run] [--bin PATH]")}
 		}
 	}
-	if !dry {
-		if _, err := Runtime(); err != nil {
-			return err
-		}
-	}
 	ts := Timestamp()
 	// Each configuration's problem is said as it comes; the others go on.
 	var failed error

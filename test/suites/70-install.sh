@@ -40,7 +40,6 @@ cat >"$H/.claude/settings.json" <<'EOF'
 }
 EOF
 out=$(inst --configure)
-ok "...unpacks its files as it sets up" "$(ls "$H/.local/share/weaver/runtime"/*/config/rex.lua 2>/dev/null | wc -l | tr -d ' ')" "1"
 S=$H/.claude/settings.json
 ok "no stale weaver hook is left" \
 	"$(jq '[.. | objects | select(has("command")) | .command | select(test("^(\\S*/)?wvr "))] | length' "$S")" "0"

@@ -57,8 +57,6 @@ install_files() {
 	# old binary or the new one, never half of either.
 	(cd "$SRC" && go build -trimpath -o "$BIN/.wvr.new" ./cmd/wvr) || die "cannot build weaver"
 	mv -f "$BIN/.wvr.new" "$BIN/wvr"
-	# The binary carries its configs, and unpacks them under
-	# ~/.local/share/weaver/runtime when it first needs them.
 	say "installed $BIN/wvr"
 	case ":$PATH:" in
 	*":$BIN:"*) ;;
