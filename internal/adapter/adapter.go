@@ -25,6 +25,9 @@ type CLI struct {
 	Launch                 func(Launch) Invocation
 	Decode                 func([]byte) (Hook, bool)
 	Output                 func(event string, ring bool, notes string) string
+	// Saved reports whether conversation id is on disk under settings
+	// directory dir. Nil for a CLI weaver does not know this of.
+	Saved func(dir, id string) bool
 }
 
 // All is in preference order for a new thread with no explicit choice.
@@ -84,7 +87,9 @@ func (a CLI) Installed() bool {
 // a known ID opens an empty session, never the CLI's most recent one.
 type Launch struct {
 	Command, Name, Task, Context, Resume string
-	Mode                                 agent.Mode
+	// SessionID is the ID a new conversation gets, "" for one of its own.
+	SessionID string
+	Mode      agent.Mode
 }
 
 // Invocation includes the identity, if any, known before the first hook.

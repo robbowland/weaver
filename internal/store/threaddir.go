@@ -32,6 +32,10 @@ func NewThreadID() string {
 
 func (t Thread) ContextFile(stateDir string) string { return t.Dir(stateDir) + "/context" }
 
+// PromptFile is the prompt its agent first started with, empty for one
+// started with none.
+func (t Thread) PromptFile(stateDir string) string { return t.Dir(stateDir) + "/prompt" }
+
 // Context supplies the work item or review rule on start, resume and compaction.
 func (t Thread) Context(stateDir string) string {
 	b, err := os.ReadFile(t.ContextFile(stateDir))

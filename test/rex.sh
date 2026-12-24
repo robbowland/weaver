@@ -511,7 +511,7 @@ AG=$(num "$AGB")
 waitfor '[ -f "$AT/pid.${AGB#block:}" ]' 50
 APID=$(cat "$AT/pid.${AGB#block:}")
 jq -nc --argjson p "$AG" --argjson pid "$APID" --argjson now "$(date +%s)" \
-	'{pane: $p, agent: "claude", state: "idle", ts: $now, since: $now, seen: true, session_id: "conv-restart", pid: $pid}' >"$SD/rex-${S}_$AG.json"
+	'{pane: $p, agent: "claude", state: "idle", ts: $now, since: $now, seen: true, session_id: "conv-restart", turn: 1, pid: $pid}' >"$SD/rex-${S}_$AG.json"
 REX_SESSION=$SID wvr restart --force "$AG" >"$AT/restart-agent.out" 2>&1
 for _ in 1 2 3 4 5 6 7 8 9 10; do REX_SESSION=$SID wvr status >/dev/null 2>&1; sleep 0.1; done
 NB=$(head -n 1 "$SD/rex/n/$AG")

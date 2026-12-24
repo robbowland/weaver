@@ -632,7 +632,7 @@ func (e *Env) AgentPane(tok string) error {
 			st = *r
 		})
 		th.Agent = cmp.Or(th.Agent, st.Agent)
-		return e.resumeAgent(th, cmp.Or(st.SessionID, th.SessionID))
+		return e.startAgain(th, st, cmp.Or(st.SessionID, th.SessionID))
 	}
 
 	// Only a readable record establishes which CLI may receive the task
@@ -658,7 +658,7 @@ func (e *Env) AgentPane(tok string) error {
 			return err
 		}
 		th.SessionID, th.ConvName = start.SessionID, start.Name
-		if err := store.Write(e.ThreadFile(pane), th); err != nil {
+		if err := errors.Join(files.WriteAtomic(th.PromptFile(e.StateDir), task), store.Write(e.ThreadFile(pane), th)); err != nil {
 			return err
 		}
 		if os.Remove(d+"/task") != nil {
@@ -701,15 +701,29 @@ func (e *Env) AgentPane(tok string) error {
 	}
 	os.RemoveAll(d)
 	e.PushStatus() // the boards still list it as lost
-	return e.resumeAgent(th, sid)
+	return e.startAgain(th, st, sid)
 }
 
-func (e *Env) resumeAgent(th store.Thread, sid string) error {
-	start, err := agentLaunch(th, adapter.Launch{Resume: sid, Context: th.Context(e.StateDir)})
+// startAgain starts thread th's agent, whose state is st, again.
+func (e *Env) startAgain(th store.Thread, st agent.Record, sid string) error {
+	start, err := agentLaunch(th, e.launchAgain(th, st, sid))
 	if err != nil {
 		return err
 	}
 	return runAgent(start)
+}
+
+// launchAgain resumes conversation sid of thread th. One that has had no
+// turn, and that its CLI has not saved, starts as it first did: with its
+// first prompt, under the same ID.
+func (e *Env) launchAgain(th store.Thread, st agent.Record, sid string) adapter.Launch {
+	resume := adapter.Launch{Resume: sid, Context: th.Context(e.StateDir)}
+	a, _ := adapter.Lookup(agent.Recorded(th.Agent))
+	first, err := os.ReadFile(th.PromptFile(e.StateDir))
+	if err != nil || st.Turn > 0 || a.Saved == nil || a.Saved(a.Dir(*cmp.Or(th.Profile, new(""))), sid) {
+		return resume
+	}
+	return adapter.Launch{SessionID: sid, Name: th.ConvName, Task: string(first), Context: resume.Context}
 }
 
 func agentLaunch(th store.Thread, in adapter.Launch) (adapter.Invocation, error) {

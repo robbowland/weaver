@@ -28,7 +28,16 @@ func claude() CLI {
 		Launch:     launchClaude,
 		Decode:     decodeClaude,
 		Output:     claudeOutput,
+		Saved:      claudeSaved,
 	}
+}
+
+// claudeSaved: Claude Code writes a conversation down at its first prompt,
+// not as it starts, and one /clear begins at once. It cannot resume one it
+// has not written.
+func claudeSaved(dir, id string) bool {
+	fs, _ := filepath.Glob(filepath.Join(dir, "projects", "*", id+".jsonl"))
+	return len(fs) > 0
 }
 
 // Claude Code also reports inter-agent messages and task notifications
@@ -53,7 +62,7 @@ func launchClaude(in Launch) Invocation {
 	if in.Resume != "" {
 		return Invocation{Args: append(w, "--resume", in.Resume)}
 	}
-	sid := uuid()
+	sid := cmp.Or(in.SessionID, uuid())
 	if sid != "" {
 		w = append(w, "--session-id", sid)
 	}

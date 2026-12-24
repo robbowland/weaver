@@ -181,6 +181,55 @@ func TestEnterResumesTheExitedAgent(t *testing.T) {
 	}
 }
 
+// Claude Code saves a conversation at its first prompt. An agent that goes
+// before it starts again as it first did, never with --resume, which would
+// fail; from then on, it is resumed and never sent its first prompt again.
+func TestAgentWithNoTurnStartsAsItFirstDid(t *testing.T) {
+	profile := t.TempDir()
+	e := &Env{&session.Env{StateDir: t.TempDir(), MyPane: "5", SKey: "rex-test"}}
+	th := store.Thread{ID: store.NewThreadID(), Num: 1, Agent: agent.Claude, Cmd: e.StateDir + "/absent", Profile: &profile, Name: "12-fix-it"}
+	d := e.opening("new")
+	for f, s := range map[string]string{"/task": "Fix it", "/context": "o/r#12"} {
+		if err := files.WriteAtomic(d+f, []byte(s)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Write(d+"/thread.json", th); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.AgentPane("new"); err == nil || !strings.Contains(err.Error(), "/absent") {
+		t.Fatalf("did not reach its agent: %v", err)
+	}
+	th, err := store.ReadThread(e.ThreadFile("5"))
+	if err != nil || th.SessionID == "" {
+		t.Fatalf("its record: %+v (%v)", th, err)
+	}
+	st := agent.Record{Agent: agent.Claude, SessionID: th.SessionID}
+	again := adapter.Launch{SessionID: th.SessionID, Name: "12-fix-it", Task: "Fix it", Context: "o/r#12"}
+	resumed := adapter.Launch{Resume: th.SessionID, Context: "o/r#12"}
+	if got := e.launchAgain(th, st, th.SessionID); got != again {
+		t.Errorf("before its first turn: %+v, want %+v", got, again)
+	}
+	if err := files.WriteAtomic(profile+"/projects/-demo/another.jsonl", nil); err != nil {
+		t.Fatal(err)
+	}
+	other := adapter.Launch{Resume: "another", Context: "o/r#12"}
+	if got := e.launchAgain(th, st, "another"); got != other {
+		t.Errorf("moved by /clear or /resume to another: %+v, want %+v", got, other)
+	}
+	had := st
+	had.Turn = 1
+	if got := e.launchAgain(th, had, th.SessionID); got != resumed {
+		t.Errorf("after a turn: %+v, want %+v", got, resumed)
+	}
+	if err := files.WriteAtomic(profile+"/projects/-demo/"+th.SessionID+".jsonl", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.launchAgain(th, st, th.SessionID); got != resumed {
+		t.Errorf("saved by Claude Code: %+v, want %+v", got, resumed)
+	}
+}
+
 // An unreadable handoff proves neither the agent nor its review mode.
 // Never consume it or substitute another CLI.
 func TestAgentPaneKeepsUnreadableHandoff(t *testing.T) {
