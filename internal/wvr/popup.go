@@ -80,6 +80,11 @@ func (e *Env) popup(what string, z popupSize, dir string, args []string) error {
 func (e *Env) Popup(args []string) error {
 	switch arg(args, 0) {
 	case "new":
+		// The board's n: on a row with no agent (held, lost, a fold) the
+		// thread starts from no agent's repository.
+		if _, ok := e.parsePane(arg(args, 2)); !ok {
+			args = args[:1]
+		}
 		dir, _ := os.Getwd()
 		return e.formPopup(dir, args...)
 	case "close":
