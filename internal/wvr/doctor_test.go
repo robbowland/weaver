@@ -109,7 +109,7 @@ func TestRexKeysCheck(t *testing.T) {
 	}
 	c := e.rexKeysCheck()
 	fix, ok := c.remedy.(selfFix)
-	if c.ok || c.weight != needed || !ok || !strings.Contains(fix.text(), `require("weaver")`) {
+	if c.ok || c.weight != needed || !ok || !strings.Contains(fix.remedyText(), `require("weaver")`) {
 		t.Fatalf("init.lua without weaver: %+v", c)
 	}
 	if err := fix.do(); err != nil {

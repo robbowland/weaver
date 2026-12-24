@@ -47,8 +47,6 @@ const (
 // palette is the colours a list paints with: weaver's, or none (plain).
 type palette struct{ red, green, grey, dim, off string }
 
-var colours = palette{CRed, CGreen, CGrey, CDim, COff}
-
 // stateCell is row r's state cell, as the board paints it: by what it asks of you (session.Need), then how it is
 // quiet.
 func stateCell(r session.Row, now int64, p palette) string {

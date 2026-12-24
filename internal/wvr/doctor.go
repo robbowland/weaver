@@ -44,7 +44,7 @@ type check struct {
 // only you can make.
 //
 //sumtype:decl
-type remedy interface{ text() string }
+type remedy interface{ remedyText() string }
 
 type (
 	brewInstall struct{ formula string }
@@ -57,11 +57,11 @@ type (
 	byHand struct{ what string }
 )
 
-func (r brewInstall) text() string { return "brew install " + r.formula }
-func (r brewUpgrade) text() string { return "brew upgrade " + r.formula }
-func (r signIn) text() string      { return strings.Join(r.argv, " ") }
-func (r selfFix) text() string     { return r.command }
-func (r byHand) text() string      { return r.what }
+func (r brewInstall) remedyText() string { return "brew install " + r.formula }
+func (r brewUpgrade) remedyText() string { return "brew upgrade " + r.formula }
+func (r signIn) remedyText() string      { return strings.Join(r.argv, " ") }
+func (r selfFix) remedyText() string     { return r.command }
+func (r byHand) remedyText() string      { return r.what }
 
 var reVersion = regexp.MustCompile(`\d+(\.\d+)+`)
 
@@ -454,7 +454,7 @@ func (e *Env) Fix(out io.Writer) error {
 			if !ok {
 				continue
 			}
-			fmt.Fprintf(out, "\n%s is %s. Sign in now (%s)?\n", c.name, c.found, r.text())
+			fmt.Fprintf(out, "\n%s is %s. Sign in now (%s)?\n", c.name, c.found, r.remedyText())
 			t, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 			if err != nil {
 				continue
@@ -471,7 +471,7 @@ func (e *Env) Fix(out io.Writer) error {
 			s := exec.Command(argv[0], argv[1:]...)
 			s.Stdin, s.Stdout, s.Stderr = os.Stdin, os.Stdout, os.Stderr
 			if err := s.Run(); err != nil {
-				fmt.Fprintf(out, "wvr: %s: %v\n", r.text(), err)
+				fmt.Fprintf(out, "wvr: %s: %v\n", r.remedyText(), err)
 			}
 		}
 	}
@@ -505,7 +505,7 @@ func report(out io.Writer, cs []check) error {
 		}
 		line := fmt.Sprintf("%s %-19s %s", cell, c.name, dim(c.found))
 		if !c.ok && c.remedy != nil {
-			line += dim(" · ") + c.remedy.text()
+			line += dim(" · ") + c.remedy.remedyText()
 			switch c.remedy.(type) {
 			case brewInstall, brewUpgrade, selfFix, signIn:
 				fixable = true
