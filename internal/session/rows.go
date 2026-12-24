@@ -490,6 +490,12 @@ func (e *Env) keepLost(skey string, st agent.Record, th store.Thread) bool {
 	return e.writeLost(skey, st, th, 0, "")
 }
 
+// KeepLost saves lo, a conversation to resume as a thread, as a lost
+// thread, and returns its record's file.
+func (e *Env) KeepLost(lo store.Lost) (file string, ok bool) {
+	return e.lostFile(lo.SKey, lo.Thread, lo.State.SessionID), e.keepLost(lo.SKey, lo.State, lo.Thread)
+}
+
 func (e *Env) lostFile(skey string, th store.Thread, sid string) string {
 	return e.LostDir + "/" + skey + "_" + lostID(th, sid) + ".json"
 }

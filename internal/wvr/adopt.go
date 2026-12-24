@@ -121,8 +121,10 @@ const sidPrefix = 4
 
 // adoptPane makes the agent in pane p, which weaver follows but did not
 // start, a thread: its agent ends with its pane, between turns and with
-// nothing in the background (one process to a conversation), and its conversation resumes in a thread's
-// session of its own (resumeThread). Typed into the agent (`! wvr adopt`),
+// nothing in the background (one process to a conversation), and its
+// conversation resumes in a thread's session of its own. What would stop
+// that is found while the agent still runs; past it, the conversation is a
+// lost thread until it is resumed. Typed into the agent (`! wvr adopt`),
 // this runs in the pane that goes: the rest is done from outside it.
 func (e *Env) adoptPane(p mux.PaneID) (string, error) {
 	st, err := store.ReadState(e.StateFile(p))
@@ -136,17 +138,28 @@ func (e *Env) adoptPane(p mux.PaneID) (string, error) {
 		return "", fmt.Errorf("its agent has ended: `wvr adopt %s` resumes its conversation as a thread", cmp.Or(sid, "SESSION-ID"))
 	case sid == "":
 		return "", errors.New("its agent has not said which conversation it is in yet")
-	case st.State == agent.StateWorking || st.State == agent.StateNeedsYou:
-		return "", errors.New("its turn is under way: adopt it once it is done")
-	case st.Background > 0 || len(st.Subagents) > 0:
-		// Its pane goes, and what runs in it with it.
-		return "", errors.New("its background work is under way: adopt it once that is done")
 	}
 	if th, err := store.ReadThread(e.ThreadFile(p)); err == nil {
 		return "", fmt.Errorf("%s is thread %d already", cmp.Or(oneline.Line(th.Name), "it"), th.Num)
 	}
-	if _, err := e.findConversation(sid); err != nil {
-		return "", err // while its agent still runs
+	// As the board says it: Esc ends a turn, and no hook says so.
+	r, now, ok := e.RowOf(p)
+	switch {
+	case !ok:
+		return "", errors.New("cannot tell whether its turn is under way")
+	case r.MidTurn(now):
+		return "", errors.New("its turn is under way: adopt it once it is done")
+	case r.BackgroundWork():
+		// Its pane goes, and what runs in it with it.
+		return "", errors.New("its background work is under way: adopt it once that is done")
+	}
+	c, err := e.findConversation(sid)
+	if err != nil {
+		return "", err
+	}
+	lo := e.asThread(c)
+	if dir := lo.Dir(); !files.IsDir(dir) {
+		return "", fmt.Errorf("its directory %s is gone", tildify(dir))
 	}
 	if p == e.MyPane {
 		if err := e.outside("adopt", sid); err != nil {
@@ -160,8 +173,21 @@ func (e *Env) adoptPane(p mux.PaneID) (string, error) {
 	if !waitForAgentExit(pid, start) {
 		return "", fmt.Errorf("its agent (pid %s) is still running: adopt it once it has exited", pid)
 	}
+	lost, ok := e.KeepLost(lo)
+	if !ok {
+		return "", fmt.Errorf("could not save it as a thread: `wvr adopt %s` tries again", sid)
+	}
 	e.Forget(e.StateFile(p), pid)
-	return e.resumeThread(sid)
+	msg, err := e.threadRestore(lost, false)
+	e.PushStatusAndLabels()
+	return msg, err
+}
+
+// asThread is conversation c as a thread weaver has yet to open.
+func (e *Env) asThread(c conversation) store.Lost {
+	repo, _, _ := git.RepoOf(c.Start)
+	name := cmp.Or(items.Slugify(c.Title), c.Branch, "thread-"+time.Now().Format("150405"))
+	return c.lost(e.SKey, name, repo, time.Now().Unix())
 }
 
 func matchesSession(sid, which string) bool {
@@ -239,14 +265,12 @@ func (e *Env) resumeThread(which string) (string, error) {
 	if pid := session.ClaudeRunning(e.ClaudeDir)[c.ID]; pid != "" {
 		return "", fmt.Errorf("%s runs in Claude Code (pid %s) outside this session: /exit it there, then adopt it", cmp.Or(c.Title, c.ID), pid)
 	}
-	repo, _, _ := git.RepoOf(c.Start)
-	name := cmp.Or(items.Slugify(c.Title), c.Branch, "thread-"+time.Now().Format("150405"))
 	tok := token()
 	d := e.opening(tok)
 	if err := os.MkdirAll(d, 0o755); err != nil {
 		return "", fmt.Errorf("cannot create %s", d)
 	}
-	msg, err := e.threadReopen(tok, c.lost(e.SKey, name, repo, time.Now().Unix()), false)
+	msg, err := e.threadReopen(tok, e.asThread(c), false)
 	if err != nil {
 		os.RemoveAll(d)
 		return "", err

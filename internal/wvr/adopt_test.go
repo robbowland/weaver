@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/robbowland/weaver/internal/agent"
+	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
@@ -221,23 +222,45 @@ func checkListedTargets(t *testing.T, e *Env) {
 	}
 }
 
-// An agent is adopted only between turns and with nothing running in the
-// background: its pane closes, and what runs in it (a background command,
-// a subagent) would end with it.
-func TestAdoptRefusesWorkUnderWay(t *testing.T) {
-	e := &Env{&session.Env{StateDir: t.TempDir(), SKey: "rex-w"}}
-	for name, st := range map[string]agent.Record{
-		"working":            {State: agent.StateWorking},
-		"needing you":        {State: agent.StateNeedsYou},
-		"a background task":  {State: agent.StateDone, Background: 1},
-		"a subagent running": {State: agent.StateDone, Subagents: []agent.Subagent{{ID: "a"}}},
+// An agent is adopted only between turns, with nothing running in the
+// background and with a directory to resume in: its pane closes, and what
+// runs in it would end with it. One you stopped with Esc is between turns,
+// though its state file, which no hook wrote since, says it works.
+func TestAdoptRefusesBeforeItEndsTheAgent(t *testing.T) {
+	e, p, _, _ := closing(t)
+	e.ClaudeDir = t.TempDir()
+	if err := os.Remove(e.ThreadFile(p)); err != nil { // one weaver did not start
+		t.Fatal(err)
+	}
+	const sid = "aaaaaaaa-0000-4000-8000-000000000001"
+	was, _ := store.ReadState(e.StateFile(p))
+	put(t, e.ClaudeDir+"/projects/-gone-demo/"+sid+".jsonl",
+		`{"type":"user","cwd":"/gone/demo","sessionId":"`+sid+`","message":{"role":"user","content":"say hello"}}`)
+	for _, c := range []struct {
+		name string
+		st   agent.Record
+		esc  bool
+		want string
+	}{
+		{"working", agent.Record{State: agent.StateWorking}, false, "its turn is under way"},
+		{"needing you", agent.Record{State: agent.StateNeedsYou}, false, "its turn is under way"},
+		{"a background task", agent.Record{State: agent.StateDone, Background: 1}, false, "its background work is under way"},
+		{"stopped with esc, its directory gone", agent.Record{State: agent.StateWorking}, true, "its directory /gone/demo is gone"},
 	} {
-		st.SessionID = "aaaaaaaa-0000-4000-8000-000000000001"
-		if err := store.Write(e.StateFile("5"), st); err != nil {
+		c.st.Agent, c.st.Pane, c.st.Pid, c.st.SessionID, c.st.TS = agent.Claude, was.Pane, was.Pid, sid, time.Now().Add(-time.Minute).Unix()
+		if err := store.Write(e.StateFile(p), c.st); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.adoptPane("5"); err == nil || !strings.Contains(err.Error(), "under way") {
-			t.Errorf("%s: adopted (%v)", name, err)
+		if c.esc {
+			put(t, e.ClaudeDir+"/sessions/"+string(was.Pid)+".json", fmt.Sprintf(`{"pid":%s,"sessionId":%q,"status":"idle","statusUpdatedAt":%d}`,
+				was.Pid, sid, time.Now().Add(-30*time.Second).UnixMilli()))
 		}
+		if _, err := e.adoptPane(p); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		}
+	}
+	ps, err := e.Mux().Panes()
+	if _, live := session.PaneIn(ps, p); err != nil || !live || !files.Exists(e.StateFile(p)) {
+		t.Errorf("a refused agent's pane was closed: %v", err)
 	}
 }
