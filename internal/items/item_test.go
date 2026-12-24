@@ -145,3 +145,17 @@ func TestItemReadOnlyRule(t *testing.T) {
 		t.Errorf("a work thread's context:\n%s", w)
 	}
 }
+
+// A branch is named after what the task says, not the links in it.
+func TestSlugifyLinks(t *testing.T) {
+	for task, want := range map[string]string{
+		"Fix the login, see https://example.com/a?b=c please": "fix-the-login-see-please",
+		"https://example.com/thread/1\nAnswer this":           "answer-this",
+		"https://example.com/thread/1":                        "https-example-com-thread-1",
+		"Add a flag\nand document it":                         "add-a-flag",
+	} {
+		if got := Slugify(task); got != want {
+			t.Errorf("Slugify(%q) = %q, want %q", task, got, want)
+		}
+	}
+}

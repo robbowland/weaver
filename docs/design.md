@@ -264,8 +264,9 @@ name a thread), and weaver finds a thread by ids alone. Its first
 window holds its review panel and its agent, labelled by weaver
 (`threadTabLabels`); its helpers' windows beside it are theirs.
 
-A task's slug: its first line in lowercase ASCII letters and digits, every
-other run of characters one `-`, at most 48 characters, cut at a `-`.
+A task's slug: its first line that says something beside a link (else that link)
+in lowercase ASCII letters and digits, every other run of characters one `-`, at
+most 48 characters, cut at a `-`.
 
 ### Adopting
 

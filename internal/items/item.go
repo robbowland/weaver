@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -434,12 +435,22 @@ func (b *Box) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Slugify is a task as a branch name: its first line in lowercase ASCII
-// letters and digits joined by '-', at most 48 characters, cut at a '-'.
+var reLink = regexp.MustCompile(`https?://\S+`)
+
+// Slugify is a task as a branch name: its first line that says something
+// beside a link, else its first link.
 func Slugify(t string) string {
-	if i := strings.IndexByte(t, '\n'); i >= 0 {
-		t = t[:i]
+	for l := range strings.Lines(reLink.ReplaceAllString(t, " ")) {
+		if s := slug(l); s != "" {
+			return s
+		}
 	}
+	return slug(reLink.FindString(t))
+}
+
+// slug is t in lowercase ASCII letters and digits joined by '-', at most 48
+// characters, cut at a '-'.
+func slug(t string) string {
 	var b strings.Builder
 	dash := false
 	for i := range len(t) {
