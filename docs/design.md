@@ -837,14 +837,14 @@ That covers every way of moving (keys, page, first/last, mouse, a reload
 whose agent went away) in one place, for one `/bin/dash` spawn per move
 (about 1 ms).
 
-Outside home, `n` and `e` end fzf with a key (`print`), and `Ls` acts: `e` jumps
-and runs `wvr review`; `n` runs `wvr new --from <pane>` on the pane's terminal
-and reopens the dashboard when it is cancelled (130) or fails. Home keeps
-running: `e` and enter act in the background (`execute-silent`), as does enter
-on a lost thread (`wvr resume`, its failure said in a message), and `n` and `x`
-open the dialogs everything else opens (`wvr _popup new --from <pane>`, `_popup
-close <pane>`, `_popup forget <thread>`: the form, a card, over the board),
-whose status push reloads it.
+Outside home (`wvr ls` in a terminal, alt+y's popover) a key that does more
+than edit the row ends fzf with it (`print`), and `keyCommands` says which wvr
+commands it means on that row: the terminal's board runs them at once, the
+popover's once it has closed. Home keeps running: `e` and enter act in the
+background (`execute-silent`), as does enter on a lost thread (`wvr resume`,
+its failure said in a message), and `n` and `x` open the dialogs everything else
+opens (`wvr _popup new --from <pane>`, `_popup close <pane>`, `_popup forget
+<thread>`: the form, a card, over the board), whose status push reloads it.
 
 ### Transitions
 
@@ -958,7 +958,7 @@ that one (home's).
   (through `/bin/sh`: `Spawn.Sh`, with home's PATH) `wvr _peek FILE AGENT`, the board (`ls` with its socket named `.fzf.p<pid>`,
   so hooks reload it, and its cursor on AGENT's row). One popup at a time, so a
   key there that would open a dialog or go elsewhere ends the popover with its
-  choice (`peekChoice`) written to FILE, one wvr command a line, its words
+  choice (`keyCommands`) written to FILE, one wvr command a line, its words
   tab-separated; `go home`, which waits for the popover to close, then runs
   them: a jump (`_goto`), `review`, `resume`, `_popup new|close|forget|adopt`,
   or `next` (alt+1). `esc`, `q` and alt+y close it with nothing to run. Without

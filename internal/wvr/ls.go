@@ -144,7 +144,7 @@ func (e *Env) Ls() error {
 }
 
 // ls is the dashboard. In Alt y's popover (`wvr _peek`), peek is the file
-// for what is chosen there (peekChoice) and at the pane whose row the
+// for what is chosen there (keyCommands) and at the pane whose row the
 // cursor starts on; it ends with a key.
 func (e *Env) ls(peek, at string) error {
 	home := os.Getenv("LS_HOME") != ""
@@ -396,53 +396,14 @@ func (e *Env) ls(peek, at string) error {
 		} else {
 			key, sel = "jump", out
 		}
+		cmds := keyCommands(key, sel)
 		if peek != "" {
-			return writePeek(peek, peekChoice(key, sel))
+			return writePeek(peek, cmds)
 		}
-		pane, tab := "", ""
-		if sel != "" && (sel[0] == 'a' || sel[0] == 'l') {
-			if sel[0] == 'l' {
-				key = "resume"
-			}
-			f := strings.Split(sel, "\t")
-			if len(f) > 2 {
-				pane, tab = f[1], f[2]
-			}
-		}
-		switch key {
-		case "resume":
-			// A lost thread: back in a session of its own (where you land).
-			if pane != "" {
-				bestEffort(exec.Command(e.Self, "resume", pane).Run())
-			}
-			return nil
-		case "new":
-			a := []string{"new"}
-			if pane != "" {
-				a = append(a, "--from", pane)
-			}
-			c := exec.Command(e.Self, a...)
+		for _, words := range cmds {
+			c := exec.Command(e.Self, words...)
 			c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
-			err := c.Run()
-			rc := 0
-			if x, ok := err.(*exec.ExitError); ok {
-				rc = x.ExitCode()
-			}
-			if rc == 0 {
-				return nil
-			}
-			if rc != 130 {
-				time.Sleep(1500 * time.Millisecond)
-			}
-			continue
-		}
-		if pane == "" {
-			return nil
-		}
-		bestEffort(exec.Command(e.Self, "_goto", pane, tab).Run())
-		if key == "ctrl-e" {
-			rex.Close()
-			return syscall.Exec(e.Self, []string{e.Self, "review", pane}, os.Environ())
+			bestEffort(c.Run()) // it says what went wrong itself
 		}
 		return nil
 	}
@@ -462,11 +423,11 @@ func rowOf(rows, id string) int {
 	return 0
 }
 
-// peekChoice is what key, pressed on the board's line sel ("" on an empty
-// board; for x, the lines marked when any are) in Alt y's popover, asks for:
-// the wvr commands to run once the popover has closed, which it would be in
-// the way of.
-func peekChoice(key, sel string) [][]string {
+// keyCommands is what key, pressed on the line sel ("" on an empty board;
+// for x, the lines marked when any are) of a board other than home's, asks
+// for: the wvr commands to run once that board has ended. Alt y's popover
+// would be in their way until then.
+func keyCommands(key, sel string) [][]string {
 	kind, id, tab := "", "", ""
 	first, _, _ := strings.Cut(sel, "\n")
 	if f := strings.Split(first, "\t"); first != "" && len(f) > 2 {
