@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/files"
+	"github.com/robbowland/weaver/internal/items"
 )
 
 // The new-thread form on screen: the task, a box of text, above the
@@ -30,6 +31,7 @@ type formBox struct {
 	errs   string // why the thread could not start
 	rows   []formField
 	making bool
+	link   formLink
 	at     int // the row the cursor is on; inTask in the box
 	w, h   int
 	end    formEnd
@@ -57,6 +59,14 @@ type (
 	}
 	// formStale: the rows may have changed (a choice made, a fetch on).
 	formStale struct{}
+	// linkRead is the item a link names, or why it could not be read, and
+	// the checkout to work on it in, or why there is none.
+	linkRead struct {
+		ref          items.Ref
+		item         items.Item
+		err          error
+		repo, noRepo string
+	}
 	// formEdited is the task as you left it in $EDITOR.
 	formEdited struct{ task string }
 )
@@ -123,6 +133,8 @@ func (m *formBox) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case formStale:
 		m.fit()
 		return m, m.refresh()
+	case linkRead:
+		return m, m.takeLink(msg)
 	case formEdited:
 		m.task.SetValue(msg.task)
 		m.focus(inTask)
@@ -149,7 +161,7 @@ func (m *formBox) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // typed brings the form up to date with the task, which has changed.
 func (m *formBox) typed() tea.Cmd {
 	m.errs = ""
-	return m.refresh()
+	return tea.Batch(m.followLink(), m.refresh())
 }
 
 // show puts rows made on screen, and makes them again when the task has
@@ -246,7 +258,12 @@ func (m *formBox) focus(at int) {
 // start ends the form as how, when a thread can start from it; else it says
 // why not.
 func (m *formBox) start(how formEnd) tea.Cmd {
-	if m.errs = checkThread(m.text(), *m.fm); m.errs != "" {
+	if m.link.reading {
+		m.link.start = how
+		m.fm.Link = "starts once " + items.RefName(m.link.ref) + " is read; alt+l starts without it"
+		return m.refresh()
+	}
+	if m.errs = m.e.checkForm(m.text(), *m.fm); m.errs != "" {
 		return nil
 	}
 	m.end = how
@@ -263,8 +280,8 @@ func (formExec) SetStderr(io.Writer) {}
 
 // choose changes the form's choice id, in its picker when it has one.
 func (m *formBox) choose(id string) tea.Cmd {
-	if formKeys[id] == "" {
-		return nil // the item it starts from is not a choice
+	if id == "from" {
+		return m.toggleLink()
 	}
 	change := func() { m.e.formChoose(m.fm, id, m.text()) }
 	if id == "mode" || id == "agent" {
@@ -412,7 +429,7 @@ func (m *formBox) layout() formScreen {
 // with the cursor on it, as fzf shows a list's.
 func (m *formBox) row(i int, f formField, width int) string {
 	k := ""
-	if formKeys[f.id] != "" {
+	if formKeys[f.id] != "" && (f.id != "from" || m.link.ref != nil) {
 		k = "  " + CDim + formKeys[f.id] + COff
 	}
 	l := ansi.Truncate(CGrey+formPrompt(f.label)+COff+f.col, max(width-ansi.StringWidth(k), 0), "…") + k

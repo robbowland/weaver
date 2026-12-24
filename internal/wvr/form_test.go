@@ -1,6 +1,7 @@
 package wvr
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/robbowland/weaver/internal/agent"
+	"github.com/robbowland/weaver/internal/items"
 	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
@@ -270,5 +272,79 @@ func TestFormNudge(t *testing.T) {
 	}
 	if got, want := ansi.Strip(e.formNudge()), "1 held on the board: ⏎ on one there resumes it"; got != want {
 		t.Errorf("one held: %q, want %q", got, want)
+	}
+}
+
+// A link pasted into the task makes the thread its item's, on the item's
+// branch; enter pressed while it is read starts the thread once it is. The
+// link gone, or made only a link, the form is as it was.
+func TestFormFollowsALink(t *testing.T) {
+	t.Setenv("WEAVER_CLAUDE", "/usr/bin/true")
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	fm := &form{Agent: agent.Claude, Where: WhereWorktree, Repo: repo, Here: repo}
+	m := shownForm(t, fm, 110, 28)
+	link := "https://github.com/o/r/pull/45"
+	read := linkRead{ref: items.GitHubRef{Kind: items.KindPR, Repo: "o/r", Num: 45}, repo: repo,
+		item: items.PullRequest{Repo: "o/r", Num: 45, Head: "add-flag", Text: items.Text{Title: "Add a flag"}}}
+	from := func() string {
+		m.makeRows()
+		for _, f := range m.rows {
+			if f.id == "from" {
+				return ansi.Strip(f.col)
+			}
+		}
+		return ""
+	}
+
+	m.Update(tea.PasteMsg{Content: "pick this up: " + link})
+	if got := from(); got != "reading o/r#45…" {
+		t.Errorf("a link pasted: from %q, want it being read", got)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got := from(); m.end != formOpen || got != "starts once o/r#45 is read; alt+l starts without it" {
+		t.Fatalf("enter while the link is read: ended %v, from %q; want it to wait for the item, saying so", m.end, got)
+	}
+	m.Update(read)
+	if m.end != formStarted || fm.Branch != "add-flag" || fm.Item == nil || from() != "PR #45  Add a flag" {
+		t.Errorf("once read: ended %v, branch %q, from %q, says %q; want it started on add-flag", m.end, fm.Branch, from(), m.errs)
+	}
+
+	m.end = formOpen
+	m.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModAlt})
+	if fm.Item != nil || fm.Branch != "" || from() != "o/r#45 is only a link" {
+		t.Errorf("alt+l: item %v, branch %q, from %q; want only a link", fm.Item, fm.Branch, from())
+	}
+	m.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModAlt})
+	m.Update(read)
+	fm.Branch = "mine"
+	m.task.SetValue("pick this up")
+	m.typed()
+	if fm.Item != nil || fm.Branch != "mine" || from() != "" {
+		t.Errorf("the link deleted: item %v, branch %q, from %q; want none, and the branch you named", fm.Item, fm.Branch, from())
+	}
+	m.Update(read)
+	if fm.Item != nil {
+		t.Error("a link read after it has gone: its item taken")
+	}
+
+	// Nor does one you will not wait for, or that cannot be read, hold the
+	// thread up.
+	alone := tea.KeyPressMsg{Code: 'l', Mod: tea.ModAlt}
+	m.Update(tea.PasteMsg{Content: " " + link})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.Update(alone); m.end != formStarted || fm.Item != nil {
+		t.Errorf("alt+l while it is waited for: ended %v, item %v; want it started without", m.end, fm.Item)
+	}
+	m.end = formOpen
+	m.task.SetValue("pick this up")
+	m.typed()
+	m.Update(tea.PasteMsg{Content: " " + link})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.Update(linkRead{ref: read.ref, repo: repo, err: errors.New("gh: not signed in")})
+	if m.end != formStarted || fm.Item != nil || from() != "only a link: gh: not signed in" {
+		t.Errorf("a link not read: ended %v, item %v, from %q; want it started all the same", m.end, fm.Item, from())
 	}
 }

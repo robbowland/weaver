@@ -47,6 +47,8 @@ type form struct {
 	Base   string     `json:"base"`
 	Mode   items.Mode `json:"mode,omitempty"`
 	Item   *items.Box `json:"item,omitempty"`
+	// Link is why a link in the task gives no item, shown in its place.
+	Link string `json:"-"`
 }
 
 // formName is the name the thread starts with: the form's, else (one from
@@ -202,6 +204,8 @@ func (e *Env) formFields(fm form, task string) []formField {
 		} else {
 			add("mode", "mode", "work")
 		}
+	} else if fm.Link != "" {
+		add("from", "from", CGrey+fm.Link+COff)
 	}
 	if fm.Repo != "" {
 		t := formPath(fm.Repo)
@@ -266,7 +270,7 @@ var formGroup = map[string]int{"name": 1, "from": 1, "mode": 1, "repo": 2, "wher
 
 // formKeys are the keys that change each row's choice from anywhere in the
 // form.
-var formKeys = map[string]string{"name": "alt+n", "repo": "ctrl+r", "where": "alt+w", "branch": "alt+b", "base": "alt+B", "mode": "alt+m", "agent": "alt+c"}
+var formKeys = map[string]string{"name": "alt+n", "repo": "ctrl+r", "where": "alt+w", "branch": "alt+b", "base": "alt+B", "from": "alt+l", "mode": "alt+m", "agent": "alt+c"}
 
 // formGap is the room between the form's footer hints.
 const formGap = 3

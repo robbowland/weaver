@@ -112,6 +112,22 @@ func ParseRef(kind GitHubKind, s string) (Ref, error) {
 	return nil, fmt.Errorf("not %s: %s (a number, owner/name#N or its URL)", what, s)
 }
 
+// FindLink is the first pull request or issue on GitHub, or issue in
+// Linear, that text links to; nil when it links to none.
+func FindLink(text string) Ref {
+	for word := range strings.FieldsSeq(text) {
+		// Its link may be in brackets, or Markdown's.
+		at := strings.Index(word, "http")
+		if at < 0 || !reGHURL.MatchString(word[at:]) && !reLinearURL.MatchString(word[at:]) {
+			continue
+		}
+		if ref, err := ParseRef(KindPR, word[at:]); err == nil {
+			return ref
+		}
+	}
+	return nil
+}
+
 type Note struct {
 	Author string `json:"author"`
 	Where  string `json:"where,omitempty"` // a review comment's file:line

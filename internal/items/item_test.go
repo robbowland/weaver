@@ -146,6 +146,21 @@ func TestItemReadOnlyRule(t *testing.T) {
 	}
 }
 
+func TestFindLink(t *testing.T) {
+	for text, want := range map[string]Ref{
+		"look at https://github.com/o/r/pull/45/files#diff please":         GitHubRef{KindPR, "o/r", 45},
+		"fix [this](https://github.com/o/r/issues/7), then\nthe rest":      GitHubRef{KindIssue, "o/r", 7},
+		"https://linear.app/acme/issue/eng-42/fix-it":                      LinearRef{"ENG-42"},
+		"https://example.com/a https://linear.app/acme/issue/ENG-42":       LinearRef{"ENG-42"},
+		"https://github.com/o/r/pull/45 and https://github.com/o/r/pull/6": GitHubRef{KindPR, "o/r", 45},
+		"#45, ENG-42 and https://github.com/o/r are no links to an item":   nil,
+	} {
+		if got := FindLink(text); got != want {
+			t.Errorf("FindLink(%q) = %v, want %v", text, got, want)
+		}
+	}
+}
+
 // A branch is named after what the task says, not the links in it.
 func TestSlugifyLinks(t *testing.T) {
 	for task, want := range map[string]string{

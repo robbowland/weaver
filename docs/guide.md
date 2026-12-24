@@ -98,6 +98,14 @@ You type the task in the box at the top, as you would a prompt to an agent:
 is a new line. `shift+enter` starts it in the background instead: you stay
 where you were, a message says it started, and the board shows it.
 
+Paste a link to a GitHub pull request or issue, or a Linear issue, into the
+task and the thread is for that item, as if you had started it with
+[`--pr` or `--issue`](#pull-requests-and-issues): on its branch, in your
+checkout of its repository, with what it says given to the agent. weaver reads
+it as you type, and a thread you start before it is read waits for it. If the
+link is there only for the agent to open, `alt+l` leaves it as text. The first
+such link counts.
+
 Under the box, each choice has a row. `tab` (or `↓` from the task's last line)
 moves on to them, and `enter` (or a click) changes the one you are on. Typing
 goes back to the task. Each choice also has a key, shown on its row, that
@@ -109,6 +117,7 @@ changes it from anywhere:
 |  | `alt+enter`, `ctrl+j` | A new line of the task |
 |  | `shift+enter` | Start the thread in the background, from any row |
 | `name` | `alt+n` | What the board, its window and Rex's sidebar call it: by default a pull request's or issue's number and title (read-only, after `review :: `), else the name its agent gives it |
+| `from` | `alt+l` | The item a link in the task names (shown when there is one): start from it, or leave the link as text |
 | `repo` | `ctrl+r` | Choose another repository: recent ones, any zoxide knows, or a path |
 | `where` | `alt+w` | A new worktree, or a checkout that exists: the main one or a worktree (one a thread already works in says so) |
 | `branch` | `alt+b` | The new worktree's branch, named from the task by default. An existing branch, here or on the remote, continues in its own worktree |

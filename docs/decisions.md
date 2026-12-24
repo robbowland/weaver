@@ -850,6 +850,19 @@ can supersede an earlier one, and says so.
     longer turns it into alt+enter, nor asks what reads the popup's keys.
   - Bubble Tea adds 0.2 ms of package inits, which every hook pays, and
     0.4 ms to a small program's start (medians of 100: 4.1 against 3.7 ms).
+- 2026-12-24: A link pasted into the form's task starts the thread from its
+  item (Rob: the GitHub and Linear tabs are "more friction than just pasting
+  into the new task ... lean into making the new task creation really good").
+  Before, the link was only words: the agent had to open it, and the branch
+  was named after the URL.
+  - Only links count, not `#45` or `ENG-42`, which a task may mention in
+    passing. The first one, since a thread has one branch.
+  - Starting waits for the item, or the thread would be on the wrong branch;
+    alt+l stops the wait, and an item that cannot be read is left as a link.
+  - The form refuses a second thread on the branch of an item that has one:
+    two agents in one worktree would work over each other.
+  - Any other link is left out of the branch's name, unless it is all the
+    task says.
 
 ## Work items and views
 
