@@ -99,6 +99,13 @@ func TestThreadNum(t *testing.T) {
 	if n != 2 || !used[1] || !used[3] || used[2] || used[4] {
 		t.Errorf("threadNum = %d %v, want 2 with 1 and 3 used", n, used)
 	}
+	// Nor is one of them renamed or filed by its number from here.
+	if p, ok := e.paneOfThread("2"); ok {
+		t.Errorf("thread 2 of session a_b, taken for this session's: pane %q", p)
+	}
+	if p, ok := e.paneOfThread("1"); !ok || p != "1" {
+		t.Errorf("this session's thread 1: pane %q, %v", p, ok)
+	}
 }
 
 // A thread's review panel bound with a pid Rex did not say (0) is recorded

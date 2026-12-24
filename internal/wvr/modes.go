@@ -6,7 +6,6 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -217,10 +216,9 @@ func (e *Env) paneOfThread(which string) (mux.PaneID, bool) {
 // liveThreads are this session's threads, by their agent's pane.
 func (e *Env) liveThreads() map[mux.PaneID]store.Thread {
 	ths := map[mux.PaneID]store.Thread{}
-	fs, _ := filepath.Glob(e.StateDir + "/" + e.SKey + "_*.thread")
-	for _, f := range fs {
+	for _, f := range e.SessionFiles("thread") {
 		if th, err := store.ReadThread(f); err == nil {
-			ths[mux.PaneID(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), e.SKey+"_"), ".thread"))] = th
+			ths[session.PaneOfFile(f)] = th
 		}
 	}
 	return ths
