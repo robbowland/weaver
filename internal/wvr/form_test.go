@@ -372,3 +372,21 @@ func TestFormLinkRepository(t *testing.T) {
 		}
 	}
 }
+
+// Two agents never share a worktree: a branch a thread is on takes no other,
+// also one you name.
+func TestFormBranchInUse(t *testing.T) {
+	t.Setenv("WEAVER_CLAUDE", "/usr/bin/true")
+	e, p, _, _ := closing(t)
+	repo, _ := ghRepo(t)
+	fm := form{Agent: agent.Claude, Where: WhereWorktree, Repo: repo, Here: repo, Branch: "feat"}
+	if why := e.checkForm("carry on", fm); why != "" {
+		t.Errorf("a branch no thread is on: %q", why)
+	}
+	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Repo, th.Branch = repo, "feat" }) {
+		t.Fatal("no thread")
+	}
+	if why := e.checkForm("carry on", fm); !strings.Contains(why, "a thread is on feat already") {
+		t.Errorf("a branch a thread is on: %q", why)
+	}
+}

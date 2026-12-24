@@ -119,7 +119,7 @@ changes it from anywhere:
 | `from` | `alt+l` | The item a link in the task names (shown when there is one): start from it, or leave the link as text |
 | `repo` | `ctrl+r` | Choose another repository: recent ones, any zoxide knows, or a path |
 | `where` | `alt+w` | A new worktree, or a checkout that exists: the main one or a worktree (one a thread already works in says so) |
-| `branch` | `alt+b` | The new worktree's branch, named from the task by default. An existing branch, here or on the remote, continues in its own worktree |
+| `branch` | `alt+b` | The new worktree's branch, named from the task by default (`fix-the-tests`, or `fix-the-tests-2` when that is taken). An existing branch you name, here or on the remote, continues in its own worktree, unless a thread is on it already |
 | `base` | `alt+B` | Where a new branch starts: the remote's default branch, freshly fetched (the default); `@`, the HEAD of the checkout you are in; or any branch |
 | `mode` | `alt+m` | Work, or read-only: a review, or an investigation of a pull request or issue |
 | `agent` | `alt+c` | Switch between Claude Code and Codex |

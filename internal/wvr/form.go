@@ -226,10 +226,7 @@ func (e *Env) formFields(fm form, task string) []formField {
 		add("base", "base", CDim+"-"+COff+"  "+CGrey+"it works where it is"+COff)
 	} else {
 		add("where", "where", "new worktree")
-		br := fm.Branch
-		if br == "" {
-			br = items.Slugify(task)
-		}
+		br := branchFor(fm, task)
 		var m git.Refs
 		if fm.Repo != "" {
 			m = git.RefFacts(fm.Repo, br)
@@ -360,6 +357,16 @@ var (
 	pickFooter = hintLine(pickHints, 3)
 )
 
+// branchFor is the branch of a thread in a worktree of its own: the one you
+// named, or its item, else one named after what it is about, and new, so
+// that threads whose tasks begin alike each have their own.
+func branchFor(fm form, about string) string {
+	if fm.Branch != "" {
+		return fm.Branch
+	}
+	return git.FreeBranch(fm.Repo, items.Slugify(about))
+}
+
 // noRepo is why the form has no repository.
 func noRepo(fm form) string {
 	if fm.Item != nil {
@@ -386,10 +393,7 @@ func checkThread(task string, fm form) string {
 	if fm.Repo == "" {
 		return noRepo(fm) + ": pick one (ctrl+r), or work in this directory (alt+w)"
 	}
-	br := fm.Branch
-	if br == "" {
-		br = items.Slugify(task)
-	}
+	br := branchFor(fm, task)
 	switch {
 	case br == "":
 		return "name the branch (alt+b): the task has no letters to name it after"
@@ -584,7 +588,7 @@ func (e *Env) New(args []string) error {
 		if repoErr != "" {
 			return errors.New(repoErr + " (or --repo DIR)")
 		}
-		if m := checkThread(t, fm); m != "" {
+		if m := e.checkForm(t, fm); m != "" {
 			return errors.New(m)
 		}
 		_, err := e.threadCreate(t, fm, nofocus)
@@ -885,10 +889,7 @@ func (e *Env) formChoose(fm *form, id, task string) {
 		if fm.Where == WhereHere {
 			fm.Where = WhereWorktree
 		}
-		br := fm.Branch
-		if br == "" {
-			br = items.Slugify(task)
-		}
+		br := branchFor(*fm, task)
 		args := append([]string{"--disabled", "--reverse"}, formFzf...)
 		args = append(args, "--border-label", formLabel("NEW THREAD › BRANCH"), "--prompt", formPrompt("branch"), "--query", br, "--ghost", "branch name",
 			"--color", FzfColors, "--header", "        "+CGrey+"names the branch and its worktree; an existing branch continues"+COff,
@@ -901,11 +902,8 @@ func (e *Env) formChoose(fm *form, id, task string) {
 			return
 		}
 		out := strings.TrimRight(string(b), "\n")
-		if out != "" && exec.Command("git", "check-ref-format", "--branch", out).Run() == nil {
+		if out != "" && out != br && exec.Command("git", "check-ref-format", "--branch", out).Run() == nil {
 			fm.Branch = out
-			if out == items.Slugify(task) {
-				fm.Branch = ""
-			}
 		}
 	case "repo":
 		out := e.pick(e.recentRepos(fm.Repo), formLabel("NEW THREAD › REPOSITORY"), formPrompt("repo"), "a repository, or a path", fm.Repo)

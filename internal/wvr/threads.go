@@ -461,10 +461,7 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 				tildify(dir), cmp.Or(branch, "a detached HEAD"), pr.Label(), pr.BranchName())
 		}
 	} else {
-		branch = fm.Branch
-		if branch == "" {
-			branch = items.Slugify(about)
-		}
+		branch = branchFor(fm, about)
 		from := checkoutAt(fm.Repo, fm.Here)
 		note := ""
 		switch {

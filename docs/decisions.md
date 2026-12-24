@@ -880,6 +880,12 @@ can supersede an earlier one, and says so.
     two agents in one worktree would work over each other.
   - Any other link is left out of the branch's name, unless it is all the
     task says.
+- 2026-12-24: A thread's branch, named from its task, is a new one. Two tasks
+  with the same first line got the same name: the second thread was put in
+  the first's worktree, or, once the first's agent had renamed its branch, did
+  not start, since Worktrunk found the directory taken. `-2` says less than a
+  better name would, but its agent renames it from the task anyway. A branch
+  you name is still continued, though not while a thread is on it.
 - 2026-12-24: The home board asks GitHub for its threads' pull requests by
   itself. It read them from the GITHUB view's cache, which holds open ones
   that involve you: one squashed into main, which git cannot see either, left

@@ -236,3 +236,33 @@ func TestStamp(t *testing.T) {
 		t.Error("a stamp outside a work tree")
 	}
 }
+
+// A name is free when no branch has it, here or on a remote, and no
+// worktree was made for it, whatever its branch is called since.
+func TestFreeBranch(t *testing.T) {
+	d := t.TempDir()
+	repo := d + "/demo"
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@e"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	if err := os.Mkdir(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-q", "-b", "main")
+	git("commit", "-q", "--allow-empty", "-m", "init")
+	git("branch", "here")
+	git("branch", "here-2")
+	git("update-ref", "refs/remotes/origin/there", "HEAD")
+	git("worktree", "add", "-q", "-b", "renamed", d+"/demo.beside")
+	git("worktree", "add", "-q", "-b", "renamed-too", d+"/inside")
+	for name, want := range map[string]string{
+		"new": "new", "her": "her", "here": "here-3", "there": "there-2", "beside": "beside-2", "inside": "inside-2", "": "",
+	} {
+		if got := FreeBranch(repo, name); got != want {
+			t.Errorf("%q: %q, want %q", name, got, want)
+		}
+	}
+}

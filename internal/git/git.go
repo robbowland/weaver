@@ -92,6 +92,33 @@ func HasRemoteBranch(repo, rm, b string) bool {
 	return OK(repo, "show-ref", "--verify", "--quiet", remoteRef(rm, b))
 }
 
+// FreeBranch is name, else name-2, name-3 and so on: the first that no
+// branch of repo has, here or on a remote, nor any worktree's directory
+// (its name, or what follows its last dot, as Worktrunk names them), which
+// stays when its branch is renamed.
+func FreeBranch(repo, name string) string {
+	if repo == "" || name == "" {
+		return name
+	}
+	taken := map[string]bool{}
+	refs, _ := exec.Command("git", "-C", repo, "for-each-ref", "--format=%(refname)", branchRef(name)+"*", remoteRef("*", name)+"*").Output()
+	for ref := range strings.Lines(string(refs)) {
+		taken[filepath.Base(strings.TrimSpace(ref))] = true
+	}
+	worktrees, _ := exec.Command("git", "-C", repo, "worktree", "list", "--porcelain").Output()
+	for l := range strings.Lines(string(worktrees)) {
+		if dir, ok := strings.CutPrefix(strings.TrimSpace(l), "worktree "); ok {
+			base := filepath.Base(dir)
+			taken[base[strings.LastIndexByte(base, '.')+1:]] = true
+		}
+	}
+	free := name
+	for n := 2; taken[free]; n++ {
+		free = name + "-" + strconv.Itoa(n)
+	}
+	return free
+}
+
 // Refs are what a repository's refs say for the form, from one git call:
 // each ref that matched (its symref target, or "" for a plain ref).
 type Refs map[string]string

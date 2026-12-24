@@ -127,14 +127,15 @@ func (m *formBox) dropItem() {
 	}
 }
 
-// checkForm is checkThread for the form, which also keeps two agents off one
-// item's branch.
+// checkForm is checkThread, and keeps two agents out of one worktree.
 func (e *Env) checkForm(task string, fm form) string {
-	if why := checkThread(task, fm); why != "" {
+	why := checkThread(task, fm)
+	if why != "" || fm.Where == WhereHere || fm.Branch == "" || e.threadOnBranch(fm.Repo, fm.Branch) == "" {
 		return why
 	}
-	if fm.Item != nil && fm.Where == WhereWorktree && e.threadOnBranch(fm.Repo, fm.Branch) != "" {
-		return fm.Item.Item.Label() + " has a thread on " + fm.Branch + " already: name another branch (alt+b), or have it be only a link (alt+l)"
+	why = "a thread is on " + fm.Branch + " already: name another branch (alt+b)"
+	if fm.Item != nil {
+		why += ", or have " + fm.Item.Item.Label() + " be only a link (alt+l)"
 	}
-	return ""
+	return why
 }

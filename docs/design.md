@@ -263,7 +263,10 @@ theirs.
 
 A task's slug: its first line that says something beside a link (else that link)
 in lowercase ASCII letters and digits, every other run of characters one `-`, at
-most 48 characters, cut at a `-`.
+most 48 characters, cut at a `-`. A branch named after it is new to the
+repository (`git.FreeBranch`: `-2`, `-3` and so on after a name a branch, here
+or on a remote, or a worktree's directory has); `wvr new` starts no thread on a
+branch another of the session's is on (`checkForm`).
 
 ### Adopting
 
