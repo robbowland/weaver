@@ -7,6 +7,7 @@ import (
 
 	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/files"
+	"github.com/robbowland/weaver/internal/mux"
 )
 
 // Dialogs open as popups over where you are, each kind one size, so one
@@ -65,7 +66,7 @@ func (e *Env) cardPopup(args ...string) error {
 // over where you are, from a process of its own, so whatever asked (a
 // list, waiting on its command) goes on at once.
 func (e *Env) popup(what string, z popupSize, dir string, args []string) error {
-	c, _ := e.Mux().Popup(z.of, dir, append([]string{e.Self}, args...))
+	c, _ := e.Mux().Popup(z.of, mux.Spawn{Argv: append([]string{e.Self}, args...), Dir: dir})
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Start(); err != nil {
 		e.Mux().Say(2500, "weaver: could not open "+what)

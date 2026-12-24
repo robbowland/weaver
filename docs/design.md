@@ -949,7 +949,7 @@ that one (home's).
   know.
 - **alt+y:** `wvr go home` (run in the pane's directory). From a thread, a
   popover over it (`peek`): a floating layer over most of the window, running
-  `wvr _peek FILE AGENT`, the board (`ls` with its socket named `.fzf.p<pid>`,
+  (through `/bin/sh`: `Spawn.Sh`) `wvr _peek FILE AGENT`, the board (`ls` with its socket named `.fzf.p<pid>`,
   so hooks reload it, and its cursor on AGENT's row). One popup at a time, so a
   key there that would open a dialog or go elsewhere ends the popover with its
   choice (`peekChoice`) written to FILE, one wvr command a line, its words
@@ -1104,7 +1104,8 @@ best-effort and says nothing of failing.
   asked the same); a popup's `rex wait` is always the rex command's. A pane's environment goes through
   `env(1)`, Rex setting none: `WEAVER_WVR`, the
   weaver that started it, which home follows ahead of PATH (Rex runs a
-  command after the login shell's startup). `Spawn.Keep` makes a pane stay
+  command after the login shell's startup, or `/bin/sh`'s with `Spawn.Sh`).
+  `Spawn.Keep` makes a pane stay
   when its program exits: Rex is told as it is made. A popup is a floating
   layer, its command `rex wait` on it, made only when an app is attached to
   the session: otherwise `Popup` says false, makes nothing, and gives a

@@ -99,6 +99,9 @@ func layout(sp mux.Spawn, label string) map[string]any {
 	if sp.Dir != "" {
 		opts["cwd"] = sp.Dir
 	}
+	if sp.Sh {
+		opts["shell"] = "/bin/sh"
+	}
 	if sp.Keep {
 		opts["exit"] = map[string]any{"on_completion": false}
 	}
@@ -828,11 +831,11 @@ func (s Session) Say(ms int, text string) {
 // 50 ms after, 1 ms).
 const sayStarts = 150 * time.Millisecond
 
-// Popup opens argv in a floating layer over the active window, sized by
+// Popup opens sp in a floating layer over the active window, sized by
 // size from the window's columns and lines; the command waits for it to
 // end. With no app attached to the session, or no layer made, nothing is
 // shown: false, and a command that fails to start.
-func (s Session) Popup(size func(cols, lines int) (int, int), dir string, argv []string) (*exec.Cmd, bool) {
+func (s Session) Popup(size func(cols, lines int) (int, int), sp mux.Spawn) (*exec.Cmd, bool) {
 	if !s.attached() {
 		return failed(errors.New("rex: no app is attached to the session")), false
 	}
@@ -844,7 +847,7 @@ func (s Session) Popup(size func(cols, lines int) (int, int), dir string, argv [
 	pw, ph := size(cols, lines)
 	fw, fh := min(float64(pw)/float64(cols), 1), min(float64(ph)/float64(lines), 1)
 	in := map[string]any{"bounds": []float64{(1 - fw) / 2, (1 - fh) / 2, fw, fh}, "focus": true,
-		"layout": layout(mux.Spawn{Argv: argv, Dir: dir}, "weaver")}
+		"layout": layout(sp, "weaver")}
 	if active != "" {
 		in["window_id"] = active
 	}

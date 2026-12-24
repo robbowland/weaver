@@ -393,9 +393,9 @@ func (f Fleet) SayIn(id string, ms int, text string) {
 	f.Say(ms, text)
 }
 
-// Popup is the command that shows argv over where wvr runs, sized by size
-// from the terminal's columns and lines, in dir (empty: Rex's choice); it
-// returns when the popup closes. False when no app shows the session.
-func (f Fleet) Popup(size func(cols, lines int) (int, int), dir string, argv []string) (*exec.Cmd, bool) {
-	return f.here().Popup(size, dir, argv)
+// Popup is the command that shows sp over where wvr runs, sized by size
+// from the terminal's columns and lines; it returns when the popup closes.
+// False when no app shows the session.
+func (f Fleet) Popup(size func(cols, lines int) (int, int), sp mux.Spawn) (*exec.Cmd, bool) {
+	return f.here().Popup(size, sp)
 }

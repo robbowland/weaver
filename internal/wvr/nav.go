@@ -125,7 +125,7 @@ func (e *Env) peek(cur mux.Window, local string) bool {
 	f := e.SockDir + "/" + e.SKey + ".peek." + strconv.Itoa(os.Getpid())
 	os.Remove(f)
 	defer os.Remove(f)
-	c, ok := e.Mux().Popup(peekSize.of, "", []string{e.Self, "_peek", f, string(e.agentIn(cur.ID)), local})
+	c, ok := e.Mux().Popup(peekSize.of, mux.Spawn{Argv: []string{e.Self, "_peek", f, string(e.agentIn(cur.ID)), local}, Sh: true})
 	if !ok || c.Run() != nil {
 		return false
 	}
@@ -151,6 +151,9 @@ func (e *Env) Peek(args []string) error {
 	if local != "" {
 		os.Setenv("LS_SESSION", local)
 	}
+	// It starts through sh (peek), whose PATH may lack Homebrew's bin, where
+	// fzf is beside wvr.
+	os.Setenv("PATH", os.Getenv("PATH")+":"+filepath.Dir(e.Self))
 	return e.ls(file, at)
 }
 

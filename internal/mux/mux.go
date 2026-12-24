@@ -60,12 +60,15 @@ type Window struct {
 // Spawn is a program for a new pane: argv in Dir (empty: the
 // multiplexer's choice), with Env (KEY=VALUE) added to its environment.
 // Keep keeps the pane when the program exits, for what it said last to be
-// read (Rex says how it exited); else the pane goes with it.
+// read (Rex says how it exited); else the pane goes with it. Sh starts it
+// through /bin/sh, not your login shell, whose startup can take most of a
+// second: for a program that needs nothing your shell sets.
 type Spawn struct {
 	Argv []string
 	Dir  string
 	Env  []string
 	Keep bool
+	Sh   bool
 }
 
 // HomeName is the label weaver gives home's window, weaver's board (which

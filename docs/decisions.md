@@ -1231,6 +1231,14 @@ can supersede an earlier one, and says so.
   `go home` that opened it, waiting on tmux's popup to close, then does it:
   a file between them carries the choice as wvr commands, which keeps each
   key's meaning the board's own.
+- 2026-12-24: Alt y's popover starts through `/bin/sh`, not your login shell
+  (Rob: it sometimes took a while to open; "it could just be sh"). The board
+  needs only a PATH with fzf and git, which macOS gives `sh` too. After a
+  minute's pause a login shell that runs other programs as it starts (a
+  prompt's, a completion's) is slow: from the call to the board, medians of
+  4, 624 ms through fish and 128 ms through `sh`; opened straight after, 173 and
+  183 ms. The other popups keep the login shell: the form runs your editor
+  and the cards your git hooks, which may need what it sets.
 - 2026-10-29: weaver can run on Rex as well as tmux (`WEAVER_MUX=rex`),
   while Rob tries Rex; tmux stays the default. Much of weaver on tmux is
   what a terminal multiplexer app already does: its status line, popups,
