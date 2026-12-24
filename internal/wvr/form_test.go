@@ -374,19 +374,32 @@ func TestFormLinkRepository(t *testing.T) {
 }
 
 // Two agents never share a worktree: a branch a thread is on takes no other,
-// also one you name.
+// also one you name, or one its agent switched to; nor is a thread resumed
+// in a worktree another works in.
 func TestFormBranchInUse(t *testing.T) {
 	t.Setenv("WEAVER_CLAUDE", "/usr/bin/true")
 	e, p, _, _ := closing(t)
-	repo, _ := ghRepo(t)
+	repo, wt := ghRepo(t)
 	fm := form{Agent: agent.Claude, Where: WhereWorktree, Repo: repo, Here: repo, Branch: "feat"}
 	if why := e.checkForm("carry on", fm); why != "" {
 		t.Errorf("a branch no thread is on: %q", why)
 	}
-	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Repo, th.Branch = repo, "feat" }) {
+	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Repo, th.Branch, th.Worktree = repo, "feat", wt }) {
 		t.Fatal("no thread")
 	}
 	if why := e.checkForm("carry on", fm); !strings.Contains(why, "a thread is on feat already") {
 		t.Errorf("a branch a thread is on: %q", why)
+	}
+	gitRun(t, wt, "switch", "-q", "-c", "feat-2")
+	if why := e.checkForm("carry on", fm); why != "" {
+		t.Errorf("the branch it was on: %q", why)
+	}
+	fm.Branch = "feat-2"
+	if why := e.checkForm("carry on", fm); !strings.Contains(why, "a thread is on feat-2 already") {
+		t.Errorf("the branch it switched to: %q", why)
+	}
+	held := store.Lost{Thread: store.Thread{Name: "feat", Repo: repo, Branch: "feat", Worktree: wt}}
+	if _, err := e.threadReopen("9", held, true); err == nil || !strings.Contains(err.Error(), "works in its worktree now") {
+		t.Errorf("resumed in its worktree: %v", err)
 	}
 }

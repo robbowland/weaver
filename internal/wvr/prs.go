@@ -158,12 +158,10 @@ func (m slugMemo) slug(dir string) string {
 	return s
 }
 
-// keyOf is where thread th's work is now: its branch read from its
-// worktree's .git (no git command), else, that unread, the one it was made
-// on. Now, not as made: its pull request is from the branch its work is on,
-// which its agent may have made or switched to since.
+// keyOf is where thread th's work is now: its pull request is from the
+// branch it is on (branchOf).
 func (m slugMemo) keyOf(th store.Thread) threadKey {
-	return threadKey{m.slug(th.Repo), cmp.Or(git.WhereOf(th.Worktree).Branch, th.Branch)}
+	return threadKey{m.slug(th.Repo), branchOf(th)}
 }
 
 // ask asks GitHub for those of wanted it has not been asked for within

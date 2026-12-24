@@ -838,6 +838,12 @@ func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, err
 		}
 		return "", fmt.Errorf("%s: its directory %sis gone", nm, t)
 	}
+	// Another thread may have taken its worktree while it was held or lost.
+	if th.Worktree != "" && !th.Here {
+		if p, other := e.runningThread(func(t store.Thread) bool { return t.Worktree == th.Worktree }); p != "" {
+			return "", fmt.Errorf("%s: thread %02d works in its worktree now: close or hold that one first", nm, other.Num)
+		}
+	}
 	// One running elsewhere is refused, not resumed beside it: two
 	// processes would interleave one conversation.
 	if !waitForAgentExit(string(st.Pid), st.ProcStart) {

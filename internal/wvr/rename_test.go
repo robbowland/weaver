@@ -12,16 +12,19 @@ import (
 
 // A thread's branch is renamed in git and in its record, its name with it
 // when that was the branch's; one the remote has already is left as it
-// is, for a pull request on it keeps the old name.
+// is, for a pull request on it keeps the old name. Its branch is the one its
+// worktree is on, not always the one it was made on.
 func TestRenameBranch(t *testing.T) {
 	for _, c := range []struct {
 		name    string
+		made    string
 		pushed  bool
 		want    string
 		wantErr string
 	}{
-		{"before it is pushed", false, "fix-login-redirect", ""},
-		{"once the remote has it", true, "in-my-panel-it-seems",
+		{"before it is pushed", "in-my-panel-it-seems", false, "fix-login-redirect", ""},
+		{"switched since", "the-first-one", false, "fix-login-redirect", ""},
+		{"once the remote has it", "in-my-panel-it-seems", true, "in-my-panel-it-seems",
 			"in-my-panel-it-seems is on origin already: a pull request on it would keep the old name"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -45,7 +48,7 @@ func TestRenameBranch(t *testing.T) {
 				git("update-ref", "refs/remotes/origin/in-my-panel-it-seems", "HEAD")
 			}
 			e := &Env{&session.Env{StateDir: td + "/state", SKey: "rex-s"}}
-			th := store.Thread{Num: 1, Name: "in-my-panel-it-seems", Repo: repo, Branch: "in-my-panel-it-seems", Worktree: repo}
+			th := store.Thread{Num: 1, Name: c.made, Repo: repo, Branch: c.made, Worktree: repo}
 			if err := store.Write(e.ThreadFile("5"), th); err != nil {
 				t.Fatal(err)
 			}

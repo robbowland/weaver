@@ -1,6 +1,7 @@
 package wvr
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,24 +53,28 @@ func (e *Env) checkoutFor(repo, first string) string {
 	return ""
 }
 
+// branchOf is the branch thread th is on: its worktree's now, read from its
+// .git (no git command), as its agent may have switched it; that unread, the
+// one the thread was made on.
+func branchOf(th store.Thread) string {
+	return cmp.Or(git.WhereOf(th.Worktree).Branch, th.Branch)
+}
+
 // threadOnBranch is the agent pane of a running thread of this session on
 // branch of repo, or "".
 func (e *Env) threadOnBranch(repo, branch string) mux.PaneID {
-	live := map[mux.PaneID]bool{}
+	p, _ := e.runningThread(func(th store.Thread) bool { return th.Repo == repo && branchOf(th) == branch })
+	return p
+}
+
+// runningThread is a thread of this session that is says yes to, and its
+// agent's pane, "" for none.
+func (e *Env) runningThread(is func(store.Thread) bool) (mux.PaneID, store.Thread) {
 	ps, _ := e.Panes()
-	for _, p := range ps {
-		if !p.Exited {
-			live[p.ID] = true
+	for p, th := range e.liveThreads() {
+		if at, ok := session.PaneIn(ps, p); ok && !at.Exited && is(th) {
+			return p, th
 		}
 	}
-	for _, f := range e.SessionFiles("thread") {
-		t, err := store.ReadThread(f)
-		if err != nil || t.Repo != repo || t.Branch != branch {
-			continue
-		}
-		if p := session.PaneOfFile(f); live[p] {
-			return p
-		}
-	}
-	return ""
+	return "", store.Thread{}
 }

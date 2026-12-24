@@ -128,7 +128,7 @@ func (e *Env) RenameBranch(args []string) error {
 	return nil
 }
 
-// renameBranch renames the branch of the thread whose agent is pane p to
+// renameBranch renames the branch the thread whose agent is pane p is on to
 // name, in git and in its record, which the board and its close card go by:
 // the name it had. Its worktree keeps its directory, which
 // its agent works in. Refused once the remote has the branch: a pull
@@ -138,7 +138,7 @@ func (e *Env) renameBranch(p mux.PaneID, name string) (string, error) {
 	if err != nil {
 		return "", e.notThread(p)
 	}
-	old := th.Branch
+	old := branchOf(th)
 	if rm := git.PreferredRemote(th.Repo); rm != "" && git.HasRemoteBranch(th.Repo, rm, old) {
 		return "", fmt.Errorf("%s is on %s already: a pull request on it would keep the old name", old, rm)
 	}
@@ -146,10 +146,10 @@ func (e *Env) renameBranch(p mux.PaneID, name string) (string, error) {
 		return "", errors.New(strings.TrimSpace(string(out)))
 	}
 	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
-		th.Branch = name
-		if th.Name == old {
+		if th.Name == th.Branch {
 			th.Name = name
 		}
+		th.Branch = name
 	}) {
 		return "", errors.New("renamed in git, but cannot write its thread record")
 	}
