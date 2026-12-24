@@ -483,6 +483,7 @@ enter shift
 waitfor 'said | grep -q "in the background"' 150
 SAID=$(said | grep -o 'weaver: started [^|]*') T2=$(threads | grep -vx "$T")
 A2=$(num "$(block_at "$T2" 1 1)")
+waitfor '[ -f "$SD/rex-${S}_$A2.thread" ]' 50
 ok "form: a task of two lines, started in the background from its popup, which says so" \
 	"$(windows "$T2")|$(jq -r .task "$SD/rex-${S}_$A2.thread")|$SAID" "02 second thread · repo/main/2|second thread
 on two lines|weaver: started 02 second thread · repo/main in the background"
@@ -568,10 +569,14 @@ ok "home: Ctrl+C restarts fzf and Rex label changes still reach the board" \
 # in place can cause macOS to kill subsequent launches.
 cp "$AT/bin/wvr" "$AT/bin/.wvr.new" && mv -f "$AT/bin/.wvr.new" "$AT/bin/wvr" || exit 1
 waitfor '[ "$(ps -o command= -p "$BP")" = "$AT/bin/wvr ls" ]' 150
-R session rename "$T" demo-helper >/dev/null
-waitfor '[ "$(label "$T")" = "01 Greeting" ]' 50
 # Its children, as ps lists them (pgrep leaves out the unreaped).
 kids() { ps -A -o ppid=,stat=,command= | awk -v p="$BP" '$1 == p { $1 = ""; print substr($0, 2) }'; }
+# Rex sends its rex events nothing from before it listens, and does not say
+# when it does.
+waitfor 'kids | grep -q "events --json"' 50
+sleep 1
+R session rename "$T" demo-helper >/dev/null
+waitfor '[ "$(label "$T")" = "01 Greeting" ]' 50
 ok "a newer weaver: the home board starts again in it, following Rex with one rex events, none left over" \
 	"$(ps -o command= -p "$BP")|$(label "$T")|$(kids | grep -c 'events --json')|$(kids | grep -c '^Z')" "$AT/bin/wvr ls|01 Greeting|1|0" ||
 	kids | sed 's/^/  child: /'
