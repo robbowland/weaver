@@ -211,7 +211,7 @@ func (e *Env) formFields(fm form, task string) []formField {
 		t := formPath(fm.Repo)
 		add("repo", "repo", CBold+filepath.Base(fm.Repo)+COff+"  "+CGrey+t+COff)
 	} else {
-		add("repo", "repo", CGrey+"not in a git repository"+COff)
+		add("repo", "repo", CGrey+noRepo(fm)+COff)
 	}
 	if fm.Where == WhereHere {
 		cur, _ := git.Line(fm.Here, "symbolic-ref", "--short", "-q", "HEAD")
@@ -360,6 +360,14 @@ var (
 	pickFooter = hintLine(pickHints, 3)
 )
 
+// noRepo is why the form has no repository.
+func noRepo(fm form) string {
+	if fm.Item != nil {
+		return "no checkout of " + fm.Item.Item.Label() + "'s repository known"
+	}
+	return "not in a git repository"
+}
+
 // checkThread: can a thread start from task and the form's fields? Why
 // not, or "".
 func checkThread(task string, fm form) string {
@@ -376,7 +384,7 @@ func checkThread(task string, fm form) string {
 		return ""
 	}
 	if fm.Repo == "" {
-		return "not in a git repository: pick one (repo), or work in this directory (where)"
+		return noRepo(fm) + ": pick one (ctrl+r), or work in this directory (alt+w)"
 	}
 	br := fm.Branch
 	if br == "" {

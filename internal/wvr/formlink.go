@@ -46,10 +46,10 @@ func (m *formBox) readLink() tea.Cmd {
 	e, ref, fm := m.e, m.link.ref, *m.fm
 	return func() tea.Msg {
 		item, err := items.Fetch(ref, fm.Here)
-		read := linkRead{ref: ref, item: item, err: err, repo: fm.Repo}
+		read := linkRead{ref: ref, item: item, err: err, repo: fm.Repo, was: fm.Repo}
 		switch r := ref.(type) {
 		case items.GitHubRef:
-			_, read.repo, _, read.noRepo = e.itemCheckout(r, fm.Here, fm.Repo, fm.Here)
+			_, read.repo, _, _ = e.itemCheckout(r, fm.Here, fm.Repo, fm.Here)
 		case items.LinearRef:
 			if known := e.teamRepos()[linearTeam(r.ID)]; known != "" && files.Exists(known) {
 				read.repo = known
@@ -59,9 +59,10 @@ func (m *formBox) readLink() tea.Cmd {
 	}
 }
 
-// takeLink makes the form's thread the item's, on its branch unless you
-// named one, and starts it if you have said to. An item that could not be
-// read is only a link in the task, which the agent can open.
+// takeLink makes the form's thread the item's, on its branch and in its
+// repository unless you named another, and starts it if you have said to. An
+// item that could not be read is only a link in the task, which the agent
+// can open.
 func (m *formBox) takeLink(read linkRead) tea.Cmd {
 	if read.ref != m.link.ref || !m.link.reading {
 		return nil // the link has gone since
@@ -71,8 +72,8 @@ func (m *formBox) takeLink(read linkRead) tea.Cmd {
 		m.fm.Link = "only a link: " + read.err.Error()
 	} else {
 		m.link.before = *m.fm
-		m.fm.Item, m.fm.Link, m.errs = &items.Box{Item: read.item}, "", read.noRepo
-		if m.fm.Repo != read.repo {
+		m.fm.Item, m.fm.Link, m.errs = &items.Box{Item: read.item}, "", ""
+		if m.fm.Repo == read.was && read.repo != read.was {
 			m.fm.Repo, m.fm.Here, m.fm.Base = read.repo, cmp.Or(read.repo, m.fm.Here), ""
 			m.e.fetchStart(read.repo)
 		}

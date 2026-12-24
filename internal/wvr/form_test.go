@@ -348,3 +348,27 @@ func TestFormFollowsALink(t *testing.T) {
 		t.Errorf("a link not read: ended %v, item %v, from %q; want it started all the same", m.end, fm.Item, from())
 	}
 }
+
+// The repository of a link's item is the form's, unless you picked another
+// while the link was read; with none known, the form says so until you pick.
+func TestFormLinkRepository(t *testing.T) {
+	t.Setenv("WEAVER_CLAUDE", "/usr/bin/true")
+	was, picked, items45 := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, c := range []struct{ name, pick, known, want string }{
+		{"left alone", was, items45, items45},
+		{"picked meanwhile", picked, items45, picked},
+		{"none known", was, "", ""},
+	} {
+		fm := &form{Agent: agent.Claude, Where: WhereWorktree, Repo: was, Here: was}
+		m := shownForm(t, fm, 110, 28)
+		m.Update(tea.PasteMsg{Content: "https://github.com/o/r/pull/45"})
+		fm.Repo = c.pick
+		m.Update(linkRead{ref: m.link.ref, was: was, repo: c.known, item: items.PullRequest{Repo: "o/r", Num: 45, Head: "add-flag"}})
+		m.typeText(" please")
+		m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		said := strings.HasPrefix(m.errs, "no checkout of PR #45's repository known")
+		if fm.Repo != c.want || said != (c.want == "") {
+			t.Errorf("%s: in %q, says %q; want %q", c.name, fm.Repo, m.errs, c.want)
+		}
+	}
+}

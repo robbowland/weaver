@@ -60,12 +60,13 @@ type (
 	// formStale: the rows may have changed (a choice made, a fetch on).
 	formStale struct{}
 	// linkRead is the item a link names, or why it could not be read, and
-	// the checkout to work on it in, or why there is none.
+	// the checkout to work on it in ("": none known). was is the form's
+	// repository as the reading began.
 	linkRead struct {
-		ref          items.Ref
-		item         items.Item
-		err          error
-		repo, noRepo string
+		ref       items.Ref
+		item      items.Item
+		err       error
+		repo, was string
 	}
 	// formEdited is the task as you left it in $EDITOR.
 	formEdited struct{ task string }
