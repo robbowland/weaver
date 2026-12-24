@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -165,7 +166,7 @@ func TestRemovalWaitsForReadableThreadRecords(t *testing.T) {
 	if err := os.WriteFile(dir+"/new/rex-a_1/thread.json", []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.removeWorktree(wt, repo, io.Discard); err == nil || !files.Exists(wt) {
+	if _, err := e.removeWorktree(wt, repo, 0, io.Discard); err == nil || !files.Exists(wt) {
 		t.Errorf("did not retain checkout with unreadable records: %v", err)
 	}
 }
@@ -656,6 +657,9 @@ func TestWorktreeUsers(t *testing.T) {
 	dir := t.TempDir()
 	e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost", SKey: "rex-a"}}
 	w := dir + "/wt"
+	if err := os.Mkdir(w, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	put := func(f string, v any) {
 		t.Helper()
 		b, _ := json.Marshal(v)
@@ -676,5 +680,48 @@ func TestWorktreeUsers(t *testing.T) {
 	}
 	if got := strings.Join(users, ", "); got != "thread 03, lost thread 07" {
 		t.Errorf("users: %q", got)
+	}
+	// Thread 2 works in another worktree than its own, which it names in
+	// another case.
+	here := agent.Record{Pid: json.Number(strconv.Itoa(os.Getpid())), State: agent.StateWorking, Root: dir + "/ELSEWHERE"}
+	put(dir+"/rex-a_5.json", here)
+	if err := os.Mkdir(dir+"/elsewhere", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if users, err := e.worktreeUsers(dir + "/elsewhere"); err != nil || len(users) != 1 {
+		t.Errorf("users where thread 2 works: %q (%v)", users, err)
+	}
+	if users, err := e.worktreeUsers(dir+"/elsewhere", "5"); err != nil || len(users) != 0 {
+		t.Errorf("users but for thread 2: %q (%v)", users, err)
+	}
+}
+
+// A program weaver knows nothing of keeps the worktree it runs in, and one
+// that a thread being started may be about to have stays too.
+func TestSweepKeepsWhatIsInUse(t *testing.T) {
+	e, _, wt, _ := sweepable(t, func(func(string, ...string), string) {})
+	server := exec.Command("/bin/sleep", "60")
+	server.Dir = wt
+	if err := server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if why := programsIn(wt, 0); why != fmt.Sprintf("sleep (pid %d) in it", server.Process.Pid) {
+		t.Errorf("a server runs there: %q", why)
+	}
+	if removed, _ := e.SweepWorktrees(io.Discard); len(removed) != 0 {
+		t.Fatal("removed with a server in it")
+	}
+	_ = server.Process.Kill()
+	_ = server.Wait()
+	release, err := e.starting()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed, _ := e.SweepWorktrees(io.Discard); len(removed) != 0 {
+		t.Fatal("removed while a thread was starting")
+	}
+	release()
+	if removed, _ := e.SweepWorktrees(io.Discard); len(removed) != 1 {
+		t.Error("stays once nothing uses it")
 	}
 }

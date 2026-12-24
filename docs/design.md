@@ -504,19 +504,24 @@ branch against what the pull request merges into (its record's `base`).
   gone.
 
 `wvr close` removes a worktree only when weaver made it, for this thread or
-another (it is on the sweep's list), it is a linked worktree (not the main checkout), not locked, it has no
-other repository in it (but one git ignores) and no rebase under way, `git
-status --porcelain --untracked-files=all` is empty (whatever status is set to
-show), HEAD is an ancestor of its remote's default branch (as the board takes
-it: `origin/HEAD`, else its main or master), of `upstream`'s, of `main` or
-`master`, or of its upstream with nothing unpushed, and nothing else uses it.
-Close and the sweep check every registered Weaver session. A pane in the
-checkout or any subdirectory keeps it, as does a thread that uses it or
-will resume there, including opening, lost and held threads. So does an
-agent that still runs there after its thread was closed.
-The close card excludes the panes being closed. Removal checks again
-after the agent exits, with no exclusions. If Weaver cannot read a thread
-record or check the panes, the checkout stays.
+another (it is on the sweep's list), it is a linked worktree (not the main
+checkout), not locked, it has no other repository in it (but one git ignores),
+no rebase, merge or the like under way (`unfinished`), `git status --porcelain
+--untracked-files=all` is empty (whatever status is set to show), HEAD is an
+ancestor of its remote's default branch (as the board takes it: `origin/HEAD`,
+else its main or master), of `upstream`'s, of `main` or `master`, or of its
+upstream with nothing unpushed, and nothing else uses it. Close and the sweep
+check every registered Weaver session. A pane in the checkout or any
+subdirectory keeps it, as does a thread that uses it or will resume there,
+including opening, lost and held threads. So does an agent that still runs
+there after its thread was closed. An agent counts where it works too, not
+only where it started. The close card excludes the panes being closed. Removal
+checks again after the agent exits, with no exclusions, and asks macOS
+(`lsof`) which programs run in the checkout, whoever started them: close gives
+them 5 s to end. It looks once more after the copy below, holding a lock that
+a thread being started shares until its record names its checkout
+(`$STATE_DIR/starting.lock`). If Weaver cannot read a thread record or check
+the panes, the checkout stays.
 Worktrunk (`wt remove --no-delete-branch --foreground`) refuses a dirty
 worktree itself, but not one whose work `git status` passes over, which would
 go with it. Weaver keeps a worktree with a submodule, as `git worktree
@@ -626,7 +631,7 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   the background) is not swept: Rex does not say which processes were a block's.
 - **Worktrees:** `$STATE_DIR/worktrees` lists the worktrees weaver made (`<dir> TAB <repo> TAB <unix time>`), the one place that says so; `SweepWorktrees` (at `_boot`,
   and `wvr gc`) removes one an hour or more old that nothing uses
-  (`worktreeUsers`, as close asks), when `worktreeRemovable` holds
+  (`worktreeUsers`, `programsIn`, as close asks), when `worktreeRemovable` holds
   (clean, its HEAD merged into a default branch or pushed), its ignored
   files kept first as close keeps them, with `wt remove
   --no-delete-branch`. At startup a failure after backup takes priority

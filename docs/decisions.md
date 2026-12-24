@@ -703,6 +703,16 @@ can supersede an earlier one, and says so.
   made: agent tools' own worktrees (Claude Code's `--worktree`, Codex) are
   theirs to manage, and hand-made ones yours. Branches are never deleted,
   and nothing is merged: that stays with your own workflow.
+- 2026-12-24: A worktree is removed only if nothing runs in it, as macOS
+  says (`lsof`), not as weaver's records say. Those missed a conversation
+  still going in the background of the thread being closed, an agent that
+  works there from another thread, and any program of yours: each lost its
+  directory under it. The price is that a server left running keeps its
+  worktree, which `wvr close` says by name. `lsof` took 0.6 to 1.4 s, so it
+  is asked only as a worktree is about to go, and not for the close card. The
+  sweep's list is now the only thing that makes a worktree weaver's to
+  remove. A flag in the thread's record said it too, so a second thread's
+  card left the worktree out, and one you kept with `k` was listed again.
 - 2026-10-14: `wvr close` asks everything first and then finishes in a
   detached process that ignores the hangup, since closing a window can take
   the pane it runs in with it.

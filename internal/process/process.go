@@ -1,11 +1,13 @@
 // Package process is what weaver asks the kernel of a process: whether one
 // it recorded still runs (by its pid, and its start time where weaver has
-// it), when it started, whether one runs under another, and when the
-// machine started.
+// it), when it started, whether one runs under another, which run in a
+// directory, and when the machine started.
 package process
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"syscall"
@@ -80,6 +82,31 @@ func BootTime() int64 {
 		return 0
 	}
 	return tv.Sec
+}
+
+// In is each of your processes whose working directory in says yes to, by
+// its name and pid, as lsof lists them; not this one.
+func In(in func(dir string) bool) ([]string, error) {
+	// It exits 1 when it could not ask about one of them, as is usual.
+	out, err := exec.Command("/usr/sbin/lsof", "-w", "-a", "-d", "cwd", "-u", strconv.Itoa(os.Getuid()), "-Fpcn").Output()
+	if len(out) == 0 {
+		return nil, fmt.Errorf("lsof lists no process: %w", err)
+	}
+	var found []string
+	pid, name := "", ""
+	for l := range strings.Lines(string(out)) {
+		switch v := strings.TrimSuffix(l[1:], "\n"); l[0] {
+		case 'p':
+			pid = v
+		case 'c':
+			name = v
+		case 'n':
+			if pid != strconv.Itoa(os.Getpid()) && in(v) {
+				found = append(found, name+" (pid "+pid+")")
+			}
+		}
+	}
+	return found, nil
 }
 
 // Runs: does a process named name (its command, as the kernel keeps it, at

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/robbowland/weaver/internal/agent"
@@ -69,12 +70,12 @@ func (e *Env) ThreadRecords() ([]ThreadRecord, error) {
 	return records, nil
 }
 
-// RunningWithoutPane are the agents that still run after their pane closed.
-// ps are the panes of every session.
-func (e *Env) RunningWithoutPane(ps []mux.Pane) ([]agent.Record, error) {
+// RunningAgents are the agents that run, those left when their pane closed
+// too, but for those of this session's panes except.
+func (e *Env) RunningAgents(except ...mux.PaneID) ([]agent.Record, error) {
 	var out []agent.Record
 	for _, f := range paneFiles(e.StateDir, "json") {
-		if _, shown := PaneIn(ps, PaneOfFile(f)); shown {
+		if KeyOfFile(f) == e.SKey && slices.Contains(except, PaneOfFile(f)) {
 			continue
 		}
 		st, err := store.ReadState(f)

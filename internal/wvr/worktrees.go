@@ -17,6 +17,7 @@ import (
 	"github.com/robbowland/weaver/internal/git"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/oneline"
+	"github.com/robbowland/weaver/internal/process"
 	"github.com/robbowland/weaver/internal/rex"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
@@ -225,13 +226,43 @@ func hasRepository(dir, gd string) (bool, error) {
 	return false, nil
 }
 
+// starting holds a lock that the threads being started share, each from
+// before it has its worktree until its record names it: nothing removes a
+// worktree meanwhile.
+func (e *Env) starting() (release func(), err error) {
+	bestEffort(os.MkdirAll(e.StateDir, 0o755))
+	return store.Share(e.StateDir+"/starting", time.Minute)
+}
+
+// programsIn says which programs run in worktree dir, as macOS lists them:
+// ones weaver knows nothing of too, such as a conversation in the
+// background, another terminal's shell or a server. It gives them wait to
+// end. "" for none.
+func programsIn(dir string, wait time.Duration) string {
+	for end := time.Now().Add(wait); ; time.Sleep(200 * time.Millisecond) {
+		programs, err := process.In(worktreeContains(dir))
+		switch {
+		case err != nil:
+			return "cannot check the programs in it: " + err.Error()
+		case len(programs) == 0:
+			return ""
+		case !time.Now().Before(end):
+			return strings.Join(programs, ", ") + " in it"
+		}
+	}
+}
+
 // removeWorktree removes worktree dir of repo, its branch kept, by
-// Worktrunk (its hooks run; what they print goes to out). What git does not
-// have, which would go with it, is kept first (keepIgnored): where, "" for
-// none.
-func (e *Env) removeWorktree(dir, repo string, out io.Writer) (string, error) {
+// Worktrunk (its hooks run; what they print goes to out), once the programs
+// in it have ended, which it gives them wait to. What git does not have,
+// which would go with it, is kept first (keepIgnored): where, "" for none.
+func (e *Env) removeWorktree(dir, repo string, wait time.Duration, out io.Writer) (string, error) {
+	stays := func(why string) error { return fmt.Errorf("kept %s: %s", tildify(dir), why) }
 	if why := e.worktreeRemovable(dir); why != "" {
-		return "", fmt.Errorf("kept %s: %s", tildify(dir), why)
+		return "", stays(why)
+	}
+	if why := programsIn(dir, wait); why != "" {
+		return "", stays(why)
 	}
 	if repo == "" {
 		repo = dir
@@ -239,6 +270,21 @@ func (e *Env) removeWorktree(dir, repo string, out io.Writer) (string, error) {
 	kept, err := e.keepIgnored(dir)
 	if err != nil {
 		return "", fmt.Errorf("could not keep what git does not have of it: %w", err)
+	}
+	// Look again, with no thread starting: the copy can take a while.
+	why := "a thread is starting"
+	if release, err := store.TryLock(e.StateDir+"/starting", 2*time.Second); err == nil {
+		defer release()
+		why = e.worktreeRemovable(dir)
+	}
+	if why == "" && kept != "" {
+		why = programsIn(dir, 0)
+	}
+	if why != "" {
+		if kept != "" {
+			os.RemoveAll(kept)
+		}
+		return "", stays(why)
 	}
 	c := exec.Command("wt", "-C", repo, "remove", "--no-delete-branch", "--foreground", dir)
 	c.Stdout, c.Stderr = out, out
@@ -350,23 +396,29 @@ func copyInto(to, from string) error {
 	return nil
 }
 
-// A thread can reach the checkout by a symlink, or depend on a link
-// inside it. Check both the recorded path and the physical directory.
+// worktreeContains says of a path whether it is in worktree dir. A thread
+// can reach the checkout by a symlink or by its name in another case, or
+// depend on a link inside it: so the folders the path is in are compared
+// with dir, as files, for the path as recorded and as it resolves.
 func worktreeContains(dir string) func(string) bool {
-	dir = filepath.Clean(dir)
-	physical, _ := filepath.EvalSymlinks(dir)
-	within := func(root, path string) bool {
-		return path == root || strings.HasPrefix(path, root+"/")
+	root, err := os.Stat(dir)
+	within := func(path string) bool {
+		for p := path; p != "/" && p != "."; p = filepath.Dir(p) {
+			if st, err := os.Stat(p); err == nil && os.SameFile(st, root) {
+				return true
+			}
+		}
+		return false
 	}
 	return func(path string) bool {
-		if path == "" {
+		if path == "" || err != nil {
 			return false
 		}
-		if within(dir, filepath.Clean(path)) {
+		if within(filepath.Clean(path)) {
 			return true
 		}
 		resolved, err := filepath.EvalSymlinks(path)
-		return err == nil && physical != "" && within(physical, resolved)
+		return err == nil && within(resolved)
 	}
 }
 
@@ -406,12 +458,17 @@ func (e *Env) worktreeUsers(dir string, except ...mux.PaneID) ([]string, error) 
 			us = append(us, "pane "+string(p.ID))
 		}
 	}
-	running, err := e.RunningWithoutPane(ps)
+	if len(us) > 0 {
+		return us, nil
+	}
+	// An agent whose pane has gone, or that works here from a thread of
+	// another worktree (Root, where the board shows it).
+	running, err := e.RunningAgents(except...)
 	if err != nil {
 		return nil, err
 	}
 	for _, st := range running {
-		if inside(st.StartCwd) || inside(st.Cwd) {
+		if inside(st.StartCwd) || inside(st.Cwd) || inside(st.Root) {
 			us = append(us, "running agent (pid "+string(st.Pid)+")")
 		}
 	}
@@ -430,7 +487,7 @@ func (e *Env) SweepWorktrees(out io.Writer) (removed, recoveries []string) {
 		if time.Now().Unix()-w.at < 3600 {
 			continue
 		}
-		kept, err := e.removeWorktree(w.dir, w.repo, io.Discard)
+		kept, err := e.removeWorktree(w.dir, w.repo, 0, io.Discard)
 		if err != nil {
 			if kept != "" {
 				recoveries = append(recoveries, kept)

@@ -279,12 +279,22 @@ var ErrLocked = errors.New("locked")
 // TryLock is Lock for a caller that must not go on without the lock. It
 // gives up once a live holder has kept the lock for wait.
 func TryLock(f string, wait time.Duration) (release func(), err error) {
+	return flock(f, syscall.LOCK_EX, wait)
+}
+
+// Share is TryLock for one of several that may hold it at once, while no
+// one has it by TryLock.
+func Share(f string, wait time.Duration) (release func(), err error) {
+	return flock(f, syscall.LOCK_SH, wait)
+}
+
+func flock(f string, how int, wait time.Duration) (release func(), err error) {
 	fh, err := os.OpenFile(f+".lock", os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, err
 	}
 	for end := time.Now().Add(wait); ; time.Sleep(20 * time.Millisecond) {
-		if syscall.Flock(int(fh.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
+		if syscall.Flock(int(fh.Fd()), how|syscall.LOCK_NB) == nil {
 			return func() { _ = fh.Close() }, nil
 		}
 		if !time.Now().Before(end) {

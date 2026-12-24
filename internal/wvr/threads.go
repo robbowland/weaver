@@ -440,6 +440,12 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 	about := store.Thread{Task: task, Item: ti}.About()
 	title := formName(fm)
 	label := store.Thread{Task: task, Item: ti, Title: title}.Shown("")
+	// Until its record names its worktree, nothing removes that one.
+	started, err := e.starting()
+	if err != nil {
+		return "", fmt.Errorf("a worktree is being removed: %w", err)
+	}
+	defer started()
 	var dir, name, branch, base string
 	created, slugged := false, false
 	if fm.Where == WhereHere {
@@ -804,6 +810,11 @@ func (e *Env) beingResumed(lf string) bool {
 // the directory its agent started in, whose agent resumes its conversation.
 // It keeps its number when free; its state carries on.
 func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, error) {
+	started, err := e.starting()
+	if err != nil {
+		return "", fmt.Errorf("a worktree is being removed: %w", err)
+	}
+	defer started()
 	d := e.opening(tok)
 	st, th := lo.State, lo.Thread
 	sid := oneline.Line(st.SessionID)
@@ -1539,7 +1550,7 @@ func (e *Env) CloseTail(a []string) error {
 		fmt.Fprintf(os.Stderr, "weaver: the agent (pid %s) is still running; its worktree stays\n", pid)
 	}
 	if remove == "1" && exited && rc == nil {
-		kept, err := e.removeWorktree(dir, repo, os.Stdout)
+		kept, err := e.removeWorktree(dir, repo, 5*time.Second, os.Stdout)
 		if err != nil {
 			rc = err
 		} else {
