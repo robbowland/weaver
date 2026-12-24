@@ -61,7 +61,10 @@ func TestSuccessor(t *testing.T) {
 	if err := os.Remove(e.Self); err != nil {
 		t.Fatal(err)
 	}
-	if next, ok := e.successor(born); !ok || next != self {
-		t.Errorf("the one it started as gone: %q %v", next, ok)
+	for _, startedBy := range []string{"", e.Self} { // as on Rex
+		t.Setenv("WEAVER_WVR", startedBy)
+		if next, ok := e.successor(born); !ok || next != self {
+			t.Errorf("the one it started as gone, WEAVER_WVR=%q: %q %v", startedBy, next, ok)
+		}
 	}
 }

@@ -668,10 +668,11 @@ both install a `tuicr`.
 robbowland/kegs/weaver` installs what is on main, unreleased.
 
 After an upgrade, a running weaver session's keys are rewritten the next
-time `wvr` runs, and home restarts in the
-`wvr` on your PATH at its next reload, or within a few seconds. That
-includes switching builds: `./install.sh`'s `~/.local/bin/wvr` ahead of
-Homebrew's, and Homebrew's again once you remove it.
+time `wvr` runs, and home restarts in the new `wvr` at its next reload, or
+within a few seconds. Home stays with the install that started it: to move to
+another (`./install.sh`'s `~/.local/bin/wvr` ahead of Homebrew's), run `wvr
+quit`, then `wvr`. Once you remove the one it runs, it restarts in the `wvr`
+on your PATH.
 
 ### Files
 

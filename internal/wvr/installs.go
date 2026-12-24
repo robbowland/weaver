@@ -51,19 +51,19 @@ func (e *Env) markBorn(born string) {
 	bestEffort(os.WriteFile(born, []byte(path+"\n"), 0o600))
 }
 
-// successor is the weaver a board marked in born starts again in,
-// if it is not the one it runs: $WEAVER_WVR, the weaver that started its
-// pane (on Rex, whose login shells may put another wvr first on PATH),
-// else the wvr on $PATH (else this binary), when that is another file than
-// the one it started as, or changed since. A few stats, for chrome asks on
-// every reload. An older weaver's born (empty) says only when.
+// successor is the weaver a board marked in born starts again in, if it is
+// not the one it runs: $WEAVER_WVR, the weaver that started its pane (on
+// Rex, whose login shells may put another wvr first on PATH), else, that
+// one gone, the wvr on $PATH (else this binary), when that is another file
+// than the one it started as, or changed since. A few stats, for chrome
+// asks on every reload. An older weaver's born (empty) says only when.
 func (e *Env) successor(born string) (string, bool) {
 	b, err := os.Stat(born)
 	if err != nil {
 		return "", false
 	}
 	now := os.Getenv("WEAVER_WVR")
-	if !filepath.IsAbs(now) {
+	if !filepath.IsAbs(now) || !files.Exists(now) {
 		if now, err = exec.LookPath("wvr"); err != nil || !filepath.IsAbs(now) {
 			now = e.Self
 		}
