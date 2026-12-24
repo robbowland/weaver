@@ -149,6 +149,15 @@ func (e *Env) EditDone(args []string) error {
 // worktree and branch left as they are. enter on its row under HELD (or
 // `wvr resume`) brings it back on its conversation; nothing else does.
 func (e *Env) Hold(args []string) error {
+	err := e.hold(args)
+	if b := sockBase(); err != nil && b != "" { // the board's h (edit), whose footer says it is on its way
+		bestEffort(os.Remove(b + ".holding"))
+		e.Mux().Say(4000, "weaver: could not hold it, so it stays open: "+tildify(e.StateDir)+"/close.log says why")
+	}
+	return err
+}
+
+func (e *Env) hold(args []string) error {
 	if err := e.toWeaverSession(); err != nil {
 		return err
 	}
@@ -168,7 +177,11 @@ func (e *Env) Hold(args []string) error {
 	if !e.Env.Hold(e.StateFile(p), oneline.Line(strings.TrimSpace(strings.Join(args, " ")))) {
 		return errors.New("cannot write its record")
 	}
-	return e.Close([]string{"--hold", string(p)})
+	if err := e.Close([]string{"--hold", string(p)}); err != nil {
+		e.Unhold(e.StateFile(p))
+		return err
+	}
+	return nil
 }
 
 // Fold is `wvr _fold ID [PANE [jump]]`: the rows the board's fold row ID

@@ -150,8 +150,11 @@ func TestFailedCloseKeepsTheLiveThread(t *testing.T) {
 		if th, err := store.ReadThread(e.ThreadFile(p)); err != nil || th.SessionID != "conv" || !files.Exists(e.StateFile(p)) {
 			t.Errorf("lost the live thread: %v", err)
 		}
-		if len(e.LostRows()) != 0 {
-			t.Error("a second copy can be resumed while the pane is live")
+		if len(e.LostRows()) != 0 || len(lostRecords(t, e)) != 0 {
+			t.Error("a second copy while the pane is live")
+		}
+		if held && !e.Env.Hold(e.StateFile(p), "next") {
+			t.Fatal("could not hold the thread again")
 		}
 		if err := e.CloseTail(tail); err != nil {
 			t.Fatal(err)
@@ -192,6 +195,30 @@ func TestHoldKeepsConversationReportedDuringClose(t *testing.T) {
 	}
 	if rows := e.LostRows(); len(rows) != 1 || rows[0].Sid != "first" || rows[0].Note != "next" {
 		t.Errorf("hold lost the reported conversation: %+v", rows)
+	}
+}
+
+// A hold that fails leaves the thread open and not held: closed later, it is
+// closed.
+func TestFailedHoldIsNoHold(t *testing.T) {
+	e, p, _, _ := closing(t)
+	base := t.TempDir() + "/board"
+	t.Setenv("FZF_SOCK", base+".sock")
+	if err := files.Put(base+".holding", "01"); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("offline", func(t *testing.T) {
+		rex.Close()
+		rextest.NoRex(t)
+		if err := e.Hold([]string{string(p), "next"}); err == nil {
+			t.Error("held without reaching Rex")
+		}
+	})
+	if ls := lostRecords(t, e); len(ls) != 0 || !files.Exists(e.ThreadFile(p)) {
+		t.Errorf("%d held records, thread open %v; want none, open", len(ls), files.Exists(e.ThreadFile(p)))
+	}
+	if files.Exists(base + ".holding") {
+		t.Error("the footer still says it is on its way")
 	}
 }
 

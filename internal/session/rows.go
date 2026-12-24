@@ -20,6 +20,7 @@ import (
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/oneline"
 	"github.com/robbowland/weaver/internal/process"
+	"github.com/robbowland/weaver/internal/rex"
 	"github.com/robbowland/weaver/internal/store"
 )
 
@@ -528,6 +529,17 @@ func (e *Env) Hold(f, note string) bool {
 	return e.writeLost(KeyOfFile(f), st, th, time.Now().Unix(), note)
 }
 
+// Unhold drops the record Hold made of the agent's thread if it is open
+// still, its closing having failed: closed or quit later, it is not held.
+func (e *Env) Unhold(f string) {
+	if fate := e.fate(f); fate != rex.FateShown && fate != rex.FateUnknown {
+		return
+	}
+	if th, held, _ := e.held(f); held {
+		os.Remove(e.lostFile(KeyOfFile(f), th, th.SessionID))
+	}
+}
+
 // Forget removes the files of the agent whose state file is f; only if
 // its pid is still pid when we hold its lock.
 func (e *Env) Forget(f, pid string) {
@@ -596,6 +608,7 @@ func (e *Env) CloseAgent(f string, end func() error, exits func() bool) error {
 		return err
 	}
 	if err := end(); err != nil {
+		e.Unhold(f)
 		return err
 	}
 	if !held {
