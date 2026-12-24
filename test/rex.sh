@@ -78,7 +78,7 @@ sleep 1
 EOF
 chmod +x "$AT/bin/tuicr"
 (cd "$ROOT" && go build -o "$AT/bin/wvr" ./cmd/wvr) || exit 1
-export PATH="$AT/bin:$PATH" WEAVER_CLAUDE="$AT/bin/claude" WEAVER_TUICR="$AT/bin/tuicr"
+export PATH="$AT/bin:$PATH" WEAVER_CLAUDE="$AT/bin/claude" WEAVER_CODEX="$AT/bin/codex" WEAVER_TUICR="$AT/bin/tuicr"
 mkdir -p "$CODEX_HOME"
 wvr setup >"$AT/setup.out" || exit 1
 git init -q -b main "$AT/repo" && git -C "$AT/repo" -c user.email=t@e -c user.name=t commit -q --allow-empty -m init

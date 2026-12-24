@@ -685,6 +685,7 @@ Environment variables change weaver's defaults.
 | --- | --- | --- |
 | `WEAVER_AGENT` | First installed of `claude`, `codex` | Default CLI for new threads |
 | `WEAVER_CLAUDE` | `claude` | Claude Code command and arguments (`claude --model opus`) |
+| `WEAVER_CODEX` | `codex` | Codex command and arguments |
 | `WEAVER_TUICR` | `tuicr` | The tuicr a review runs |
 | `WEAVER_SESSION` | `weaver` | The session `wvr` shows or starts |
 | `WEAVER_RESTORE` | `1` | `0`: when the weaver session starts again after its server went, list its lost threads on home instead of resuming them |

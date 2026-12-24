@@ -221,7 +221,7 @@ the agent's other files. Readers ignore fields they don't know.
 | `worktree_created` | bool | `wvr new` made this worktree (only then may `wvr close` offer to remove it) |
 | `agent` | string | The selected CLI. Older threads without this field use `claude` regardless of `WEAVER_AGENT`. |
 | `profile` | string | The CLI settings directory this thread uses, including on restart and resume: the one `CLAUDE_CONFIG_DIR` or `CODEX_HOME` named when it started, or `""` for the CLI's default, which starts the agent with the variable unset. Older threads without this field keep their pane's setting |
-| `cmd` | string | The launch command, including any existing `WEAVER_CLAUDE` override for Claude Code |
+| `cmd` | string | The launch command, `WEAVER_CLAUDE` or `WEAVER_CODEX` included |
 | `num` | int | its number in the session (below) |
 | `created` | int | epoch s |
 | `base` | string | the branch it is reviewed against, a branch's name and never a SHA: a pull request's thread's what the pull request merges into (`origin/<base>`), another's the branch it started from as the remote has it (`origin/main`, `origin/release/2.0`; `@` recorded as the branch checked out); `""` for none, the default branch |

@@ -15,7 +15,7 @@ func codex() CLI {
 	const profile = "CODEX_HOME"
 	dir := os.Getenv("HOME") + "/.codex"
 	return CLI{
-		Kind: agent.Codex, Name: "Codex", Command: "codex",
+		Kind: agent.Codex, Name: "Codex", Command: cmp.Or(os.Getenv("WEAVER_CODEX"), "codex"),
 		ProfileVar: profile, DefaultDir: dir,
 		Settings:   cmp.Or(os.Getenv(profile), dir) + "/hooks.json",
 		AfterSetup: "review and trust Weaver's hooks in Codex /hooks",
@@ -29,7 +29,7 @@ func codex() CLI {
 func launchCodex(in Launch) Invocation {
 	// A shared app server can run every pane's hooks in the first pane's
 	// environment. Keep the CLI, its hook parent and its Rex block together.
-	w := []string{in.Command, "--no-daemon"}
+	w := append(strings.Fields(in.Command), "--no-daemon")
 	if in.Mode == agent.ModeReview {
 		w = append(w, "--sandbox", "read-only")
 	}
