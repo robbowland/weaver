@@ -98,6 +98,7 @@ func Help() string {
 		more + d + "elsewhere, pick a conversation to resume as one" + o + "\n" +
 		helpRow("r", "rename the thread", "(empty: its agent's title)") +
 		helpRow("R", "restart its agent, resuming its conversation", "(after an update)") +
+		helpRow("t", "tidy: an agent suggests what to close, and asks you", "") +
 		helpRow("m", "file it, or the marked, in a group you name", "") +
 		helpRow("v  e  ctrl+e", "jump and open its review", "(alt+v anywhere)") +
 		helpRow("s", "the card ↔ the agent's screen", "") +

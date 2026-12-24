@@ -31,6 +31,8 @@ var (
 	cardSize = popupSize{0.5, 80, 120, 0, 14, 14}
 	// A thread's new name: one line to type it on, with what it does.
 	nameSize = popupSize{0.5, 72, 120, 0, 8, 8}
+	// The agent that helps tidy the board: room to read its suggestions.
+	tidySize = popupSize{0.6, 96, 140, 0.7, 24, 50}
 	// Alt y's popover over a thread: the board, most of the terminal, the
 	// thread still there around it.
 	peekSize = popupSize{0.9, 60, 1 << 16, 0.9, 16, 1 << 16}
@@ -90,6 +92,9 @@ func (e *Env) Popup(args []string) error {
 		return e.popup("the card", z, "", args)
 	case "forget":
 		return e.cardPopup(append([]string{"resume", "--forget"}, args[1:]...)...)
+	case "tidy":
+		dir, _ := os.Getwd()
+		return e.popup("the agent", tidySize, dir, args)
 	case "quit":
 		// Ctrl q asks, in the card, only when quitting would cost
 		// something, or what it would cost cannot be read (Rex does not
@@ -127,5 +132,5 @@ func (e *Env) Popup(args []string) error {
 		}
 		return e.popup("the prompt", nameSize, "", []string{"rename", string(p)})
 	}
-	return errors.New("usage: wvr _popup new [--from PANE] | close PANE... | forget THREAD | adopt [PANE] | rename PANE | quit")
+	return errors.New("usage: wvr _popup new [--from PANE] | close PANE... | forget THREAD | adopt [PANE] | rename PANE | tidy | quit")
 }

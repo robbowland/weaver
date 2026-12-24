@@ -667,6 +667,15 @@ can supersede an earlier one, and says so.
   between REVIEWS and the project: a key more for a move agents mostly make
   themselves. Groups go above the repositories, as you made them; what needs
   you stays on top whatever its group. Rob has not seen this layout yet.
+- 2026-12-24: An agent in a popup helps clear out old threads (Rob: "easier to
+  clear out old threads with the help of a little agent popup"), an
+  experiment. It is Claude Code itself, told what weaver knows, not a list of
+  weaver's with a model behind it: you can argue with it, and there is no
+  screen to build. Weaver's own rules were not enough: a merged or closed pull request marks
+  few of the threads that are finished, where the agent, reading what each last
+  said, named the rest. Asked with its tools, it first ran commands that each
+  stopped for permission; told to answer from what it was given, it had
+  suggestions in half a minute.
 - 2026-12-09: Several threads close with one card: `space` marks rows on
   the board, `x` closes every one marked (Rob: closing several meant
   reopening alt+y's popover and a card for each). Rob chose marking over

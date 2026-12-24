@@ -138,6 +138,7 @@ var commands = map[string]command{
 	"branch":  {run: helped((*wvr.Env).RenameBranch)},
 	"title":   {run: helped((*wvr.Env).AgentTitle)},
 	"move":    {run: helped((*wvr.Env).Move)},
+	"tidy":    {run: helped((*wvr.Env).Tidy)},
 	"hold":    {run: helped((*wvr.Env).Hold)},
 	"restart": {run: helped((*wvr.Env).Restart)},
 	"quit":    {run: helped((*wvr.Env).Quit)},

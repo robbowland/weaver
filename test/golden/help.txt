@@ -12,6 +12,7 @@ KEYS
                   elsewhere, pick a conversation to resume as one
   r               rename the thread (empty: its agent's title)
   R               restart its agent, resuming its conversation (after an update)
+  t               tidy: an agent suggests what to close, and asks you
   m               file it, or the marked, in a group you name
   v  e  ctrl+e    jump and open its review (alt+v anywhere)
   s               the card ↔ the agent's screen

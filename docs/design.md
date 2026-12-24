@@ -739,6 +739,19 @@ their longest entry, so repo/branch and age stay close at any width.
 Rows cost no git command: repo and branch come from the checkout's `.git`
 file, `commondir` and `HEAD`.
 
+### Tidying
+
+`wvr tidy` (the board's `t`, in a popup: `_popup tidy`) is Claude Code
+(`tidy.go`) started with what to do (`tidyAsk`) and a paragraph on each thread
+(`tidyThreads`): the board's rows, their pull requests as the tender last read
+them, `unmergedOrDirty` of each worktree, all at once, and the threads lost and
+held. It answers from that alone, so it has suggestions before its first
+command. `tidySettings` go over yours: `disableAllHooks`, or its hooks would
+list it on the board, and an `ask` rule for `wvr close` and `wvr resume`,
+which Claude Code puts before any `allow` and keeps to in auto mode, so your
+answer to its question is the card. It starts in manual mode with Bash as its
+one tool and no MCP servers.
+
 ### Pull requests on the board
 
 A thread's pull request is its item's (a thread from a pull request), by its

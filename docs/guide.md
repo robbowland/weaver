@@ -234,6 +234,18 @@ one card; `wvr close --yes` closes without the card and leaves the
 worktree to the clean-up ([What weaver cleans up](#what-weaver-cleans-up));
 `--remove-worktree` removes it then and there.
 
+### Tidying the board
+
+`t` on the board (or `wvr tidy`) opens Claude Code in a popup, given what
+weaver knows of every thread: its state and for how long, its pull request,
+whether its worktree holds anything unsaved, what you last asked and what it
+last said. It says which threads can go and why, which might, and how many
+stay. Tell it which to close ("the first four, and hold on to 12"), or ask it
+to look further into one; it asks before it closes anything, whatever your
+permissions allow elsewhere. Closing is `wvr close`'s: the branch and the
+conversation stay, and so does a worktree with anything unsaved in it. The
+popup's agent is no thread, and is gone once you quit it (`ctrl+d`).
+
 ## Pull requests and issues
 
 Paste a link to a pull request or an issue into a new thread's task
@@ -368,6 +380,7 @@ its agent again on its conversation, `x` closes the thread.
 | `h` | Hold the thread: say what's next, and it waits under HELD ([Putting a thread on hold](#putting-a-thread-on-hold)) |
 | `r` | Rename the thread ([Renaming a thread](#renaming-a-thread)) |
 | `R` | Restart its agent, resuming its conversation ([Restarting an agent](#restarting-an-agent)) |
+| `t` | Tidy: an agent suggests which threads to close ([Tidying the board](#tidying-the-board)) |
 | `m` | File the thread, or every one marked with `space`, in a group: type its name, `reviews` for REVIEWS, or nothing for its repository. The hints list the groups there are |
 | `a` | Adopt the agent, if you started it by hand; elsewhere, pick a conversation to resume as a thread ([Adopting](#adopting-a-conversation)) |
 | `v`, `e`, `ctrl+e` | Jump to the thread and open its review |

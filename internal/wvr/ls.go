@@ -35,7 +35,7 @@ func fzfCmd(args []string, env ...string) *exec.Cmd {
 
 // lsKeys are the dashboard's keys while browsing; searching (/) unbinds
 // them so they type.
-const lsKeys = "j,k,g,G,n,x,space,h,a,r,R,m,v,e,s,q,?,/,1,2,3,4,5,6,7,8,9"
+const lsKeys = "j,k,g,G,n,x,space,h,a,r,R,m,t,v,e,s,q,?,/,1,2,3,4,5,6,7,8,9"
 
 // Home is the home tab's board (`wvr home`): the dashboard, full-size and
 // for good. What the session needs as it starts (old states swept, lost
@@ -181,7 +181,7 @@ func (e *Env) ls(peek, at string) error {
 	} else {
 		jumpAct, editAct, newAct, quitAct, resumeAct = pick("jump"), pick("ctrl-e"), pick("new"), "abort", pick("resume")
 	}
-	// x and a open dialogs: in
+	// x, a and t open dialogs: in
 	// the popover, which is in the way of both, they end it and say so.
 	// x closes the threads marked, when any are, else the row's.
 	closeAct := "transform:if [ \"$FZF_SELECT_COUNT\" -gt 0 ]; then echo 'execute-silent(" + q + " _popup close {+2})'; " +
@@ -204,7 +204,10 @@ func (e *Env) ls(peek, at string) error {
 	// Filed in a group (modes.go), in the popover too: the threads marked,
 	// when any are, else the row's.
 	moveAct := "transform:if [ \"$FZF_SELECT_COUNT\" -gt 0 ]; then " + q + " _mode move {+2}; else case {1} in a*) " + q + " _mode move {2} ;; esac; fi"
+	// An agent that suggests what to close, in a popup.
+	tidyAct := "execute-silent(" + q + " _popup tidy)"
 	if peek != "" {
+		tidyAct = pick("tidy")
 		closeAct = "transform:if [ \"$FZF_SELECT_COUNT\" -gt 0 ]; then echo 'print(close)+accept'; else case {1} in a*|l*) echo 'print(close)+accept' ;; esac; fi"
 		restartAct = "transform:case {1} in a*) echo '" + pick("restart") + "' ;; esac"
 		adoptAct = pick("adopt")
@@ -327,6 +330,7 @@ func (e *Env) ls(peek, at string) error {
 			"--bind", "h:"+holdAct,
 			"--bind", "R:"+restartAct,
 			"--bind", "m:"+moveAct,
+			"--bind", "t:"+tidyAct,
 			"--bind", "v,e,ctrl-e:transform:case {1} in a*) echo '"+editAct+"' ;; esac",
 			"--bind", "s:transform("+q+" _view screen)",
 			// Not fzf's own marks, which would take a heading too.
@@ -445,7 +449,7 @@ func (e *Env) ls(peek, at string) error {
 }
 
 // boardKeys are the keys a board prints alone, on an empty board.
-var boardKeys = []string{"new", "jump", "ctrl-e", "adopt", "alt-1"}
+var boardKeys = []string{"new", "jump", "ctrl-e", "adopt", "tidy", "alt-1"}
 
 // rowOf is the line (from 1) of the board's rows whose item id is id; 0
 // when none is.
@@ -482,6 +486,8 @@ func peekChoice(key, sel string) [][]string {
 			return [][]string{{"_popup", "adopt", id}}
 		}
 		return [][]string{{"_popup", "adopt"}}
+	case "tidy":
+		return [][]string{{"_popup", "tidy"}}
 	case "rename":
 		if agentRow {
 			return [][]string{{"_popup", "rename", id}}

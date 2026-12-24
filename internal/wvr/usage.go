@@ -74,6 +74,8 @@ const Usage = `usage: wvr [command]
                                an empty one gives the agent's title back
   title [--new-topic] title    (a thread's agent) call its thread title, unless you named it;
                                --new-topic, for the topic it moved to, in place of yours too
+  tidy                         an agent that has read every thread suggests which to
+                               close, and closes those you say (the board's t)
   move [pane-id] group|reviews|project
                                file a thread on the board under a heading of its own
                                (any name), REVIEWS, or its project (the board's m)
