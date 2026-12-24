@@ -279,14 +279,7 @@ func (e *Env) baseRow(fm form, m git.Refs, add func(id, l, c string)) {
 		note := ""
 		switch fm.Base {
 		case "@":
-			cur, ok := git.Line(fm.Here, "symbolic-ref", "--short", "-q", "HEAD")
-			if fm.Here == "" {
-				cur, ok = git.Line(fm.Repo, "symbolic-ref", "--short", "-q", "HEAD")
-			}
-			if !ok || cur == "" {
-				cur = "this checkout"
-			}
-			note = "the HEAD of " + cur
+			note = "the HEAD of " + cmp.Or(atBranch(fm.Repo, fm.Here), "this checkout")
 		case "^":
 			note = "the local default branch"
 		}
@@ -1078,15 +1071,7 @@ func (e *Env) formBases(fm form) string {
 		}
 		b.WriteString("=\t" + d + "  " + CGrey + "the local default branch" + COff + "\n")
 	}
-	h := fm.Here
-	if h == "" {
-		h = fm.Repo
-	}
-	cur, _ := git.Line(h, "symbolic-ref", "--short", "-q", "HEAD")
-	if cur == "" {
-		cur = "this checkout"
-	}
-	b.WriteString("@\t@  " + CGrey + "the HEAD of " + cur + COff + "\n")
+	b.WriteString("@\t@  " + CGrey + "the HEAD of " + cmp.Or(atBranch(fm.Repo, fm.Here), "this checkout") + COff + "\n")
 	out, _ := exec.Command("git", "-C", fm.Repo, "for-each-ref", "--format=%(refname:short)", "--sort=-committerdate", "refs/heads", "refs/remotes").Output()
 	n := 0
 	for r := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {

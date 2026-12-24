@@ -151,7 +151,10 @@ func TestBindPanelUnknownPid(t *testing.T) {
 // remote-tracking branch as it is, a local one as the remote's when the
 // remote has it, @ as the branch checked out; else none.
 func TestBaseBranch(t *testing.T) {
-	d := t.TempDir()
+	d, err := filepath.EvalSymlinks(t.TempDir()) // as git says it, and so the form
+	if err != nil {
+		t.Fatal(err)
+	}
 	git := func(args ...string) string {
 		t.Helper()
 		out, err := exec.Command("git", append([]string{"-C", d, "-c", "user.email=t@e", "-c", "user.name=t"}, args...)...).Output()
@@ -170,8 +173,17 @@ func TestBaseBranch(t *testing.T) {
 		"origin/main": "origin/main", "main": "origin/main", "local-only": "local-only",
 		"@": "origin/main", sha: "", "nope": "", "": "",
 	} {
-		if got := baseBranch(d, base); got != want {
+		if got := baseBranch(d, d, base); got != want {
 			t.Errorf("baseBranch(%q) = %q, want %q", base, got, want)
+		}
+	}
+	// @ from a worktree of the repository is that worktree's branch, which
+	// the new branch starts from; from elsewhere, the main checkout's.
+	wt := filepath.Join(t.TempDir(), "wt")
+	git("worktree", "add", "-q", "-b", "parent", wt)
+	for here, want := range map[string]string{wt: "parent", t.TempDir(): "origin/main", "": "origin/main"} {
+		if got := baseBranch(d, here, "@"); got != want {
+			t.Errorf("baseBranch(@) from %q = %q, want %q", here, got, want)
 		}
 	}
 }

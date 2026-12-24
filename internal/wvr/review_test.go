@@ -219,7 +219,7 @@ func TestReviewAgainstThreadBase(t *testing.T) {
 	git("add", ".")
 	git("commit", "-q", "-m", "fix")
 	e := &Env{&session.Env{StateDir: t.TempDir(), SKey: "rex-s"}}
-	if err := store.Write(e.ThreadFile("5"), store.Thread{Num: 1, Worktree: d, Base: baseBranch(d, "release/2.0")}); err != nil {
+	if err := store.Write(e.ThreadFile("5"), store.Thread{Num: 1, Worktree: d, Base: baseBranch(d, d, "release/2.0")}); err != nil {
 		t.Fatal(err)
 	}
 	if a := strings.Join(reviewArgs(d, e.reviewBase("5", d)), " "); !strings.HasPrefix(a, "-r "+fork+"..HEAD ") {

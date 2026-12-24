@@ -254,15 +254,11 @@ func prBaseRef(repo, base string) string {
 // its thread is reviewed against, a branch's name and never a SHA, so its
 // fork point is worked out afresh as the branches move: a remote-tracking
 // branch as it is, a local one as the preferred remote's when that has it,
-// @ as the branch checked out in repo; "" when it names no branch (a SHA,
-// a tag, a detached HEAD): the default branch.
-func baseBranch(repo, base string) string {
+// @ as the branch it means from here (atBranch); "" when it names no branch
+// (a SHA, a tag, a detached HEAD): the default branch.
+func baseBranch(repo, here, base string) string {
 	if base == "@" || base == "HEAD" {
-		b, ok := git.Line(repo, "symbolic-ref", "--quiet", "--short", "HEAD")
-		if !ok || b == "" {
-			return ""
-		}
-		base = b
+		base = atBranch(repo, here)
 	}
 	switch {
 	case base == "":
@@ -539,7 +535,7 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 	// The command its agent runs, from here (the pane will not have this
 	// environment). Each start applies its mode.
 	rec := store.Thread{ID: store.NewThreadID(), Num: n, Agent: a.Kind, Cmd: a.Command, Profile: new(a.Profile()), Name: name, Task: task, Repo: fm.Repo, Branch: branch, Worktree: dir,
-		Here: fm.Where == WhereHere, WorktreeCreated: created, Created: time.Now().Unix(), Base: cmp.Or(prBase, baseBranch(fm.Repo, base)), Title: title,
+		Here: fm.Where == WhereHere, WorktreeCreated: created, Created: time.Now().Unix(), Base: cmp.Or(prBase, baseBranch(fm.Repo, fm.Here, base)), Title: title,
 		Item: ti, Mode: fm.Mode}
 	if store.Write(d+"/thread.json", rec) != nil {
 		unlock()
@@ -578,6 +574,13 @@ func checkoutAt(repo, here string) string {
 		return c
 	}
 	return repo
+}
+
+// atBranch is the branch @ means: the one checked out in checkoutAt(repo,
+// here); "" on a detached HEAD.
+func atBranch(repo, here string) string {
+	b, _ := git.Line(checkoutAt(repo, here), "symbolic-ref", "--quiet", "--short", "HEAD")
+	return b
 }
 
 // titleNote is what a thread's first prompt says when you gave it no
