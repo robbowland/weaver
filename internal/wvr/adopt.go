@@ -145,6 +145,9 @@ func (e *Env) adoptPane(p mux.PaneID) (string, error) {
 	if th, err := store.ReadThread(e.ThreadFile(p)); err == nil {
 		return "", fmt.Errorf("%s is thread %d already", cmp.Or(oneline.Line(th.Name), "it"), th.Num)
 	}
+	if _, err := e.findConversation(sid); err != nil {
+		return "", err // while its agent still runs
+	}
 	if p == e.MyPane {
 		if err := e.outside("adopt", sid); err != nil {
 			return "", err
