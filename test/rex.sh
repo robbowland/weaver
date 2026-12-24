@@ -567,6 +567,7 @@ ok "home: Ctrl+C restarts fzf and Rex label changes still reach the board" \
 	"$([ -n "$before" ] && [ -n "$(board_fzf)" ] && [ "$(board_fzf)" != "$before" ] && echo restarted)|$(label "$T")" "restarted|01 Greeting"
 # Replace the binary as install.sh does. Touching a running executable
 # in place can cause macOS to kill subsequent launches.
+rm -f "$SD/path"
 cp "$AT/bin/wvr" "$AT/bin/.wvr.new" && mv -f "$AT/bin/.wvr.new" "$AT/bin/wvr" || exit 1
 waitfor '[ "$(ps -o command= -p "$BP")" = "$AT/bin/wvr ls" ]' 150
 # Its children, as ps lists them (pgrep leaves out the unreaped).
@@ -580,6 +581,7 @@ waitfor '[ "$(label "$T")" = "01 Greeting" ]' 50
 ok "a newer weaver: the home board starts again in it, following Rex with one rex events, none left over" \
 	"$(ps -o command= -p "$BP")|$(label "$T")|$(kids | grep -c 'events --json')|$(kids | grep -c '^Z')" "$AT/bin/wvr ls|01 Greeting|1|0" ||
 	kids | sed 's/^/  child: /'
+ok "a newer weaver: it notes home's PATH, as a home that starts afresh does" "$(grep -c "$AT/bin" "$SD/path" 2>/dev/null)" 1
 # --- quit: the sessions end, the threads kept. Two, each with a helper
 # slow to end (one that ignores a hangup), so Rex takes a while to destroy
 # each session, and the home board looks as Rex says each one's blocks

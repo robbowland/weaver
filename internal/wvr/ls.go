@@ -43,7 +43,6 @@ const lsKeys = "j,k,g,G,n,x,space,h,a,r,R,m,t,v,e,s,q,?,/,1,2,3,4,5,6,7,8,9"
 // it (`wvr _boot`), and reloads it when done.
 func (e *Env) Home() error {
 	if e.Session != "" {
-		bestEffort(files.WriteAtomic(e.shellPathFile(), []byte(os.Getenv("PATH")+"\n")))
 		sock := e.SockDir + "/" + e.SKey + ".fzf." + strconv.Itoa(os.Getpid()) + ".sock"
 		c := exec.Command(e.Self, "_boot", sock)
 		if log, err := e.openHookLog(); err == nil {
@@ -264,6 +263,7 @@ func (e *Env) ls(peek, at string) error {
 	// installed under it.
 	if home {
 		e.markBorn(base + ".born")
+		bestEffort(files.WriteAtomic(e.shellPathFile(), []byte(os.Getenv("PATH")+"\n")))
 		e.watchInstalls(base+".born", sock)
 		e.tend()
 		// The windows' labels as this weaver makes them: an install may
