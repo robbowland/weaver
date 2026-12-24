@@ -39,9 +39,10 @@ linters:
       default-signifies-exhaustive: false
     gochecksumtype:
       default-signifies-exhaustive: false
-    # A ceiling that comes down as the big functions split.
+    # The most complex function's own figure (agent.Transition), so none grows past it; it
+    # comes down as that one does.
     gocyclo:
-      min-complexity: 115
+      min-complexity: 80
     modernize:
       # Their wrong hits: short bounded string building, a decode-only struct and grouped
       # embedded fields; intrange holds rangeint's rule.

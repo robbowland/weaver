@@ -1460,6 +1460,11 @@ can supersede an earlier one, and says so.
     their insides to each other and give no boundary a reader could use.
   - golangci-lint runs in CI on new code, with a complexity ceiling that
     comes down as the big functions split (115, from 130).
+- 2026-12-24: golangci-lint runs in CI on the whole repository, superseding
+  the entry above. On new code only, what a removal left behind was never
+  said: a variable whose last users went is on a line nobody changed. The
+  complexity ceiling is the most complex function's own figure (80), so none
+  grows past it unseen.
 - 2026-10-18: Tab between views, and a footer that holds still (Rob: "I
   feel like tab is more natural than alt + y for view shifting"; on the
   form's Tab, "it just seems like the footer jumps"). The strip is a tab
