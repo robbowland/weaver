@@ -25,24 +25,23 @@ import (
 type Thread struct {
 	// ID tells it from every other thread, for its own directory (Dir);
 	// "" on a record from before threads had one.
-	ID              string      `json:"id,omitempty"`
-	Num             int         `json:"num"`
-	Agent           agent.Kind  `json:"agent,omitempty"`
-	Cmd             string      `json:"cmd"`
-	Profile         *string     `json:"profile,omitempty"` // adapter.CLI.Profile, nil in older records
-	Name            string      `json:"name"`
-	Task            string      `json:"task"`
-	Repo            string      `json:"repo"`
-	Branch          string      `json:"branch"`
-	Worktree        string      `json:"worktree"`
-	Here            bool        `json:"here"`
-	WorktreeCreated bool        `json:"worktree_created"`
-	Created         int64       `json:"created"`
-	Base            string      `json:"base"`
-	Item            *ThreadItem `json:"item,omitempty"`
-	Mode            agent.Mode  `json:"mode,omitempty"`
-	Pane            *jsonx.Int  `json:"pane,omitempty"`
-	SessionID       string      `json:"session_id,omitempty"`
+	ID        string      `json:"id,omitempty"`
+	Num       int         `json:"num"`
+	Agent     agent.Kind  `json:"agent,omitempty"`
+	Cmd       string      `json:"cmd"`
+	Profile   *string     `json:"profile,omitempty"` // adapter.CLI.Profile, nil in older records
+	Name      string      `json:"name"`
+	Task      string      `json:"task"`
+	Repo      string      `json:"repo"`
+	Branch    string      `json:"branch"`
+	Worktree  string      `json:"worktree"`
+	Here      bool        `json:"here"`
+	Created   int64       `json:"created"`
+	Base      string      `json:"base"`
+	Item      *ThreadItem `json:"item,omitempty"`
+	Mode      agent.Mode  `json:"mode,omitempty"`
+	Pane      *jsonx.Int  `json:"pane,omitempty"`
+	SessionID string      `json:"session_id,omitempty"`
 	// Title is the name you gave it (wvr new --name, the form's name,
 	// wvr rename), shown in place of the title its agent gives it.
 	Title string `json:"title,omitempty"`

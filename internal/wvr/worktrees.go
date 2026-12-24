@@ -22,7 +22,7 @@ import (
 	"github.com/robbowland/weaver/internal/store"
 )
 
-// The worktrees weaver made for threads, kept in $STATE_DIR/worktrees (a
+// The worktrees weaver made for threads, listed in $STATE_DIR/worktrees (a
 // line each: the worktree, its repository, when) until they go, or until
 // you keep one on purpose (close's "keep"). As the session starts and on
 // `wvr gc`, one no thread (open or lost) and no pane is using goes once
@@ -421,32 +421,8 @@ func (e *Env) worktreeUsers(dir string, except ...mux.PaneID) ([]string, error) 
 // SweepWorktrees reports removals and the backups kept after a failed
 // command. Only unused, clean worktrees at least an hour old can go.
 func (e *Env) SweepWorktrees(out io.Writer) (removed, recoveries []string) {
-	threads, err := e.ThreadRecords()
-	if err != nil {
-		return nil, nil
-	}
-	ws := e.worktreesMade()
-	// Threads' worktrees from before the list (or from a lost list) join it.
-	var missing []madeWorktree
-	for _, record := range threads {
-		t := record.Thread
-		if t.Worktree != "" && t.WorktreeCreated && !t.Here && !hasDir(ws, t.Worktree) && !hasDir(missing, t.Worktree) {
-			missing = append(missing, madeWorktree{t.Worktree, t.Repo, time.Now().Unix()})
-		}
-	}
-	if len(missing) > 0 {
-		e.editWorktrees(func(ws []madeWorktree) []madeWorktree {
-			for _, m := range missing {
-				if !hasDir(ws, m.dir) {
-					ws = append(ws, m)
-				}
-			}
-			return ws
-		})
-		ws = e.worktreesMade()
-	}
 	var gone []string
-	for _, w := range ws {
+	for _, w := range e.worktreesMade() {
 		if !files.Exists(w.dir) {
 			gone = append(gone, w.dir)
 			continue

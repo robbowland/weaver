@@ -306,7 +306,7 @@ func closeCase(t *testing.T) (e *Env, p mux.PaneID, wt string) {
 		}
 	}
 	th, _ := store.ReadThread(e.ThreadFile(p))
-	th.Worktree, th.Repo, th.Branch, th.WorktreeCreated = wt, repo, "feat", true
+	th.Worktree, th.Repo, th.Branch = wt, repo, "feat"
 	if err := store.Write(e.ThreadFile(p), th); err != nil {
 		t.Fatal(err)
 	}
@@ -574,7 +574,7 @@ func anotherThread(t *testing.T, e *Env, first mux.PaneID, num int) (mux.PaneID,
 	n, _ := strconv.Atoi(string(p))
 	pane := jsonx.Int(n)
 	thread := store.Thread{Num: num, Name: name, Pane: &pane, Created: 78,
-		Worktree: wt, Repo: th.Repo, Branch: name, WorktreeCreated: true}
+		Worktree: wt, Repo: th.Repo, Branch: name}
 	if err := store.Write(e.ThreadFile(p), thread); err != nil {
 		t.Fatal(err)
 	}
@@ -584,6 +584,38 @@ func anotherThread(t *testing.T, e *Env, first mux.PaneID, num int) (mux.PaneID,
 	}
 	e.noteWorktree(wt, th.Repo)
 	return p, wt
+}
+
+// A second thread on a worktree weaver made for a first has it on its card
+// once the first has closed; kept there, it is no longer weaver's to remove,
+// though the thread's record is still there.
+func TestSecondThreadsCardHasTheWorktree(t *testing.T) {
+	e, p, wt := closeCase(t)
+	q, _ := anotherThread(t, e, p, 2)
+	store.UpdateThread(e.ThreadFile(q), func(th *store.Thread) { th.Worktree = wt })
+	plan := func() closePlan {
+		t.Helper()
+		panes, _ := e.Panes()
+		c, err := e.planClose(q, panes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if c := plan(); c.removable || !strings.Contains(c.keep, "thread 01 in it") {
+		t.Errorf("while the first is open: %+v", c)
+	}
+	if err := os.Remove(e.ThreadFile(p)); err != nil {
+		t.Fatal(err)
+	}
+	if c := plan(); !c.removable {
+		t.Errorf("once the first has closed: stays, %q", c.keep)
+	}
+	e.forgetWorktree(wt)
+	e.SweepWorktrees(io.Discard)
+	if c := plan(); c.removable || hasDir(e.worktreesMade(), wt) {
+		t.Error("kept on its card, then listed again")
+	}
 }
 
 // One card closes several threads: y closes every one and removes their

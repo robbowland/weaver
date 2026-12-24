@@ -218,7 +218,6 @@ the agent's other files. Readers ignore fields they don't know.
 | `branch` | string | the thread's branch (`""` on a detached HEAD) |
 | `worktree` | string | the directory the thread runs in (the checkout itself when `here`) |
 | `here` | bool | started in the current checkout, not a new worktree |
-| `worktree_created` | bool | `wvr new` made this worktree (only then may `wvr close` offer to remove it) |
 | `agent` | string | The selected CLI. Older threads without this field use `claude` regardless of `WEAVER_AGENT`. |
 | `profile` | string | The CLI settings directory this thread uses, including on restart and resume: the one `CLAUDE_CONFIG_DIR` or `CODEX_HOME` named when it started, or `""` for the CLI's default, which starts the agent with the variable unset. Older threads without this field keep their pane's setting |
 | `cmd` | string | The launch command, `WEAVER_CLAUDE` or `WEAVER_CODEX` included |
@@ -504,8 +503,8 @@ branch against what the pull request merges into (its record's `base`).
   named on stderr and keeps its worktree. Its state file stays until it has
   gone.
 
-`wvr close` removes a worktree only when the thread record says weaver made
-it, it is a linked worktree (not the main checkout), not locked, it has no
+`wvr close` removes a worktree only when weaver made it, for this thread or
+another (it is on the sweep's list), it is a linked worktree (not the main checkout), not locked, it has no
 other repository in it (but one git ignores) and no rebase under way, `git
 status --porcelain --untracked-files=all` is empty (whatever status is set to
 show), HEAD is an ancestor of its remote's default branch (as the board takes
@@ -625,8 +624,7 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   socket dir nothing accepts on (a board's that was killed), a day after they
   were made. What an agent left running in a pane that has gone (a server put in
   the background) is not swept: Rex does not say which processes were a block's.
-- **Worktrees:** `$STATE_DIR/worktrees` lists the worktrees weaver made (`<dir> TAB <repo> TAB <unix time>`; threads' from
-  before the list join it as they are seen); `SweepWorktrees` (at `_boot`,
+- **Worktrees:** `$STATE_DIR/worktrees` lists the worktrees weaver made (`<dir> TAB <repo> TAB <unix time>`), the one place that says so; `SweepWorktrees` (at `_boot`,
   and `wvr gc`) removes one an hour or more old that nothing uses
   (`worktreeUsers`, as close asks), when `worktreeRemovable` holds
   (clean, its HEAD merged into a default branch or pushed), its ignored

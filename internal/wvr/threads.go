@@ -534,7 +534,7 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 	// The command its agent runs, from here (the pane will not have this
 	// environment). Each start applies its mode.
 	rec := store.Thread{ID: store.NewThreadID(), Num: n, Agent: a.Kind, Cmd: a.Command, Profile: new(a.Profile()), Name: name, Task: task, Repo: fm.Repo, Branch: branch, Worktree: dir,
-		Here: fm.Where == WhereHere, WorktreeCreated: created, Created: time.Now().Unix(), Base: cmp.Or(prBase, baseBranch(fm.Repo, fm.Here, base)), Title: title,
+		Here: fm.Where == WhereHere, Created: time.Now().Unix(), Base: cmp.Or(prBase, baseBranch(fm.Repo, fm.Here, base)), Title: title,
 		Item: ti, Mode: fm.Mode}
 	if store.Write(d+"/thread.json", rec) != nil {
 		unlock()
@@ -1305,9 +1305,10 @@ func (e *Env) planClose(target mux.PaneID, panes []mux.Pane) (closePlan, error) 
 		c.called, c.state = r.Called(), stateWord(r, now)
 	}
 	c.editing = c.panel != "" && e.editing(agentPane)
-	// Its worktree may go only if weaver made it and nothing would be lost.
+	// Its worktree may go only if weaver made it, for this thread or another,
+	// and nothing would be lost.
 	th := c.thread
-	if th.WorktreeCreated && !th.Here && th.Worktree != "" {
+	if hasDir(e.worktreesMade(), th.Worktree) {
 		tilde := formPath(th.Worktree)
 		if why := e.worktreeRemovable(th.Worktree, agentPane, c.panel, e.MyPane); why != "" {
 			c.keep = tilde + " " + CDim + "·" + COff + CGrey + " " + why

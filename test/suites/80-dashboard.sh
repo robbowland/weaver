@@ -115,7 +115,7 @@ NP=$(new_pane bash --noprofile --norc)
 thread() {
 	jq -nc --argjson p "$NP" --argjson c $(($(date +%s) - $1)) --arg a "$2" --arg w "$T/dash-flag" \
 		'{name: "flaky", task: "Fix the flaky test", repo: "", branch: "flaky", worktree: $w, here: false,
-		  worktree_created: true, agent: $a, created: $c, pane: $p}' >"$SD/${SK}_$NP.thread"
+		  agent: $a, created: $c, pane: $p}' >"$SD/${SK}_$NP.thread"
 }
 thread 70 claude
 ok "a new thread, before its agent reports: working, starting" \
