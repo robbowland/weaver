@@ -28,15 +28,35 @@ mkdir -p "$AT/bin" "$SD" "$AT/claude/sessions" "$XDG_CONFIG_HOME"
 # Rex's configuration loads weaver's keys, as the guide says, from before
 # wvr has first written them (the server reads it as it starts).
 printf 'pcall(require, "weaver")\n' >"$AT/init.lua"
-# A fake agent: notes its arguments and pid by its block, then waits as a shell.
-cat >"$AT/bin/claude" <<EOF
-#!/bin/bash
+# A fake agent: notes its arguments and pid by its block, then waits as a
+# shell. One that resumes a conversation runs Rex's hook, as Claude Code
+# does, which has Rex start the program named claude above it again after a
+# restart: so a program runs the script.
+cat >"$AT/claude.sh" <<EOF
 b=\${REX_BLOCK#block:}
 printf '%s\n' "\$@" >"$AT/args.\$b"
-echo \$\$ >"$AT/pid.\$b"
+echo \$PPID >"$AT/pid.\$b"
+if [ "\$1" = --resume ]; then
+	printf '{"hook_event_name":"SessionStart","source":"resume","session_id":"%s"}' "\$2" |
+		"$(command -v rex)" __internal session-start --agent claude >"$AT/told.\$b" 2>&1
+fi
 exec bash --noprofile --norc -i
 EOF
-chmod +x "$AT/bin/claude"
+cat >"$AT/claude.go" <<EOF
+package main
+
+import (
+	"os"
+	"os/exec"
+)
+
+func main() {
+	c := exec.Command("/bin/bash", append([]string{"$AT/claude.sh"}, os.Args[1:]...)...)
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	_ = c.Run()
+}
+EOF
+go build -o "$AT/bin/claude" "$AT/claude.go" || exit 1
 # Codex assigns the ID. Run its hook as Codex does, through a shell.
 cat >"$AT/bin/codex" <<'EOF'
 #!/bin/bash
@@ -262,7 +282,8 @@ ok "new: its thread record, under the session's Rex key and the agent's number" 
 hookj() {
 	printf '%s' "$1" | CLAUDE_PID=$(cat "$AT/pid.${AGB#block:}") REX_SESSION=$T REX_BLOCK=$AGB wvr hook >/dev/null
 }
-ev() { printf '{"session_id":"sid-1","transcript_path":"/dev/null","cwd":"%s","hook_event_name":"%s"%s}' "$AT/repo" "$1" "${2:-}"; }
+CONV=aaaaaaaa-0000-4000-8000-000000000003
+ev() { printf '{"session_id":"%s","transcript_path":"/dev/null","cwd":"%s","hook_event_name":"%s"%s}' "$CONV" "$AT/repo" "$1" "${2:-}"; }
 hookj "$(ev SessionStart ',"source":"startup"')"
 hookj "$(ev UserPromptSubmit ',"prompt":"say hello"')"
 ok "hook: working, turn 1, under home's key, its pane in the thread's session" \
@@ -390,17 +411,17 @@ ok "a helper's window closed: gone from its thread's board and weaver's state, n
 held() { for f in "$SD"/lost/*.json; do [ -f "$f" ] && jq -r 'select(.held > 0) | "\(.note)|\(.state.session_id)"' "$f"; done; }
 REX_SESSION=$SID wvr hold "$AG" "write the reply" >"$AT/hold.out" 2>&1
 waitfor '[ -z "$(threads)" ]' 100
-ok "hold: its session goes, home stays, the thread kept as held with your note" "$(threads)|$(windows)|$(held)" "|home/1|write the reply|sid-1" ||
+ok "hold: its session goes, home stays, the thread kept as held with your note" "$(threads)|$(windows)|$(held)" "|home/1|write the reply|$CONV" ||
 	sed 's/^/  hold: /' "$AT/hold.out"
 REX_SESSION=$SID wvr resume --all >/dev/null 2>&1
 sleep 1
 ok "...resume --all (what the session lost) leaves it waiting" "$(threads)|$(held | wc -l | tr -d ' ')" "|1"
-REX_SESSION=$SID wvr resume sid-1 >"$AT/resume.out" 2>&1
+REX_SESSION=$SID wvr resume $CONV >"$AT/resume.out" 2>&1
 waitfor '[ -n "$(threads)" ] && [ "$(windows "$(threads)")" = "01 Greeting · repo/main/2" ]' 100
 T=$(threads) AGB=$(block_at "$T" 1 1)
 waitfor '[ -f "$AT/args.${AGB#block:}" ]' 100
 ok "...resumed, it comes back in a session of its own, named and on its conversation" \
-	"$(windows "$T")|$(tr '\n' ' ' <"$AT/args.${AGB#block:}" 2>/dev/null)|$(held | wc -l | tr -d ' ')" "01 Greeting · repo/main/2|--resume sid-1 |0" ||
+	"$(windows "$T")|$(tr '\n' ' ' <"$AT/args.${AGB#block:}" 2>/dev/null)|$(held | wc -l | tr -d ' ')" "01 Greeting · repo/main/2|--resume $CONV |0" ||
 	sed 's/^/  resume: /' "$AT/resume.out"
 AG=$(num "$AGB")
 # Before its agent's first hook, a resumed thread is its own session's, and
@@ -408,6 +429,13 @@ AG=$(num "$AGB")
 ok "...resumed, its state is its own session's before any hook, on its board" \
 	"$(cat "$SD/rex/in/$AG")|$(LS_SESSION=$T board | grep -c Greeting)" "$T|1"
 hookj "$(ev SessionStart ',"source":"resume"')"
+# Weaver alone starts a thread's agent again (below): Rex, told how to,
+# would run the conversation first, and weaver leaves one that runs alone.
+told() { R api call com.superlogical.terminal.program_resume_records "{\"session_id\":\"$T\",\"block_id\":\"$AGB\"}" | jq -c '[.records[].command]'; }
+waitfor '[ -s "$AT/told.${AGB#block:}" ]' 50
+waitfor '[ "$(told)" != "[]" ]' 15
+ok "...resumed, Rex's hook in it has not had Rex start it again too" \
+	"$([ -s "$AT/told.${AGB#block:}" ] && echo ran)|$(told)" "ran|[]"
 
 # --- Rex restarts: it brings the sessions back, their ids and all, but a
 # shell in each terminal, what ran there gone. wvr starts home again, the
@@ -434,7 +462,7 @@ else
 	gone=$(R api call session.list '{}' | jq -r --arg o "$OLD" --arg t "$OLDT" '[.sessions[] | select(.session_id == $o or .session_id == $t)] | length')
 	ok "restart: home and the thread's session made again, the thread back on its conversation, Rex's husks gone" \
 		"$(sid | wc -l | tr -d ' ')|$([ "$SID" != "$OLD" ] && [ "$T" != "$OLDT" ] && echo new)|$(windows)|$(windows "$T")|$(tr '\n' ' ' <"$AT/args.${AGB#block:}" 2>/dev/null)|$gone" \
-		"1|new|home/1|01 Greeting · repo/main/2|--resume sid-1 |0" ||
+		"1|new|home/1|01 Greeting · repo/main/2|--resume $CONV |0" ||
 		sed 's/^/  restart: /' "$AT/restart.out"
 fi
 

@@ -146,15 +146,14 @@ func loadsWeaver(init string) bool {
 // behind its home board (whose fzf listens on SOCKET): old states swept, the
 // threads it lost back (unless WEAVER_RESTORE=0), the counts and the
 // threads' labels, whose push reloads the board, and the worktrees
-// weaver made that are done with (said on the status line).
+// weaver made that are done with. A message says which threads and
+// worktrees did not go as they should.
 func (e *Env) Boot(sock string) {
 	e.GC()
+	var said []string
 	if os.Getenv("WEAVER_RESTORE") != "0" {
-		for _, l := range e.LostRows() {
-			if l.Held == "" && l.Skey == e.SKey {
-				e.ResumeSession()
-				break
-			}
+		if n := e.ResumeSession(); n > 0 {
+			said = append(said, fmt.Sprintf("%d thread%s did not come back (see hook.log): wvr resume --all tries again", n, plural(n)))
 		}
 	}
 	for range 20 {
@@ -168,13 +167,16 @@ func (e *Env) Boot(sock string) {
 	removed, recoveries := e.SweepWorktrees(&report)
 	logged := report.Len() > 0 && e.logSweep(report.String())
 	if len(recoveries) > 0 {
-		msg := "weaver: wt remove failed"
+		msg := "wt remove failed"
 		if logged {
 			msg += " (see hook.log)"
 		}
-		e.Mux().SayToSession(6000, msg+", files in "+tildify(filepath.Dir(recoveries[0])))
+		said = append(said, msg+", files in "+tildify(filepath.Dir(recoveries[0])))
 	} else if n := len(removed); n > 0 {
-		e.Mux().SayToSession(4000, fmt.Sprintf("weaver: removed %d old worktree%s (branches stay; what git does not have, build folders aside, kept a month)", n, plural(n)))
+		said = append(said, fmt.Sprintf("removed %d old worktree%s (branches stay; what git does not have, build folders aside, kept a month)", n, plural(n)))
+	}
+	if len(said) > 0 {
+		e.Mux().SayToSession(6000, "weaver: "+strings.Join(said, "; "))
 	}
 }
 

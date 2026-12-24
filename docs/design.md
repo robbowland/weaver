@@ -1064,7 +1064,10 @@ best-effort and says nothing of failing.
   ended, an old home, a thread's closed; `rex.Prune`), but not in the minute
   after it was made, which Rex may not list yet. Rex saves its sessions as its
   server stops and brings them back when one starts again at that endpoint, ids
-  and all, with a fresh shell in each terminal; one whose server is not the one
+  and all, with a fresh shell in each terminal, or the program that told Rex
+  how to start it again. A thread's agent never tells it (`agentLaunch` starts
+  it without the `OSC7577_TOKEN` that Rex's SessionStart hook needs to), so
+  weaver alone starts it again. A session whose server is not the one
   weaver made it on is such a husk (`Restored`): `rex.Ensure` makes it again and
   gives it back for `wvr` to end once the new one shows, with the threads'
   sessions Rex brought back with it, and `wvr` in one starts again. A home made

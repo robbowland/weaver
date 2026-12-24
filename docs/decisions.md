@@ -1196,6 +1196,15 @@ can supersede an earlier one, and says so.
   2026-11-12): they were copies, read only for this. The cost:
   a thread whose agent was killed stays on the board as exited until you
   close it, which the board already did for one that exited by itself.
+- 2026-12-24: Only weaver starts a thread's agent again after Rex restarts.
+  Rex 1.0.1 does so too: its SessionStart hook reports `claude --resume ID`
+  (OSC 7577), and Rex runs that in the terminal it brings back. `wvr` then
+  found the conversations running, refused to resume them beside that, and
+  ended the sessions they ran in: the threads were lost, the reason only in
+  `hook.log`. A thread's agent now starts without the hook's
+  `OSC7577_TOKEN`. Leaving it to Rex was no option: a thread is also its
+  review panel, its records and its number, which Rex does not know. A thread
+  that does not come back is now said on home.
 
 ## The weaver session
 

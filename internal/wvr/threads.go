@@ -720,7 +720,10 @@ func agentLaunch(th store.Thread, in adapter.Launch) (adapter.Invocation, error)
 	}
 	in.Mode, in.Command = th.Mode, cmp.Or(th.Cmd, a.Command)
 	start := a.Launch(in)
-	start.Env = a.Environ(os.Environ(), th.Profile)
+	// Rex's hook in the agent uses this variable to have Rex start the agent
+	// again after a restart. Only weaver does that for a thread, and it leaves
+	// alone a conversation it finds running already.
+	start.Env = slices.DeleteFunc(a.Environ(os.Environ(), th.Profile), func(kv string) bool { return strings.HasPrefix(kv, "OSC7577_TOKEN=") })
 	if len(start.Args) == 0 {
 		return start, fmt.Errorf("no command for %s", a.Kind)
 	}
@@ -866,8 +869,9 @@ func (e *Env) writeResume(d string, th store.Thread, st agent.Record, sid string
 }
 
 // ResumeSession brings every thread this session lost back, in their
-// numbers' order, leaving you where you are.
-func (e *Env) ResumeSession() {
+// numbers' order, leaving you where you are; it returns how many it could
+// not.
+func (e *Env) ResumeSession() (failed int) {
 	type l struct {
 		n int
 		f string
@@ -887,8 +891,10 @@ func (e *Env) ResumeSession() {
 	for _, x := range ls {
 		if _, err := e.threadRestore(x.f, true); err != nil {
 			fmt.Fprintln(os.Stderr, "weaver: "+err.Error())
+			failed++
 		}
 	}
+	return failed
 }
 
 // Resume is `wvr resume [--all | --forget [--yes]] [WHICH]`.

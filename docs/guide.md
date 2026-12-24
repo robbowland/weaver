@@ -72,7 +72,9 @@ messages show for a moment at the foot of the window.
 When Rex restarts (an update, say), it brings its sessions back without
 what ran in them, a shell where each program was. `wvr` then starts the
 `weaver` session again, its threads back on their conversations, and ends
-the one Rex brought back.
+the one Rex brought back. Rex can start an agent again itself, but not a
+thread's: weaver turns that off for them, as one conversation cannot run
+twice. A thread that does not come back is said on home, and stays under LOST.
 
 weaver follows Claude Code and Codex in the threads it starts.
 You can also adopt Claude Code conversations started elsewhere.
