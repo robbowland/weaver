@@ -508,7 +508,8 @@ branch against what the pull request merges into (its record's `base`).
 it, it is a linked worktree (not the main checkout), not locked, it has no
 other repository in it (but one git ignores) and no rebase under way, `git
 status --porcelain --untracked-files=all` is empty (whatever status is set to
-show), HEAD is an ancestor of `origin/HEAD`, `upstream/HEAD`, `main` or
+show), HEAD is an ancestor of its remote's default branch (as the board takes
+it: `origin/HEAD`, else its main or master), of `upstream`'s, of `main` or
 `master`, or of its upstream with nothing unpushed, and nothing else uses it.
 Close and the sweep check every registered Weaver session. A pane in the
 checkout or any subdirectory keeps it, as does a thread that uses it or

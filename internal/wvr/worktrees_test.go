@@ -366,6 +366,40 @@ func TestSweepKeepsWorkStatusPassesOver(t *testing.T) {
 	}
 }
 
+// A worktree's commits are merged when its remote's default branch has them,
+// as the board says it (mergedInto): also where git has no HEAD for the
+// remote (one added by hand), and where the remote is not called origin.
+func TestMergedAsTheBoardSays(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	for _, c := range []struct {
+		what   string
+		remote []string // what git is told of the remote
+		def    string   // its default branch
+	}{
+		{"its HEAD known", nil, "origin/main"},
+		{"its HEAD unknown", []string{"remote", "set-head", "origin", "--delete"}, "origin/main"},
+		{"not called origin", []string{"remote", "rename", "origin", "mine"}, "mine/main"},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			repo, wt := ghRepo(t)
+			if c.remote != nil {
+				gitRun(t, repo, c.remote...)
+			}
+			gitRun(t, wt, "commit", "-q", "--allow-empty", "-m", "feat")
+			if why := unmergedOrDirty(wt); why != "its commits are neither merged nor pushed" {
+				t.Errorf("a commit not on %s: %q", c.def, why)
+			}
+			gitRun(t, wt, "update-ref", "refs/remotes/"+c.def, "HEAD")
+			if into := newPRMemo().mergedInto(wt, "feat"); into != c.def {
+				t.Errorf("the board: merged into %q, want %s", into, c.def)
+			}
+			if why := unmergedOrDirty(wt); why != "" {
+				t.Errorf("its commit on %s: %q", c.def, why)
+			}
+		})
+	}
+}
+
 func removableWithIgnoredFile(t *testing.T, e *Env) string {
 	t.Helper()
 	ownWorktrunk(t)

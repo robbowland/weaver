@@ -154,11 +154,9 @@ func unmergedOrDirty(dir string) string {
 	if n := strings.Count(string(out), "\n"); n > 0 {
 		return strconv.Itoa(n) + " uncommitted file" + plural(n)
 	}
-	for _, ref := range []string{"origin/HEAD", "upstream/HEAD", "main", "master"} {
-		if !git.OK(dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}") {
-			continue
-		}
-		if git.OK(dir, "merge-base", "--is-ancestor", "HEAD", ref) {
+	refs := git.RefFacts(dir, "")
+	for _, into := range []string{refs.RemoteDefault(git.PreferredRemote(dir)), refs.RemoteDefault("upstream"), "main", "master"} {
+		if into != "" && git.OK(dir, "merge-base", "--is-ancestor", "HEAD", into) {
 			return ""
 		}
 	}
