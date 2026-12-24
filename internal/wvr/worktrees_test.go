@@ -400,6 +400,25 @@ func TestMergedAsTheBoardSays(t *testing.T) {
 	}
 }
 
+// Your own branch called origin/main is not the remote's, and the branch a
+// worktree is on is not merged into itself.
+func TestMergedIntoAnotherBranchOnly(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	repo, wt := ghRepo(t)
+	gitRun(t, wt, "commit", "-q", "--allow-empty", "-m", "feat")
+	gitRun(t, repo, "branch", "origin/main", "feat")
+	if why := unmergedOrDirty(wt); why == "" {
+		t.Error("in a branch of yours called origin/main: may go")
+	}
+	if into := newPRMemo().mergedInto(wt, "feat"); into != "" {
+		t.Errorf("in a branch of yours called origin/main: the board says merged into %s", into)
+	}
+	gitRun(t, wt, "switch", "-q", "-c", "master")
+	if why := unmergedOrDirty(wt); why == "" {
+		t.Error("on master, a commit of its own: may go")
+	}
+}
+
 func removableWithIgnoredFile(t *testing.T, e *Env) string {
 	t.Helper()
 	ownWorktrunk(t)

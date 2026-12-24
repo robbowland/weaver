@@ -154,9 +154,15 @@ func unmergedOrDirty(dir string) string {
 	if n := strings.Count(string(out), "\n"); n > 0 {
 		return strconv.Itoa(n) + " uncommitted file" + plural(n)
 	}
+	// By their full names, as a branch or tag of yours can be called
+	// origin/main, and never the branch dir is on, merged into itself.
 	refs := git.RefFacts(dir, "")
-	for _, into := range []string{refs.RemoteDefault(git.PreferredRemote(dir)), refs.RemoteDefault("upstream"), "main", "master"} {
-		if into != "" && git.OK(dir, "merge-base", "--is-ancestor", "HEAD", into) {
+	on, _ := git.Line(dir, "symbolic-ref", "--quiet", "HEAD")
+	for _, into := range []string{
+		"refs/remotes/" + refs.RemoteDefault(git.PreferredRemote(dir)), "refs/remotes/" + refs.RemoteDefault("upstream"),
+		"refs/heads/main", "refs/heads/master",
+	} {
+		if into != on && git.OK(dir, "merge-base", "--is-ancestor", "HEAD", into) {
 			return ""
 		}
 	}

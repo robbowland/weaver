@@ -216,7 +216,8 @@ func (m *prMemo) mergedInto(root, branch string) string {
 	if def == "" || def[strings.IndexByte(def, '/')+1:] == branch {
 		return ""
 	}
-	out, err := exec.Command("git", "-C", root, "rev-parse", "HEAD", def).Output()
+	ref := "refs/remotes/" + def // a branch or tag of yours can be called origin/main
+	out, err := exec.Command("git", "-C", root, "rev-parse", "HEAD", ref).Output()
 	if err != nil {
 		return ""
 	}
@@ -225,7 +226,7 @@ func (m *prMemo) mergedInto(root, branch string) string {
 		return into
 	}
 	into := ""
-	if git.OK(root, "merge-base", "--is-ancestor", "HEAD", def) && committed(root, branch) {
+	if git.OK(root, "merge-base", "--is-ancestor", "HEAD", ref) && committed(root, branch) {
 		into = def
 	}
 	m.merged[key] = into
