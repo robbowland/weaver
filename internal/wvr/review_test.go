@@ -12,7 +12,6 @@ import (
 
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/cli"
-	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/rex"
 	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
@@ -119,11 +118,10 @@ func TestLuaSettings(t *testing.T) {
 		}
 	}
 	t.Setenv("XDG_STATE_HOME", `/a "b"\c`)
-	t.Setenv("WEAVER_VIEWS", "")
 	t.Setenv("HOME", "/home")
 	t.Setenv("CODEX_HOME", "/codex profile")
 	lua := func(s string) string { return "<" + s + ">" }
-	want := `XDG_STATE_HOME = "</a "b"\c>", WEAVER_VIEWS = "<>", WEAVER_AGENT = "<>", CODEX_HOME = "</codex profile>"`
+	want := `XDG_STATE_HOME = "</a "b"\c>", WEAVER_AGENT = "<>", CODEX_HOME = "</codex profile>"`
 	if got := luaSettings(lua); got != want {
 		t.Errorf("luaSettings = %s, want %s", got, want)
 	}
@@ -330,8 +328,8 @@ func TestWaitForChange(t *testing.T) {
 	}
 }
 
-// alt+v on home's board or in a view (a list, no agent's) opens no review
-// panel in the list's window, and says that the board's v opens the
+// alt+v on home's board (a list, no agent's) opens no review panel in its
+// window, and says that the board's v opens the
 // selected thread's.
 func TestReviewOnAList(t *testing.T) {
 	rextest.Server(t, rex.Bin())
@@ -380,22 +378,13 @@ func TestReviewOnAList(t *testing.T) {
 		return strings.Join(ls, "|")
 	}
 	const want = "weaver: alt+v opens a thread's review: on the board, use v"
-	for _, where := range []string{"home", "a view"} {
-		if where == "a view" {
-			w, _, _, err := e.Mux().OpenWindow(mux.NewWindow{Spawn: mux.Spawn{Argv: sleep}, Label: "github", View: "github", At: 900})
-			if err != nil {
-				t.Fatal(err)
-			}
-			e.Mux().Show(w)
-		}
-		before, _ := e.Mux().Panes()
-		err := e.Review(nil)
-		after, _ := e.Mux().Panes()
-		if len(after) != len(before) || !errors.Is(err, cli.ErrSaid) {
-			t.Errorf("alt+v on %s: %d panes, then %d (%v); want no panel, and ErrSaid", where, len(before), len(after), err)
-		}
-		if got := said(); got != want {
-			t.Errorf("alt+v on %s said %q, want %q", where, got, want)
-		}
+	before, _ := e.Mux().Panes()
+	err = e.Review(nil)
+	after, _ := e.Mux().Panes()
+	if len(after) != len(before) || !errors.Is(err, cli.ErrSaid) {
+		t.Errorf("alt+v on home: %d panes, then %d (%v); want no panel, and ErrSaid", len(before), len(after), err)
+	}
+	if got := said(); got != want {
+		t.Errorf("alt+v on home said %q, want %q", got, want)
 	}
 }

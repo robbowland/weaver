@@ -20,6 +20,8 @@ import (
 var LinearID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*-\d+$`)
 
 var (
+	// reGitHubRef is a pull request's or issue's reference, owner/name#N.
+	reGitHubRef = regexp.MustCompile(`^([\w.-]+/[\w.-]+)#(\d+)$`)
 	reGHURL     = regexp.MustCompile(`^https?://github\.com/([\w.-]+/[\w.-]+)/(pull|issues)/(\d+)`)
 	reLinearURL = regexp.MustCompile(`^https?://linear\.app/[^/]+/issue/([A-Za-z][A-Za-z0-9]*-\d+)`)
 	reGHRemote  = regexp.MustCompile(`github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
@@ -209,10 +211,7 @@ func fetchLinear(r LinearRef) (Item, error) {
 		return nil, err
 	}
 	it := LinearIssue{ID: p.Identifier, Branch: p.BranchName, Text: Text{Title: p.Title, URL: p.URL, Body: p.Description,
-		State: p.State.Name}}
-	if p.Creator != nil {
-		it.Author = p.Creator.Name
-	}
+		State: p.State, Author: p.Creator}}
 	if it.ID == "" {
 		it.ID = r.ID
 	}

@@ -22,7 +22,7 @@ for v in $(compgen -e | grep '^REX_' | grep -v '^REX_BIN_DIR$'); do unset "$v"; 
 export REX_RUNTIME_DIR=$AT/run REX_SERVER=unix://$AT/r.sock REX_CONFIG=$AT/init.lua WEAVER_SESSION=$S
 export XDG_STATE_HOME=$AT/state XDG_CONFIG_HOME=$AT/config XDG_DATA_HOME=$AT/data CLAUDE_CONFIG_DIR=$AT/claude
 export CODEX_HOME=$AT/codex
-export WEAVER_VIEWS= WEAVER_SELF_SETUP=0 TERM=xterm-256color
+export WEAVER_SELF_SETUP=0 TERM=xterm-256color
 SD=$XDG_STATE_HOME/weaver
 mkdir -p "$AT/bin" "$SD" "$AT/claude/sessions" "$XDG_CONFIG_HOME"
 # Rex's configuration loads weaver's keys, as the guide says, from before

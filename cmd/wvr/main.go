@@ -132,7 +132,6 @@ var commands = map[string]command{
 	"review":  {session: true, run: (*wvr.Env).Review},
 	"_panel":  {run: (*wvr.Env).Panel},
 	"close":   {session: true, run: (*wvr.Env).Close},
-	"view":    {session: true, run: (*wvr.Env).View},
 	"resume":  {run: helped((*wvr.Env).Resume)},
 	"adopt":   {run: helped((*wvr.Env).Adopt)},
 	"rename":  {run: helped((*wvr.Env).Rename)},
@@ -154,12 +153,8 @@ var commands = map[string]command{
 			e.GoLocal()
 		case "back":
 			e.GoBack()
-		case "next":
-			e.GoView(1)
-		case "prev":
-			e.GoView(-1)
 		default:
-			return errors.New("usage: wvr go home|local|back|next|prev")
+			return errors.New("usage: wvr go home|local|back")
 		}
 		return nil
 	}},
@@ -210,7 +205,6 @@ var commands = map[string]command{
 	"_boot":  {session: true, run: done(func(e *wvr.Env, args []string) { e.Boot(arg(args, 0)) })},
 
 	// The new-thread form, and the threads it opens.
-	"_from": {session: true, run: (*wvr.Env).From},
 	// A thread the form started in the background, made behind you.
 	"_behind": {session: true, run: (*wvr.Env).Behind},
 	"_fetch": {run: func(e *wvr.Env, args []string) error {
@@ -220,11 +214,9 @@ var commands = map[string]command{
 		e.Fetch(args[0], args[1], args[2])
 		return nil
 	}},
-	"_agent":     {session: true, run: func(e *wvr.Env, args []string) error { return e.AgentPane(arg(args, 0)) }},
-	"_viewsetup": {session: true, run: func(e *wvr.Env, args []string) error { return e.ViewSetup(arg(args, 0)) }},
-	"_items":     {session: true, run: (*wvr.Env).Items},
-	"linear":     {run: (*wvr.Env).Linear},
-	"_close":     {session: true, run: (*wvr.Env).CloseTail},
+	"_agent": {session: true, run: func(e *wvr.Env, args []string) error { return e.AgentPane(arg(args, 0)) }},
+	"linear": {run: (*wvr.Env).Linear},
+	"_close": {session: true, run: (*wvr.Env).CloseTail},
 }
 
 // start starts (or shows) a weaver session, named as given; inside one,

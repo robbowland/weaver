@@ -9,15 +9,13 @@
 local wvr = "@WVR@"
 -- weaver's record of the Rex sessions it made, one file each:
 local sessions = "@SESSIONS@"
--- weaver's numbers for Rex's blocks and windows, beside it.
-local registry = sessions:gsub("/sessions$", "")
 -- Where rex is, as the wvr that wrote this (from a terminal) found it.
 -- Rex's server runs these keys' commands with an app's environment, with
 -- no rex on its PATH and no REX_BIN_DIR: without it, wvr would find no rex
 -- (but the Rex app's own), and every key would do nothing.
 local rexbin = "@REXBIN@"
 -- The settings a key's wvr reads (where weaver keeps its state, its
--- widths, its views) that the wvr writing this had set: Rex's server runs
+-- widths) that the wvr writing this had set: Rex's server runs
 -- these keys' commands with an app's environment, which has none of a
 -- shell's.
 local settings = { --[[@SETTINGS@]] }
@@ -84,26 +82,6 @@ local function run(ctx, args, cwd)
   return true
 end
 
--- noted: the first line of weaver's registry file kind/name, or "".
-local function noted(kind, name)
-  local f = io.open(registry .. "/" .. kind .. "/" .. name)
-  if not f then return "" end
-  local l = f:read("*l") or ""
-  f:close()
-  return l
-end
-
--- inView: is the key pressed in one of weaver's views (GITHUB, LINEAR),
--- whose lists take Alt N themselves? As weaver's registry says of the
--- active window, by its id (a label is anyone's to change).
-local function inView(ctx)
-  local v = rex.session.view{}
-  local id = (v and v.active_window_id or ""):gsub(":", "_")
-  if id == "" then return false end
-  local n = noted("u", id)
-  return n ~= "" and noted("view", n) ~= ""
-end
-
 -- weavers: is the key pressed in a Rex session weaver made? Rex's
 -- configuration is one for every session; elsewhere the key is the
 -- terminal's.
@@ -147,10 +125,7 @@ end
 key("alt+y", function(ctx) return run(ctx, { "go", "home" }, pwd(ctx)) end)
 -- In a thread's session, its own board: its agent and its helpers.
 key("alt+shift+y", function(ctx) return run(ctx, { "go", "local" }, pwd(ctx)) end)
-key("alt+shift+n", function(ctx)
-  if inView(ctx) then return false end
-  return run(ctx, { "_popup", "new" }, pwd(ctx))
-end)
+key("alt+shift+n", function(ctx) return run(ctx, { "_popup", "new" }, pwd(ctx)) end)
 key("alt+v", function(ctx) return run(ctx, { "review" }) end)
 key("alt+shift+v", function(ctx) return run(ctx, { "review", "--full" }) end)
 key("alt+1", function(ctx) return run(ctx, { "next" }) end)

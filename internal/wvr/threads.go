@@ -562,8 +562,7 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 	}
 	e.rememberRepo(fm.Repo)
 	e.rememberTeamRepo(ti, fm.Repo)
-	// The boards and the GITHUB view show it now, not at its agent's first
-	// hook.
+	// The boards show it now, not at its agent's first hook.
 	e.PushStatus()
 	fmt.Printf("weaver: thread %s in %s (window %s)\n", name, tildify(dir), tab)
 	return wl, nil

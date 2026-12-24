@@ -48,8 +48,8 @@ func (e *Env) Goto(pane, tab string) {
 }
 
 // isHome: is w home's window? The one weaver placed at 0 (its registry
-// says), showing no view: never by its label, which anyone may change.
-func isHome(w mux.Window) bool { return w.Index == 0 && w.View == "" }
+// says): never by its label, which anyone may change.
+func isHome(w mux.Window) bool { return w.Index == 0 }
 
 // The session's panes and windows are fetched once for all an operation
 // looks up in them (on Rex each fetch is a snapshot of the session), then
@@ -84,32 +84,16 @@ func (e *Env) windowWidth(w mux.WindowID) (int, bool) {
 }
 
 // GoHome is `wvr go home` (Alt y): from a thread, the board in a popover
-// over it (peek), where tab goes on to the views; from home on through the
-// views (THREADS, GITHUB, LINEAR), and from the last back to where you came
-// from; from anywhere else (or with no terminal to show a popover on) home,
-// made again first if it was closed.
+// over it (peek); from home, back to where you came from; from anywhere else
+// (or with no terminal to show a popover on) home, made again first if it was
+// closed.
 func (e *Env) GoHome() {
 	ws, cur, home := e.where()
-	back := func() { e.goBack(ws, cur, home) }
-	views := e.viewNames()
-	at := -1
-	if cur.View != "" {
-		for i, v := range views {
-			if v == cur.View {
-				at = i
-			}
-		}
-	}
 	switch {
-	case home != "" && cur.ID == home, at >= 0:
-		if at+1 < len(views) {
-			if _, err := e.OpenView(views[at+1]); err == nil {
-				return
-			}
-		}
-		back()
+	case home != "" && cur.ID == home:
+		e.goBack(ws, cur, home)
 		return
-	case cur.ID != "" && cur.View == "" && e.peek(cur, ""):
+	case cur.ID != "" && e.peek(cur, ""):
 		return
 	}
 	e.toHome(cur, home)
@@ -129,8 +113,8 @@ func (e *Env) GoLocal() {
 }
 
 // peek shows Alt y's popover over thread window cur (`wvr _peek`): the
-// board, most of the terminal, its cursor on cur's agent, and on tab the
-// views; with local, the board of the agents in Rex session local alone.
+// board, most of the terminal, its cursor on cur's agent; with local, the
+// board of the agents in Rex session local alone.
 // It waits for the popover to close, then runs what was chosen there that
 // the popover would have been in the way of: a jump, or a dialog (one
 // popup at a time). False when no terminal looks at the session.
@@ -155,48 +139,19 @@ func (e *Env) peek(cur mux.Window, local string) bool {
 }
 
 // Peek is `wvr _peek FILE [PANE [SESSION]]`, Alt y's popover over a
-// thread: the board, its cursor on PANE's row, and on tab and shift-tab the
-// views set up beside it, round as a tab bar goes; with SESSION (Alt Y's),
-// the board of the agents in that Rex session alone (LS_SESSION, which
-// its reloads inherit), no views. What is chosen there that needs the
-// popover gone is written to FILE (writePeek), for `wvr go home` to run
-// once it has closed.
+// thread: the board, its cursor on PANE's row; with SESSION (Alt Y's), the
+// board of the agents in that Rex session alone (LS_SESSION, which its
+// reloads inherit). What is chosen there that needs the popover gone is
+// written to FILE (writePeek), for `wvr go home` to run once it has closed.
 func (e *Env) Peek(args []string) error {
 	file, at, local := arg(args, 0), arg(args, 1), arg(args, 2)
 	if file == "" {
 		return errors.New("usage: wvr _peek FILE [PANE [SESSION]]")
 	}
-	pages := []string{"home"}
 	if local != "" {
 		os.Setenv("LS_SESSION", local)
 	}
-	for _, n := range e.viewNames() {
-		if e.viewNeeds(n).state == viewReady && local == "" {
-			pages = append(pages, n)
-		}
-	}
-	// For the board's footer, which its own wvr draws (tabGoes).
-	os.Setenv("LS_TABS", strconv.Itoa(len(pages)-1))
-	i := 0
-	for {
-		var step string
-		var err error
-		if src, ok := itemSourceOf(pages[i]); ok {
-			step, err = e.itemsView(src, file)
-		} else {
-			step, err = e.ls(file, at)
-		}
-		switch {
-		case err != nil:
-			return err
-		case step == "next":
-			i = (i + 1) % len(pages)
-		case step == "prev":
-			i = (i + len(pages) - 1) % len(pages)
-		default:
-			return nil
-		}
-	}
+	return e.ls(file, at)
 }
 
 // agentIn is the agent of window w's thread; "" when it has none.
@@ -213,40 +168,15 @@ func (e *Env) agentIn(w mux.WindowID) mux.PaneID {
 // toHome goes home from window cur (kept, when a thread's, for going back
 // to), made again first if it was closed.
 func (e *Env) toHome(cur mux.Window, home mux.WindowID) {
-	if cur.ID != "" && cur.View == "" && cur.ID != home {
+	if cur.ID != "" && cur.ID != home {
 		bestEffort(os.WriteFile(e.lastFile(), []byte(string(cur.ID)+"\n"), 0o644))
 	}
 	e.selectHome(home)
 	// The board's cursor on the thread you came from: what you were looking
 	// at stays in view as you step back.
-	if cur.ID != "" && cur.View == "" && cur.ID != home {
+	if cur.ID != "" && cur.ID != home {
 		e.boardOn(cur.ID)
 	}
-}
-
-// tabGoes: does tab go anywhere from this board? In Alt y's popover, to
-// the views it opened with ($LS_TABS, which Peek sets: none on Alt Y's
-// board of one session); else, home's tab and a view's, to the views
-// beside home (GoView), none with WEAVER_VIEWS=none or each hidden.
-func (e *Env) tabGoes() bool {
-	if n, ok := os.LookupEnv("LS_TABS"); ok {
-		return n != "0"
-	}
-	return len(e.viewNames()) > 0
-}
-
-// GoView is `wvr go next|prev` (tab and shift-tab on home and in a view):
-// the next or previous of home and the views, round as a tab bar goes.
-func (e *Env) GoView(step int) {
-	order := append([]string{"home"}, e.viewNames()...)
-	_, cur, _ := e.where()
-	at := 0
-	for i, n := range order {
-		if n == cur.View {
-			at = i
-		}
-	}
-	e.goTo(order[((at+step)%len(order)+len(order))%len(order)])
 }
 
 // showHome shows home, made again first if it was closed.
@@ -322,7 +252,7 @@ func (e *Env) where() ([]mux.Window, mux.Window, mux.WindowID) {
 // lastFile keeps the thread's window Alt y left, for going back to it.
 func (e *Env) lastFile() string { return e.StateDir + "/" + e.SKey + ".last" }
 
-// GoBack is `wvr go back` (q and esc on home and in a view): back to the
+// GoBack is `wvr go back` (q and esc on home): back to the
 // thread's window you came from; when that is gone (or was nowhere), home.
 func (e *Env) GoBack() {
 	ws, cur, home := e.where()
@@ -333,7 +263,7 @@ func (e *Env) goBack(ws []mux.Window, cur mux.Window, home mux.WindowID) {
 	if l, _ := files.FirstLine(e.lastFile()); l != "" {
 		last, _ := mux.ParseWindow(l)
 		for _, w := range ws {
-			if w.ID == last && w.View == "" && w.ID != home {
+			if w.ID == last && w.ID != home {
 				e.Mux().Show(last)
 				return
 			}
@@ -578,14 +508,12 @@ func (e *Env) goBackTo(b backPlace, rows []session.Row) bool {
 	return true
 }
 
-// placeName is window w as alt+1's way back names it: home, a view, the
+// placeName is window w as alt+1's way back names it: home, the
 // thread or helper whose window it is (rowName), else its label.
 func placeName(w mux.Window, rows []session.Row) string {
 	switch {
 	case isHome(w):
 		return mux.HomeName
-	case w.View != "":
-		return w.View
 	}
 	for _, r := range rows {
 		if r.Window == w.ID && (r.Tnum > 0 || r.Helper()) {

@@ -27,11 +27,8 @@ Remote Control on (Rex's settings, Rex Server); otherwise switch to it in Rex
 yourself. The session runs in Rex's server: closing the app leaves it
 running, and `wvr` shows it again.
 
-The weaver session's windows are:
-
-- **home**, the first window: the board of every thread, full size;
-- **the views**, GITHUB and LINEAR, beside home
-  ([Pull requests and issues](#pull-requests-and-issues)).
+The weaver session has one window, **home**: the board of every thread, full
+size.
 
 A thread's session is labelled with its number and name (`01 Add a CLI
 flag`), which Rex's sidebar shows, and follows the name as it changes; its
@@ -57,7 +54,7 @@ without your shell's environment: weaver's settings that they read
 you last ran `wvr`.
 
 Rex takes weaver's keys before Option types anything, so they work whatever
-Option sends; programs' own Alt keys (`alt+m` in a view's list) need Option
+Option sends; programs' own Alt keys (`alt+m` in the new-thread form) need Option
 to send Alt: run Change Option Key Behavior from Rex's command palette and
 have Option send Alt. Rex's default, Automatic, sends Alt only on a U.S.
 keyboard layout; on any other (ABC, British, ...) Option types special
@@ -165,7 +162,7 @@ does the same from a shell, for a branch not yet pushed.
 The review on the left shows what the thread's branch has changed, as the
 agent changes it ([Review](#review)). If you close it, `alt+v` brings it
 back on the left, with the agent at its usual width, as long as nothing else
-is in the window. On the board and in a view, `alt+v` opens nothing and says
+is in the window. On the board, `alt+v` opens nothing and says
 so: there, `v` opens the selected thread's review.
 
 ### Restarting an agent
@@ -229,7 +226,7 @@ thread marked after one card, which lists each with its state, says what
 goes with them, and names each worktree that stays and why: `y` closes them
 all, `k` closes them and keeps their worktrees, `n` closes none. Without
 marks, `x` closes the thread the cursor is on. Marks last as long as the
-board: in `alt+y`'s popover, until it closes or `tab` steps to a view. A
+board: in `alt+y`'s popover, until it closes. A
 lost or held thread can't be marked: `x` forgets them one at a time.
 
 From a shell, `wvr close PANE...` closes the agents in those panes after
@@ -239,63 +236,22 @@ worktree to the clean-up ([What weaver cleans up](#what-weaver-cleans-up));
 
 ## Pull requests and issues
 
-Beside home are two views: **GITHUB**, your pull requests and issues, and
-**LINEAR**, your Linear issues (every open one that involves you: assigned
-to you, to do or for later, made by you, or followed). `tab` and `shift+tab` step between home and
-the views like tabs, both in their windows and in `alt+y`'s popover over a
-thread ([The board](#the-board)). On home, `alt+y` steps on through the
-views, then back to the thread you came from.
+Paste a link to a pull request or an issue into a new thread's task
+([Starting a thread](#starting-a-thread)), and the form fills in the rest: its
+branch (the pull request's own, `12-fix-the-flaky-test` for a GitHub issue, or
+Linear's branch name for a Linear issue) and your checkout of its repository,
+if weaver knows one (`ctrl+r` to choose one when it doesn't). A Linear issue
+names no repository: its thread starts in the one its team's last thread
+started in (ENG's for ENG-42), else the one the form is on. If its branch
+already has a thread, the form says so instead of putting two agents in one
+worktree.
 
-A view that is not set up yet says in its window what it needs, such as gh installed and signed in, or a Linear
-API key, and `enter` sets that up. `h` in a view hides it; `wvr view linear`
-shows it again (the board's `?` help lists the views you hid, and says so),
-and `WEAVER_VIEWS` chooses the views outright.
-
-Each view groups its items like the board:
-
-- **Queue**: yours to act on, such as reviews requested from you or issues
-  assigned to you;
-- **Mine**: yours, waiting on someone else;
-- **Watch**: what you follow.
-
-A row shows the one thing to know about an item (changes requested, a check
-failing, draft, approved; for an issue, urgent or its state) and the thread
-it has, if any. The card says what `enter` does, then the item's fields and
-description.
-
-| Key | Does |
-| --- | --- |
-| `enter`, `alt+N` | A thread from the item, or go to the thread it has ([A thread from an item](#a-thread-from-an-item)) |
-| `alt+m` | A read-only thread from it |
-| `o` | Open it in the browser |
-| `s` | GITHUB: switch between pull requests and issues |
-| `m` | More of a section that shows only some (its heading says `20 of 57`, or `30+` for Linear), kept as it refreshes (up to 100 a section on GitHub, 250 on Linear); `enter` on its last line, `⏎ more`, does too |
-| `f` | A filter: a search of your own, shown first as SEARCH; for GitHub, assigned to you, a review asked of you or your teams, opened by you, mentioning you, or what is open in a repository or with a label weaver has seen; for Linear, assigned to you, created by you, subscribed to, or a team's. `f` again offers to clear it |
-| `/` | Search what the view holds (its number, whole title, author, repository, branch and labels; for Linear, its team and people), best match first; a number or a reference (`45`, `#45`, `o/r#45`, `ENG-42`) finds that item first, exactly; a whole one the view doesn't hold (`o/r#45`, `#45`, `ENG-42`) is asked for, as `ctrl+s` would, once you stop typing |
-| `ctrl+s` | Searching: ask GitHub or Linear for what you typed, shown as SEARCH (`enter` too, when nothing loaded matches; and words typed in `f`'s picker). GitHub's search syntax works as typed (`is:open label:bug`); an item named (`o/r#45`), or a number (`#45`) in the repositories weaver knows, is looked up as it is; bare words are searched in the repositories of the owners weaver knows |
-| `esc` | End the SEARCH, if there is one; else back to your thread |
-| `ctrl+r` | Ask again |
-
-Each view refreshes every 5 minutes, its SEARCH too, and shows what it
-last heard straight away, and how old that is. A section GitHub or Linear
-fails to answer keeps what it showed, its heading marked `failed` with how
-old that is, and the header says why. After you upgrade weaver, a view
-restarts in the new version, as home does ([Upgrading](#upgrading)).
-
-### A thread from an item
-
-On a pull request or an issue, `alt+N` opens the new-thread form filled in for
-it: its branch (the pull request's own, `12-fix-the-flaky-test` for a GitHub
-issue, or Linear's branch name for a Linear issue) and the repository's
-checkout, if weaver knows one (`ctrl+r` to choose one when it doesn't). A thread
-from a Linear issue starts in the repository that issue's team's last
-thread started in (ENG's for ENG-42), or, for a team new to weaver, the one
-you used last. If the branch
-already has a thread, weaver goes to that thread instead.
+GitHub needs [gh](https://cli.github.com) installed and signed in (`gh auth
+login`); Linear, an API key (`wvr linear login`).
 
 The task is yours to write:
 
-- **Left empty**, `enter` starts the agent with no prompt, waiting for you,
+- **Left empty** (from a shell, below), `enter` starts the agent with no prompt, waiting for you,
   and names its window after the item (`03 ENG-42 Fix it`). The agent
   already knows the item, its description and comments, and what to do
   with it in this worktree: weaver gives them to it as it starts, which
@@ -309,15 +265,14 @@ anyone who can comment wrote it.
 With `WEAVER_ITEM_TASK=1`, weaver writes a task in for you (`Address the
 review on #45`, `Implement #12`).
 
-`alt+m` is the read-only version. On a pull request, it starts a thread on the
+`alt+m` in the form is the read-only version. On a pull request, it starts a thread on the
 pull request's branch whose review shows it against the branch it merges
 into. Claude Code uses auto mode so it can post review comments. Codex
 uses its read-only sandbox, which can restrict network access. On an issue, it starts an investigation that ends in a
 plan for you to approve. The agent is told the rule from the start, task
 or none: change no files and make no commits, while reading anything,
 running read-only commands, and posting review comments or replies on the
-pull request or issue are expected. The form's `alt+m` switches between
-work and read-only.
+pull request or issue are expected.
 
 From a shell: `wvr new --pr 45` (or `owner/name#45`, or the pull request's
 URL), `wvr new --issue 12`, or `wvr new --issue ENG-42`, each with `--review`
@@ -329,8 +284,7 @@ The board is home's main content. The [README](../README.md) shows what it looks
 
 In a thread, `alt+y` opens the board in a popover over the thread, covering
 most of the screen, with its cursor on the thread you are in. Its keys work
-as they do on home; `tab` and `shift+tab` step to the views inside it, and
-`esc`, `q` or `alt+y` close it, leaving you where you were. The board
+as they do on home; `esc`, `q` or `alt+y` close it, leaving you where you were. The board
 leaves helpers out; a thread whose helper (an agent its agent started in a
 window of the thread's session) waits on a permission or a question needs
 you, and its row says which helper. `alt+Y` (`alt+shift+y`) opens the
@@ -341,8 +295,8 @@ itself; `alt+1` passes a helper that is merely done. Once nothing else
 needs you, `alt+1` takes you back to where its first jump took you from
 ("weaver: nothing else needs you: back to home"), if you are still where
 its last jump left you and it was within the hour. Choosing
-something that goes elsewhere or opens a dialog (a jump, `n`, `x`, `a`, or
-`enter` on a pull request) closes the popover first, then does it. To go to
+something that goes elsewhere or opens a dialog (a jump, `n`, `x` or `a`)
+closes the popover first, then does it. To go to
 home's session itself, use `alt+j` and `alt+k`, which step through Rex's
 sessions in its sidebar's order.
 
@@ -416,7 +370,6 @@ its agent again on its conversation, `x` closes the thread.
 | `a` | Adopt the agent, if you started it by hand; elsewhere, pick a conversation to resume as a thread ([Adopting](#adopting-a-conversation)) |
 | `v`, `e`, `ctrl+e` | Jump to the thread and open its review |
 | `s` | Swap the card for the agent's screen, and back |
-| `tab`, `shift+tab` | The next, previous view |
 | `ctrl+r` | Reload |
 | `?` | Every key, including those that work anywhere (`?` again to go back) |
 | `q`, `esc` | Back to your thread |
@@ -667,9 +620,9 @@ configuration file. Only Codex can confirm trust.
 
 ### Signing in
 
-The views sign in where you use them. A view that isn't set up offers the one key that signs it in: `gh auth
-login` for GitHub, or `wvr linear login`, which asks for a Linear API key and
-keeps it in the macOS Keychain.
+Links to GitHub, and pull requests on the board, need gh signed in: `gh auth
+login`. Links to Linear need `wvr linear login`, which asks for a Linear API key
+and keeps it in the macOS Keychain. `wvr doctor --fix` offers both.
 
 ### Checking and fixing
 
@@ -695,8 +648,8 @@ both install a `tuicr`.
 robbowland/kegs/weaver` installs what is on main, unreleased.
 
 After an upgrade, a running weaver session's keys are rewritten the next
-time `wvr` runs, and home and the views restart in the
-`wvr` on your PATH at their next reload, or within a few seconds. That
+time `wvr` runs, and home restarts in the
+`wvr` on your PATH at its next reload, or within a few seconds. That
 includes switching builds: `./install.sh`'s `~/.local/bin/wvr` ahead of
 Homebrew's, and Homebrew's again once you remove it.
 
@@ -723,7 +676,6 @@ Environment variables change weaver's defaults.
 | `WEAVER_BELL` | `1` | `needs-you`: ring only when an agent needs you; `0`: never |
 | `WEAVER_FETCH_TIMEOUT` | `10` | Seconds a new thread waits for its remote's fetch before starting from the local default branch |
 | `WEAVER_WT_MARKERS` | `1` | `0`: stop setting [Worktrunk](https://github.com/max-sixty/worktrunk) branch markers (the state's cell: `[/]` working, `[!]` needs you, `[x]` done) |
-| `WEAVER_VIEWS` | both, except hidden ones | The views beside home: `github`, `linear`, both, or `none` |
 | `WEAVER_ITEM_TASK` | `0` | `1`: a thread from a pull request or issue starts with weaver's task written into the form (`Review #45`, `Implement ENG-42`); otherwise the task is empty, and an empty task starts the agent with no prompt |
 | `LINEAR_API_KEY` | unset | The Linear API key to use instead of the one `wvr linear login` keeps in the Keychain |
 | `WEAVER_SELF_SETUP` | `1` | `0`: `wvr` leaves its hooks, tuicr's files and its skill alone as it starts (`wvr setup` still sets them up) |

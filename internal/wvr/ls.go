@@ -141,19 +141,17 @@ func (e *Env) tend() {
 // the board as text. The home board ($LS_HOME) stays: its keys act and it
 // carries on; any other ends with a key, and acts.
 func (e *Env) Ls() error {
-	_, err := e.ls("", "")
-	return err
+	return e.ls("", "")
 }
 
 // ls is the dashboard. In Alt y's popover (`wvr _peek`), peek is the file
 // for what is chosen there (peekChoice) and at the pane whose row the
-// cursor starts on; it ends with a key, and says which way tab and
-// shift-tab went ("next", "prev"), else "".
-func (e *Env) ls(peek, at string) (string, error) {
+// cursor starts on; it ends with a key.
+func (e *Env) ls(peek, at string) error {
 	home := os.Getenv("LS_HOME") != ""
 	if _, err := exec.LookPath("fzf"); err != nil || !term.IsTerminal(1) {
 		fmt.Print(e.PlainRows())
-		return "", nil
+		return nil
 	}
 	q := session.Quote(e.Self)
 	sh := "/bin/sh"
@@ -174,7 +172,7 @@ func (e *Env) ls(peek, at string) (string, error) {
 		// prints the field for the action it returns.
 		newAct = "transform:if [ \"$FZF_TOTAL_COUNT\" = 0 ]; then echo 'execute-silent(" + q + " _popup new)'; else printf '%s2})\\n' 'execute-silent(" + q + " _popup new --from {'; fi"
 		// q and esc: back to the thread you came from, as Alt y's last
-		// step does (not on to the views).
+		// second press does.
 		quitAct = "execute-silent(" + q + " go back)"
 		// In the background, as a jump is: you land on its window (or are
 		// told why not), with no flash of the pane's own screen between.
@@ -207,15 +205,14 @@ func (e *Env) ls(peek, at string) (string, error) {
 	// it is filed now, or why not (a read-only thread), as a message (wvr
 	// _say): a row under NEEDS YOU stays there either way.
 	moveAct := "transform:case {1} in a*) echo 'execute-silent(o=$(" + q + " move {2} 2>&1); " + q + " _say \"$o\")' ;; esac"
-	nextAct, prevAct := "execute-silent("+q+" go next)", "execute-silent("+q+" go prev)"
 	if peek != "" {
 		closeAct = "transform:if [ \"$FZF_SELECT_COUNT\" -gt 0 ]; then echo 'print(close)+accept'; else case {1} in a*|l*) echo 'print(close)+accept' ;; esac; fi"
 		restartAct = "transform:case {1} in a*) echo '" + pick("restart") + "' ;; esac"
-		adoptAct, nextAct, prevAct = pick("adopt"), pick("next"), pick("prev")
+		adoptAct = pick("adopt")
 	}
 	os.Setenv("LS_JUMP", jumpAct)
 	if err := e.SockDirReady(); err != nil {
-		return "", err
+		return err
 	}
 	// Hooks reload this dashboard through its socket as agents change; its
 	// files go with it, also when its pane is closed under it.
@@ -333,8 +330,8 @@ func (e *Env) ls(peek, at string) (string, error) {
 			"--bind", "m:"+moveAct,
 			"--bind", "v,e,ctrl-e:transform:case {1} in a*) echo '"+editAct+"' ;; esac",
 			"--bind", "s:transform("+q+" _view screen)",
-			// Tab and shift-tab: the next and previous view, as a tab bar.
-			"--bind", "tab:"+nextAct, "--bind", "btab:"+prevAct,
+			// Not fzf's own marks, which would take a heading too.
+			"--bind", "tab,btab:ignore",
 			"--bind", "?:transform("+q+" _view help)",
 			// The footer's hints are buttons.
 			"--bind", "click-footer:transform("+q+" _click board)",
@@ -366,24 +363,24 @@ func (e *Env) ls(peek, at string) (string, error) {
 			// The home board does not end: ctrl-c starts it again. Not
 			// without its terminal (the pane or the session closed).
 			if rc == 2 {
-				return "", nil
+				return nil
 			}
 			t, err := os.Open("/dev/tty")
 			if err != nil {
-				return "", nil
+				return nil
 			}
 			_ = t.Close() // opened only to see that there is one
 			// A newer weaver is installed (_chrome ended the board for it):
 			// the board starts again in it, whose keys know its rows.
 			if next, ok := e.successor(base + ".born"); ok {
 				closeBoard()
-				return "", startAgainIn(next, "ls")
+				return startAgainIn(next, "ls")
 			}
 			time.Sleep(200 * time.Millisecond)
 			continue
 		}
 		if out == "" {
-			return "", nil
+			return nil
 		}
 		// A key fzf printed (print), then the item (x's: the items marked,
 		// when any are); the key alone on an empty board; a bare item when
@@ -397,8 +394,7 @@ func (e *Env) ls(peek, at string) (string, error) {
 			key, sel = "jump", out
 		}
 		if peek != "" {
-			step, cmds := peekChoice(key, sel)
-			return step, writePeek(peek, cmds)
+			return writePeek(peek, peekChoice(key, sel))
 		}
 		pane, tab := "", ""
 		if sel != "" && (sel[0] == 'a' || sel[0] == 'l') {
@@ -416,7 +412,7 @@ func (e *Env) ls(peek, at string) (string, error) {
 			if pane != "" {
 				bestEffort(exec.Command(e.Self, "resume", pane).Run())
 			}
-			return "", nil
+			return nil
 		case "new":
 			a := []string{"new"}
 			if pane != "" {
@@ -430,7 +426,7 @@ func (e *Env) ls(peek, at string) (string, error) {
 				rc = x.ExitCode()
 			}
 			if rc == 0 {
-				return "", nil
+				return nil
 			}
 			if rc != 130 {
 				time.Sleep(1500 * time.Millisecond)
@@ -438,19 +434,19 @@ func (e *Env) ls(peek, at string) (string, error) {
 			continue
 		}
 		if pane == "" {
-			return "", nil
+			return nil
 		}
 		bestEffort(exec.Command(e.Self, "_goto", pane, tab).Run())
 		if key == "ctrl-e" {
 			rex.Close()
-			return "", syscall.Exec(e.Self, []string{e.Self, "review", pane}, os.Environ())
+			return syscall.Exec(e.Self, []string{e.Self, "review", pane}, os.Environ())
 		}
-		return "", nil
+		return nil
 	}
 }
 
 // boardKeys are the keys a board prints alone, on an empty board.
-var boardKeys = []string{"new", "jump", "ctrl-e", "adopt", "next", "prev", "alt-1"}
+var boardKeys = []string{"new", "jump", "ctrl-e", "adopt", "alt-1"}
 
 // rowOf is the line (from 1) of the board's rows whose item id is id; 0
 // when none is.
@@ -463,27 +459,11 @@ func rowOf(rows, id string) int {
 	return 0
 }
 
-// boardHelp is the board's ? card: first the views hidden (views: those
-// you hid, h on a view's setup card), each with the command that shows it
-// again, which no key on the board does; then the keys (Help).
-func (e *Env) boardHelp() string {
-	_, hidden := e.views()
-	out := ""
-	for _, n := range hidden {
-		out += helpRow(strings.ToUpper(n), "wvr view "+n+" shows it again", "(in a shell)")
-	}
-	if out == "" {
-		return Help()
-	}
-	return CGrey + "HIDDEN VIEWS" + COff + " " + CDim + "(you hid them: h on a view's setup)" + COff + "\n" + out + "\n" + Help()
-}
-
 // peekChoice is what key, pressed on the board's line sel ("" on an empty
-// board; for x, the lines marked when any are) in Alt y's popover, asks
-// for: tab and shift-tab's step to the views beside it ("next", "prev"),
-// or the wvr commands to run once the popover has closed, which it would
-// be in the way of.
-func peekChoice(key, sel string) (string, [][]string) {
+// board; for x, the lines marked when any are) in Alt y's popover, asks for:
+// the wvr commands to run once the popover has closed, which it would be in
+// the way of.
+func peekChoice(key, sel string) [][]string {
 	kind, id, tab := "", "", ""
 	first, _, _ := strings.Cut(sel, "\n")
 	if f := strings.Split(first, "\t"); first != "" && len(f) > 2 {
@@ -491,27 +471,25 @@ func peekChoice(key, sel string) (string, [][]string) {
 	}
 	agentRow, lost := kind == "a", kind == "l"
 	switch key {
-	case "next", "prev":
-		return key, nil
 	case "alt-1":
-		return "", [][]string{{"next"}}
+		return [][]string{{"next"}}
 	case "new":
 		if agentRow {
-			return "", [][]string{{"_popup", "new", "--from", id}}
+			return [][]string{{"_popup", "new", "--from", id}}
 		}
-		return "", [][]string{{"_popup", "new"}}
+		return [][]string{{"_popup", "new"}}
 	case "adopt":
 		if agentRow {
-			return "", [][]string{{"_popup", "adopt", id}}
+			return [][]string{{"_popup", "adopt", id}}
 		}
-		return "", [][]string{{"_popup", "adopt"}}
+		return [][]string{{"_popup", "adopt"}}
 	case "rename":
 		if agentRow {
-			return "", [][]string{{"_popup", "rename", id}}
+			return [][]string{{"_popup", "rename", id}}
 		}
 	case "restart":
 		if agentRow {
-			return "", [][]string{{"restart", id}}
+			return [][]string{{"restart", id}}
 		}
 	case "close":
 		switch {
@@ -522,23 +500,23 @@ func peekChoice(key, sel string) (string, [][]string) {
 					cmd = append(cmd, f[1])
 				}
 			}
-			return "", [][]string{cmd}
+			return [][]string{cmd}
 		case lost:
-			return "", [][]string{{"_popup", "forget", id}}
+			return [][]string{{"_popup", "forget", id}}
 		}
 	case "ctrl-e":
 		if agentRow {
-			return "", [][]string{{"_goto", id, tab}, {"review", id}}
+			return [][]string{{"_goto", id, tab}, {"review", id}}
 		}
 	case "jump", "resume":
 		switch {
 		case agentRow:
-			return "", [][]string{{"_goto", id, tab}}
+			return [][]string{{"_goto", id, tab}}
 		case lost:
-			return "", [][]string{{"resume", id}}
+			return [][]string{{"resume", id}}
 		}
 	}
-	return "", nil
+	return nil
 }
 
 // writePeek writes cmds to the popover's file f, one a line, its words

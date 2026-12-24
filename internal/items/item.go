@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	"github.com/robbowland/weaver/internal/agent"
-	"github.com/robbowland/weaver/internal/github"
 )
 
 // Mode is what a thread does with its work item: ModeWork works on it,
@@ -95,7 +94,7 @@ func ParseRef(kind GitHubKind, s string) (Ref, error) {
 	if m := reLinearURL.FindStringSubmatch(s); m != nil {
 		return LinearRef{strings.ToUpper(m[1])}, nil
 	}
-	if m := github.RefPattern.FindStringSubmatch(s); m != nil {
+	if m := reGitHubRef.FindStringSubmatch(s); m != nil {
 		n, _ := strconv.Atoi(m[2])
 		return GitHubRef{kind, m[1], n}, nil
 	}

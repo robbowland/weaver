@@ -79,28 +79,9 @@ func (e *Env) Click(args []string) {
 	case "board":
 		fmt.Print(footClick(e.boardHints(), 2, q))
 	case "title":
-		fmt.Print(welcomeClick(len(e.viewNames()) > 0, q))
+		fmt.Print(welcomeClick(q))
 	case "pick":
 		fmt.Print(footClick(pickHints, 3, q))
-	}
-}
-
-// goTo goes where r says: home, next (the agent that needs you), or a
-// view.
-func (e *Env) goTo(r string) {
-	if e.Session == "" {
-		return
-	}
-	switch r {
-	case "home":
-		_, cur, home := e.where()
-		e.toHome(cur, home)
-	default:
-		for _, n := range e.viewNames() {
-			if n == r {
-				bestEffort(e.View([]string{n}))
-			}
-		}
 	}
 }
 

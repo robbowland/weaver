@@ -15,7 +15,6 @@ KEYS
   m               move it under REVIEWS, or back under its project
   v  e  ctrl+e    jump and open its review (alt+v anywhere)
   s               the card ↔ the agent's screen
-  tab  shift+tab  the next, previous view (THREADS, GITHUB, LINEAR)
   ctrl+r          reload
   ?               this help (? again: back)
   q  esc          back to your thread
@@ -33,10 +32,9 @@ LOST (its session went: a crash, or quit)  HELD (you held it)
   x               forget it (its worktree goes once nothing in it is unsaved)
 
 ANYWHERE
-  alt+y           in a thread: the board over it (tab: the views);
-                  on home: each view, then back where you were
+  alt+y           in a thread: the board over it (on home: back)
   alt+Y           in a thread: its own board (its agent, its helpers)
-  alt+N           new thread (in a view: from the item)
+  alt+N           new thread
   alt+1           the thread that has waited on you longest (row 1)
   alt+v  alt+V    the thread's review; full screen
   alt+j  alt+k    next, previous session (Rex's)

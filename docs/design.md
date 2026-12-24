@@ -18,9 +18,9 @@ Change one only with what reads it, and record why in
 | `$STATE_DIR/repos` | repositories threads were started in, most recent first |
 | `$STATE_DIR/fetch/<repo path, / as %>.{pid,rc,err}` | a repository's background fetch for a new branch's base: its pid while it runs, then git's status (or `none`: no remote) and its errors |
 | `$STATE_DIR/close.log` | what a `wvr close` finishing in the background said |
-| `$STATE_DIR/<skey>.prs` | each thread's pull request, by its agent's pane, as the home board's tender last read it from `github.json` and git (see [Pull requests on the board](#pull-requests-on-the-board)) |
+| `$STATE_DIR/<skey>.prs` | each thread's pull request, by its agent's pane, as the home board's tender last read it from GitHub and git (see [Pull requests on the board](#pull-requests-on-the-board)) |
 | `$STATE_DIR/<skey>.back` | where a run of alt+1's jumps began, for alt+1 to come back to (see [The weaver session](#the-weaver-session)) |
-| `$STATE_DIR/github.json`, `linear.json` | what GitHub and Linear said last for the views' sections, each section with when it was read and why asking for it last failed; changed under `.lock` beside it (see [Views](#views)) |
+| `$STATE_DIR/linear-repos` | the repository each Linear team's threads last started in (see [Work items](#work-items)) |
 | `/tmp/weaver-<uid>/<skey>.fzf.<pid>.sock` | an open dashboard's fzf `--listen` socket (the hooks reload it); beside it `.keys` (the fzf actions for 1-9) and `.view` (`screen` or `help` while the preview shows them) |
 | `$STATE_DIR/lost/<skey>_thread-<id>.json` | a thread lost with its session (see [Lost threads](#lost-threads)); pruned after 31 days, but one held |
 | `$STATE_DIR/rex/` | weaver's numbers for Rex's blocks and windows, and what Rex does not keep of them (see [Rex](#rex)) |
@@ -161,14 +161,13 @@ joins its commit list at the next round. The panel ignores `ctrl+c` while
 tuicr runs (tuicr's own key), a tuicr that ends within a second waits out
 the second (two when it failed), and the panel ends with its pane.
 
-`wvr review [--full] [PANE]` (alt+v, alt+V, the board's `v`, `e` and
-`ctrl+e`) goes to the agent's panel, or opens one on its left in the
-worktree it is in (`agentWhere`) and puts the thread's widths back; in a
-pane that is no agent's, a panel beside it in its directory. On home's
-board or in a view (`onList`: lists, whose selection is the board's `v`
-to open) it opens nothing, says `weaver: alt+v opens a thread's review: on the
-board, use v`, and exits 1. `--full` zooms
-it. One press per agent at a time (`<skey>_<pane>.opening.lock`, `store.Lock`), under the
+`wvr review [--full] [PANE]` (alt+v, alt+V, the board's `v`, `e` and `ctrl+e`)
+goes to the agent's panel, or opens one on its left in the worktree it is in
+(`agentWhere`) and puts the thread's widths back; in a pane that is no agent's,
+a panel beside it in its directory. On home's board (`onList`, whose selection
+is the board's `v` to open) it opens nothing, says `weaver: alt+v opens a
+thread's review: on the board, use v`, and exits 1. `--full` zooms it. One press
+per agent at a time (`<skey>_<pane>.opening.lock`, `store.Lock`), under the
 session's UI lock.
 
 Review notes are tuicr's own: a comment is saved as it is written, readable
@@ -235,34 +234,31 @@ the agent's other files. Readers ignore fields they don't know.
 | `conv_name` | string | the name weaver started its conversation with (`claude -n`, its `name` then), which Claude Code reports as the conversation's `title`: not a name of its agent's, so never shown; absent in a record from before it was kept |
 
 A thread is a Rex session of its own, labelled `NN name`
-(`session.SessionLabel`: its number and what the board calls it,
-`Thread.Shown`; its first window's label adds where it works,
-`ThreadLabel`) as it is
-made and again whenever the labels are pushed and Rex's is another
-(`threadTabLabels`, through `Fleet.LabelSession`, against the label its
-rows read): on a prompt or a session start, a title or root that changed,
-and whatever Rex says changed in weaver's sessions. The home board's own
-process follows `rex events --json` (`follow`, through `Fleet.Follow`):
-a session's or window's label changed, a block closed (a window closed
-closes its blocks), a session destroyed. It pushes the labels and every
-board then (one push more for whatever comes while one runs), so a label
-given in Rex is set back and a window closed by hand shows at once (a
-thread whose agent's window you closed ends then). A session weaver
-destroys (a quit) leaves Rex's list before its blocks' programs end, and
-its events come once they have: a look then finds it gone and keeps its
-threads as lost. When `rex events` ends it follows again 5 s later,
-pushing then too: Rex replays nothing it missed. It ends with the board,
-its `rex events` killed and waited for, as the board exits or starts
-again in a newer weaver (the same process). A board or view starts again
-only once its own side work is done (`startAgainIn`, `sideWork`: the home
-board's `_boot`, pushes and tending, a view's fetches), whose processes
-the new weaver would never reap. Rex's labels are
-anyone's: Rex's SessionStart hook asks every Claude Code agent to name
-the session it is in, and a helper's is its thread's, so a label given
-in Rex gives way to the thread's name (`wvr rename`, the board's `r`,
-name a thread), and weaver finds a thread by ids alone. Its first
-window holds its review panel and its agent, labelled by weaver
-(`threadTabLabels`); its helpers' windows beside it are theirs.
+(`session.SessionLabel`: its number and what the board calls it, `Thread.Shown`;
+its first window's label adds where it works, `ThreadLabel`) as it is made and
+again whenever the labels are pushed and Rex's is another (`threadTabLabels`,
+through `Fleet.LabelSession`, against the label its rows read): on a prompt or a
+session start, a title or root that changed, and whatever Rex says changed in
+weaver's sessions. The home board's own process follows `rex events --json`
+(`follow`, through `Fleet.Follow`): a session's or window's label changed, a
+block closed (a window closed closes its blocks), a session destroyed. It pushes
+the labels and every board then (one push more for whatever comes while one
+runs), so a label given in Rex is set back and a window closed by hand shows at
+once (a thread whose agent's window you closed ends then). A session weaver
+destroys (a quit) leaves Rex's list before its blocks' programs end, and its
+events come once they have: a look then finds it gone and keeps its threads as
+lost. When `rex events` ends it follows again 5 s later, pushing then too: Rex
+replays nothing it missed. It ends with the board, its `rex events` killed and
+waited for, as the board exits or starts again in a newer weaver (the same
+process). A board starts again only once its own side work is done
+(`startAgainIn`, `sideWork`: the home board's `_boot`, pushes and tending),
+whose processes the new weaver would never reap. Rex's labels are anyone's:
+Rex's SessionStart hook asks every Claude Code agent to name the session it is
+in, and a helper's is its thread's, so a label given in Rex gives way to the
+thread's name (`wvr rename`, the board's `r`, name a thread), and weaver finds a
+thread by ids alone. Its first window holds its review panel and its agent,
+labelled by weaver (`threadTabLabels`); its helpers' windows beside it are
+theirs.
 
 A task's slug: its first line that says something beside a link (else that link)
 in lowercase ASCII letters and digits, every other run of characters one `-`, at
@@ -395,13 +391,14 @@ install's file name, else "the new Claude Code".
 
 ### Work items
 
-`wvr new --pr REF` and `--issue REF` (with `--review`, read-only) start a
-thread from a GitHub pull request or issue, or a Linear issue. REF is a
-number (of the repository you are in), `owner/name#N` or its URL; for
-`--issue` also a Linear identifier (`ENG-42`) or URL. They are read, never
-written: `gh pr view` and `gh api graphql` (the unresolved review threads),
-`gh issue view`, and Linear's GraphQL API (`internal/linear`: the issue and
-its comments). The branch is what ties a
+`wvr new --pr REF` and `--issue REF` (with `--review`, read-only) start a thread
+from a GitHub pull request or issue, or a Linear issue. REF is a number (of the
+repository you are in), `owner/name#N` or its URL; for `--issue` also a Linear
+identifier (`ENG-42`) or URL. They are read, never written: `gh pr view` and `gh
+api graphql` (the unresolved review threads), `gh issue view`, and Linear's
+GraphQL API (`internal/linear`: the issue and its comments), signed in with an
+API key (`$LINEAR_API_KEY`, else the Keychain item `weaver.linear` that `wvr
+linear login` keeps, after Linear has taken it). The branch is what ties a
 thread to its item:
 
 | Item | Branch | weaver's task (`WEAVER_ITEM_TASK=1`) |
@@ -618,11 +615,10 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   board as `wvr _boot`) runs `GC`, then resumes every thread lost by a
   session of its name, in number order, without leaving home
   (`WEAVER_RESTORE=0`: listed instead), then sweeps worktrees (below).
-- **Sweeping:** `GC` (also on every SessionStart hook) removes sockets in
-  the socket dir nothing accepts on (a board's or a view's that was
-  killed), a day after they were made. What an agent left running in a
-  pane that has gone (a server put in the background) is not swept: Rex
-  does not say which processes were a block's.
+- **Sweeping:** `GC` (also on every SessionStart hook) removes sockets in the
+  socket dir nothing accepts on (a board's that was killed), a day after they
+  were made. What an agent left running in a pane that has gone (a server put in
+  the background) is not swept: Rex does not say which processes were a block's.
 - **Worktrees:** `$STATE_DIR/worktrees` lists the worktrees weaver made (`<dir> TAB <repo> TAB <unix time>`; threads' from
   before the list join it as they are seen); `SweepWorktrees` (at `_boot`,
   and `wvr gc`) removes one an hour or more old that nothing uses
@@ -657,10 +653,10 @@ thread is kept as lost rather than forgotten, so it can be resumed.
 
 ## Dashboard
 
-The dashboard is fzf: `wvr home` in the weaver session's home window, at
-full size, and `wvr ls` in the pane it runs in. `PushStatus`, run by every hook that changes a state,
-refreshes it through its `--listen` socket (`transform(_refresh)`, the views'
-`_items NAME refresh`).
+The dashboard is fzf: `wvr home` in the weaver session's home window, at full
+size, and `wvr ls` in the pane it runs in. `PushStatus`, run by every hook that
+changes a state, refreshes it through its `--listen` socket
+(`transform(_refresh)`).
 
 A refresh reloads only rows that changed: fzf runs the preview again on any
 reload, `--track` or not, from its top (`+SCROLL` or line 1; it keeps no
@@ -794,35 +790,28 @@ header: what to do on an empty board), `.room` and `.tight` (the card's
 
 Browsing hides fzf's input (`--no-input`), so letters are keys: `enter` and
 `1`-`9` jump, `j k g G` and the arrows move, `n` new thread, `x` close, `a`
-adopt (`wvr _popup adopt <pane>`: an agent row that is no thread is adopted
-from its pane into a thread's session, said in a message; anything else, the empty board
-included, opens the picker of conversations in the form's popup), `e`
-(`ctrl-e`) jump and open its review, `m` move it under REVIEWS or back
-under its project (`wvr move PANE`; where it is filed now, or why a
-read-only thread stays, as a message), `s` card or screen, `tab` / `shift-tab` the
-next / previous view (`wvr go next|prev`, round home and the views as a
-tab bar; a view's the same), `?` keys,
-`ctrl-r` reload, `q` and `esc` close. `space` marks an agent's row and moves
-down (`toggle+down`; `right-click` and fzf's shift-clicks mark the row
-clicked), fzf's `--multi`, whose marks `--id-nth 1` keeps across
-`reload-sync`; on any other row they do nothing. With marks, `x` is
-`_popup close {+2}`, their panes, and the footer's `x CLOSE` carries
-`$FZF_SELECT_COUNT`. fzf's `accept` prints the rows marked instead of the
-cursor's, so outside home every key that accepts but `x` clears the marks
-first (`clear-multi`, `pick` in `ls.go`). The marker is `#999999`: fzf has
-no colour for a marker on the current line, and the list's white would
-hide it there. `/` shows the input and unbinds the letters; `esc` clears
-the query, hides it and binds them again. The footer is recomputed
-(`wvr _footer`) on every load and mode change, from the width and the
-mode, `?` always last. Browsing, it holds the few keys most used
-(`⏎ OPEN`, `n`, `x`, `h`, `/`, `v`, `tab`, `ctrl+q`), the rest in `?`'s help;
-`tab` only where it goes somewhere (`tabGoes`): not on Alt Y's board of one
-session nor in Alt y's popover with no view set up (`Peek` sets
-`LS_TABS`), nor beside no views (`WEAVER_VIEWS=none`, each hidden);
-`⏎ OPEN` is a thread's window, or a lost or held one resumed. While a hold
-is on its way (`<board>.holding`, the thread's number, until its agent has
-closed) it starts with `… HOLDING NN`; holding a thread mid-turn adds `!
-MID-TURN: HOLDING STOPS IT`.
+adopt (`wvr _popup adopt <pane>`: an agent row that is no thread is adopted from
+its pane into a thread's session, said in a message; anything else, the empty
+board included, opens the picker of conversations in the form's popup), `e`
+(`ctrl-e`) jump and open its review, `m` move it under REVIEWS or back under its
+project (`wvr move PANE`; where it is filed now, or why a read-only thread
+stays, as a message), `s` card or screen, `?` keys, `ctrl-r` reload, `q` and
+`esc` close. `space` marks an agent's row and moves down (`toggle+down`;
+`right-click` and fzf's shift-clicks mark the row clicked), fzf's `--multi`,
+whose marks `--id-nth 1` keeps across `reload-sync`; on any other row they do
+nothing. With marks, `x` is `_popup close {+2}`, their panes, and the footer's
+`x CLOSE` carries `$FZF_SELECT_COUNT`. fzf's `accept` prints the rows marked
+instead of the cursor's, so outside home every key that accepts but `x` clears
+the marks first (`clear-multi`, `pick` in `ls.go`). The marker is `#999999`: fzf
+has no colour for a marker on the current line, and the list's white would hide
+it there. `/` shows the input and unbinds the letters; `esc` clears the query,
+hides it and binds them again. The footer is recomputed (`wvr _footer`) on every
+load and mode change, from the width and the mode, `?` always last. Browsing, it
+holds the few keys most used (`⏎ OPEN`, `n`, `x`, `h`, `/`, `v`, `ctrl+q`), the
+rest in `?`'s help; `⏎ OPEN` is a thread's window, or a lost or held one
+resumed. While a hold is on its way (`<board>.holding`, the thread's number,
+until its agent has closed) it starts with `… HOLDING NN`; holding a thread
+mid-turn adds `! MID-TURN: HOLDING STOPS IT`.
 
 A heading or gap never keeps the cursor: on `focus`, a transform sends it on
 to `next` (to `prev` when the move was upward, or when there is no `next`).
@@ -853,10 +842,9 @@ to get back) and changes one thing at a time:
   popover over a thread opens with its cursor there;
   closing the thread you are in lands home, not on whichever window Rex
   showed before.
-- **No shifts:** search takes the header's line on the board and in the
-  views alike, so the list does not move; lists reload with
-  `reload-sync`, the old list showing until the new one is whole, never an
-  empty one between.
+- **No shifts:** search takes the header's line on the board, so the list does
+  not move; lists reload with `reload-sync`, the old list showing until the new
+  one is whole, never an empty one between.
 - **Toggles say where they go:** `s` reads CARD while the screen shows, `?`
   CARD while the help does.
 - **Room:** a dialog takes a share of the terminal's width within bounds
@@ -946,24 +934,19 @@ that one (home's).
   binary they run by has gone. Its old keys never meet rows they do not
   know.
 - **alt+y:** `wvr go home` (run in the pane's directory). From a thread, a
-  popover over it (`peek`): a floating layer over most of the window,
-  running `wvr _peek FILE AGENT`, whose pages are the board (`ls` with its
-  socket named `.fzf.p<pid>`, so hooks reload it, and its cursor on AGENT's
-  row) and each view that is set up (`itemsView`), `tab` and `shift-tab`
-  going round them. One popup at a time, so a key there that would open a
-  dialog or go elsewhere ends the popover with its choice (`peekChoice`,
-  `peekItemChoice`) written to FILE, one wvr command a line, its words
+  popover over it (`peek`): a floating layer over most of the window, running
+  `wvr _peek FILE AGENT`, the board (`ls` with its socket named `.fzf.p<pid>`,
+  so hooks reload it, and its cursor on AGENT's row). One popup at a time, so a
+  key there that would open a dialog or go elsewhere ends the popover with its
+  choice (`peekChoice`) written to FILE, one wvr command a line, its words
   tab-separated; `go home`, which waits for the popover to close, then runs
-  them: a jump (`_goto`), `review`, `resume`, `_popup new|close|
-  forget|adopt`, `_items NAME from REF [--review]`, or `next` (alt+1).
-  `esc`, `q` and alt+y close it with nothing to run. Without an app attached
-  to show it in, alt+y goes home as from anywhere else. From home, on to
-  each view in turn, and from the last back to the thread's window home was
-  left from (`$STATE_DIR/<skey>.last`, or home when it has gone); from
-  anywhere else home, made again if it was closed. Home is the window
-  weaver placed at 0 that shows no view, by its registry, whatever its
-  label.
-- **Views:** see [Views](#views).
+  them: a jump (`_goto`), `review`, `resume`, `_popup new|close|forget|adopt`,
+  or `next` (alt+1). `esc`, `q` and alt+y close it with nothing to run. Without
+  an app attached to show it in, alt+y goes home as from anywhere else. From
+  home, back to the thread's window home was left from
+  (`$STATE_DIR/<skey>.last`, or home when it has gone); from anywhere else home,
+  made again if it was closed. Home is the window weaver placed at 0, by its
+  registry, whatever its label.
 - **Threads:** a session labelled `NN name` (SessionLabel), its first
   window labelled LABEL in DIR running `wvr _agent TOK`, then a split on its left running `wvr _panel AGENT` (argv, no
   shell), titled `review: <dir>`, then the agent focused: whole before it
@@ -973,43 +956,38 @@ that one (home's).
   enter, `_goto`; alt+1; alt+v) or when it is prompted again. Rex does not
   say which session an app shows, so reaching it any other way (the
   sidebar, alt+j/k) leaves it new.
-- **alt+1** says where it landed in a message (`Say`): `[2/3] 02 name ·
-  needs you · what it waits on`; a helper's, `02 › <its window's label>`.
-  It goes to every agent that needs you, helpers included, and to every
-  agent done that you have not looked at but a helper (its thread's to
-  look at). Its first jump of a run keeps where you were in
-  `$STATE_DIR/<skey>.back` (the window, its Rex session, the session the
-  run's last jump took you to, and when); a press in that session with
-  nothing else needing you (nothing, or only the agent you are on) shows
-  that window again and says `nothing else needs you: back to <place>`
-  there (`home`, a view, `03 name`, `03 › helper`). A press anywhere else
-  starts a new run, and the place is forgotten once used, once its window
-  is gone, or an hour after the run's last jump.
+- **alt+1** says where it landed in a message (`Say`): `[2/3] 02 name · needs
+  you · what it waits on`; a helper's, `02 › <its window's label>`. It goes to
+  every agent that needs you, helpers included, and to every agent done that you
+  have not looked at but a helper (its thread's to look at). Its first jump of a
+  run keeps where you were in `$STATE_DIR/<skey>.back` (the window, its Rex
+  session, the session the run's last jump took you to, and when); a press in
+  that session with nothing else needing you (nothing, or only the agent you are
+  on) shows that window again and says `nothing else needs you: back to <place>`
+  there (`home`, `03 name`, `03 › helper`). A press anywhere else starts a new
+  run, and the place is forgotten once used, once its window is gone, or an hour
+  after the run's last jump.
 - **A thread's window closed by hand:** its pane gone while its session
   runs on (its helpers' windows) is the thread closed, as `x` closes it: its
   session ends, helpers and all, and the thread is forgotten, not kept as
   lost ([Lost threads](#lost-threads)).
-- **Helpers:** a helper is an agent with no thread whose pane is in a
-  thread's session, as the session's snapshot lists it (`Row.Session`, from
-  the pane, never a copy a hook wrote). Where rows are made (`AgentRows`,
-  `rollUp`) each helper gets its thread (`Row.Thread`) and each thread's
-  agent the helper that has needed you longest (`Row.Via`); `Row.Shown` is
-  the thread as every list of threads shows it, needing you when that
-  helper does, saying which helper waits on what, though its own agent
-  works, is done or has exited. The boards, the views' thread rows and the
-  counts (`wvr status`) read `Shown` and leave helpers out. A thread's
-  command run in a helper's own pane (`wvr title`, `rename`, `move`,
-  `hold`, `branch`) says its thread belongs to the agent that started it,
-  where another agent with no thread is told to adopt it first
-  (`notThread`).
-- **Boards:** home's and alt+y's list threads as they show (`onBoard`).
-  A jump to a thread (enter, a number, `_goto`) whose wait is its helper's
-  goes to the helper's window (`Row.Waiter`).
-  alt+Y (`wvr go
-  local`) in a thread's session opens the same board over it scoped to
-  that session (`_peek FILE PANE SESSION`, `LS_SESSION` for its reloads),
-  no views: its agent and helpers, a helper by its window's label; from
-  anywhere else, alt+y's.
+- **Helpers:** a helper is an agent with no thread whose pane is in a thread's
+  session, as the session's snapshot lists it (`Row.Session`, from the pane,
+  never a copy a hook wrote). Where rows are made (`AgentRows`, `rollUp`) each
+  helper gets its thread (`Row.Thread`) and each thread's agent the helper that
+  has needed you longest (`Row.Via`); `Row.Shown` is the thread as every list of
+  threads shows it, needing you when that helper does, saying which helper waits
+  on what, though its own agent works, is done or has exited. The boards and the
+  counts (`wvr status`) read `Shown` and leave helpers out. A thread's command
+  run in a helper's own pane (`wvr title`, `rename`, `move`, `hold`, `branch`)
+  says its thread belongs to the agent that started it, where another agent with
+  no thread is told to adopt it first (`notThread`).
+- **Boards:** home's and alt+y's list threads as they show (`onBoard`). A jump
+  to a thread (enter, a number, `_goto`) whose wait is its helper's goes to the
+  helper's window (`Row.Waiter`). alt+Y (`wvr go local`) in a thread's session
+  opens the same board over it scoped to that session (`_peek FILE PANE
+  SESSION`, `LS_SESSION` for its reloads): its agent and helpers, a helper by
+  its window's label; from anywhere else, alt+y's.
 - **Notes to the agent:** tuicr's comments, which the agent reads (see
   [Review panel](#review-panel)); weaver types nothing into an agent.
 - **Resume:** a lost thread whose directory has gone resumes in its
@@ -1043,43 +1021,40 @@ are every session's, asked at once; a popup or message goes where wvr
 runs. A method that steers what you see (focus, names, widths) is
 best-effort and says nothing of failing.
 
-- **Ids:** `mux.PaneID` and `mux.WindowID` are what weaver's files keep,
-  numbers (`mux.ParsePane`, `mux.ParseWindow`). Rex's blocks and windows
-  are UUIDs, so `rex` numbers them: `$STATE_DIR/rex/n/<num>` is the block or
-  window a number names, `u/<id>` (`:` as `_`) the number of an id, given
-  under `rex/lock`, never twice (`rex/start` is held while `wvr` asks
-  whether weaver's session runs and makes it, so two at once make one);
-  `Respawn` points the pane's number at the block that takes its place,
-  holding `rex/lock` from before that block is made until its number names
-  it, so the program it starts, asking its number however soon, gets the
-  pane's. The old block, until it has closed, is retired (`u/<id>` holds
-  `-`): no number, neither the pane's nor one of its own, so its agent's
-  last hooks, which would reset the new agent's state under the pane's
-  number, reach no pane. One that fails once the block is made closes it
-  and leaves the old pane as it was, its number and all. `create` holds
+- **Ids:** `mux.PaneID` and `mux.WindowID` are what weaver's files keep, numbers
+  (`mux.ParsePane`, `mux.ParseWindow`). Rex's blocks and windows are UUIDs, so
+  `rex` numbers them: `$STATE_DIR/rex/n/<num>` is the block or window a number
+  names, `u/<id>` (`:` as `_`) the number of an id, given under `rex/lock`,
+  never twice (`rex/start` is held while `wvr` asks whether weaver's session
+  runs and makes it, so two at once make one); `Respawn` points the pane's
+  number at the block that takes its place, holding `rex/lock` from before that
+  block is made until its number names it, so the program it starts, asking its
+  number however soon, gets the pane's. The old block, until it has closed, is
+  retired (`u/<id>` holds `-`): no number, neither the pane's nor one of its
+  own, so its agent's last hooks, which would reset the new agent's state under
+  the pane's number, reach no pane. One that fails once the block is made closes
+  it and leaves the old pane as it was, its number and all. `create` holds
   `rex/lock` likewise from before a session is made until its record
   (`sessions/<id>`) is written: its programs, asking whether they are in a
-  session of weaver's however soon, wait for it (`ids.here`), as they do
-  when Rex, busy, has started them before it says which session their block
-  is in (`sessionHere`). Beside them:
-  `in/<num>` the session a block or window is in (none for one numbered
-  before weaver kept it: home's), `cmd/<num>` the argv weaver started a
-  block with (Rex does not say; `Pane.Cmd`), `want/<num>` the place a
-  window of home's was given (home 0, a view 900 and on: Rex orders
-  windows, it does not index them, so a window is moved before the first
-  placed further on), `view/<num>` its view, and `sessions/<id>` the
-  name weaver gave a session it made, when (epoch seconds to the
-  millisecond), the pid of the server it made it on and, for a thread's,
-  home's id (a thread's session has home's name, so its agents' files are
-  keyed by home). `GC` forgets the record of a session Rex no longer
-  runs (a husk ended, an old home, a thread's closed; `rex.Prune`), but
-  not in the minute after it was made, which Rex may not list yet. Rex saves its sessions as its server stops and brings them
-  back when one starts again at that endpoint, ids and all, with a fresh
-  shell in each terminal; one whose server is not the one weaver made it on
-  is such a husk (`Restored`): `rex.Ensure` makes it again and gives it back
-  for `wvr` to end once the new one shows, with the threads' sessions Rex
-  brought back with it, and `wvr` in one starts again. A home made while
-  threads' sessions of its name run on, their home closed alone or a husk,
+  session of weaver's however soon, wait for it (`ids.here`), as they do when
+  Rex, busy, has started them before it says which session their block is in
+  (`sessionHere`). Beside them: `in/<num>` the session a block or window is in
+  (none for one numbered before weaver kept it: home's), `cmd/<num>` the argv
+  weaver started a block with (Rex does not say; `Pane.Cmd`), `want/<num>` the
+  place a window of home's was given (home 0: Rex orders windows, it does not
+  index them, so a window is moved before the first placed further on), and
+  `sessions/<id>` the name weaver gave a session it made, when (epoch seconds to
+  the millisecond), the pid of the server it made it on and, for a thread's,
+  home's id (a thread's session has home's name, so its agents' files are keyed
+  by home). `GC` forgets the record of a session Rex no longer runs (a husk
+  ended, an old home, a thread's closed; `rex.Prune`), but not in the minute
+  after it was made, which Rex may not list yet. Rex saves its sessions as its
+  server stops and brings them back when one starts again at that endpoint, ids
+  and all, with a fresh shell in each terminal; one whose server is not the one
+  weaver made it on is such a husk (`Restored`): `rex.Ensure` makes it again and
+  gives it back for `wvr` to end once the new one shows, with the threads'
+  sessions Rex brought back with it, and `wvr` in one starts again. A home made
+  while threads' sessions of its name run on, their home closed alone or a husk,
   takes them over (`takeOver`): its id goes into their records.
 - **Keys:** files are keyed `rex-<name>`; a Rex session weaver did not make
   is named by its id. Files of another key (tmux's and zellij's, from before
@@ -1149,42 +1124,39 @@ best-effort and says nothing of failing.
   not say which session an app shows.
 - **Start:** `wvr` makes the Rex session (home its first window, `want` 0)
   unless one weaver made of that name runs, asks the app to show it
-  (`session.select`, with Remote Control on), and writes `config/rex.lua`,
-  run by its own path, to `weaver.lua` beside the init.lua Rex reads
-  (`$REX_CONFIG`, else `~/.config/rex/init.lua`) for it to `require`; when
-  weaver.lua changed, or the server's keymap (`client.keymap`) has none of
-  its bindings, it has Rex read its configuration again (`rex config
-  reload`), the server having read init.lua before weaver.lua was there.
-  init.lua is the user's: when it has no `require` of weaver, `wvr` says
-  so on stderr (which Rex hides as it switches session), and `wvr doctor`
-  fails its `Rex's keys` check (the server's keymap, else, Rex not
-  running, init.lua's text); `--fix` alone adds `require("weaver")` at
-  init.lua's end, backed up beside it as the hooks' file is
-  (`setup.AddLine`, `Change.Apply`), and reloads Rex's configuration.
-  doctor reads Remote Control from the Rex app's preferences
-  (`rex.client.remoteControl` in `com.superlogical.rex`), and leaves the
-  check out when there is no setting to read.
-  weaver.lua's keys are weaver's only in the sessions it made, and run wvr
-  with `REX_BIN_DIR` where the wvr that wrote it found rex, and the settings
-  a key's wvr reads that it had set (`rex.LaunchSettings`: `XDG_STATE_HOME`,
-  its default when unset, `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, unless
-  empty, `WEAVER_AGENT_WIDTH`, `WEAVER_AGENT_MIN_COLS`, `WEAVER_VIEWS`,
-  `WEAVER_AGENT`): Rex's server runs them with an
-  app's environment, where `rex.Bin` would find no rex but the app's
-  server's own, and weaver its state in the wrong place. They run in the
-  pane's directory (its program's when it reports none), from home when
-  that has gone; what wvr says on stderr goes to Rex's log, and with
-  `WEAVER_KEY=1`, which weaver.lua sets, wvr's exit says its error as a
-  message too (`weaver: …`, for 4 s; not a cancellation or `cli.ErrSaid`,
-  said already), so a failing key is never silent; hooks and terminals
-  have stderr alone. A key whose
-  wvr cannot run at all is the terminal's, not swallowed. In a floating
-  layer (weaver's popups: the form, a card, alt+y's board) the keys are the
-  popup's program's. Rex starts a key's wvr at once, not after the last
-  one's: `wvr review` holds the session's UI lock (`uiLock`) and `wvr next`
-  tries it, so a press while the last is at work does not undo it. alt+j
-  and alt+k are the app's own `session.next` and `session.previous`
-  (`rex.invoke`), in weaver's sessions only.
+  (`session.select`, with Remote Control on), and writes `config/rex.lua`, run
+  by its own path, to `weaver.lua` beside the init.lua Rex reads (`$REX_CONFIG`,
+  else `~/.config/rex/init.lua`) for it to `require`; when weaver.lua changed,
+  or the server's keymap (`client.keymap`) has none of its bindings, it has Rex
+  read its configuration again (`rex config reload`), the server having read
+  init.lua before weaver.lua was there. init.lua is the user's: when it has no
+  `require` of weaver, `wvr` says so on stderr (which Rex hides as it switches
+  session), and `wvr doctor` fails its `Rex's keys` check (the server's keymap,
+  else, Rex not running, init.lua's text); `--fix` alone adds
+  `require("weaver")` at init.lua's end, backed up beside it as the hooks' file
+  is (`setup.AddLine`, `Change.Apply`), and reloads Rex's configuration. doctor
+  reads Remote Control from the Rex app's preferences
+  (`rex.client.remoteControl` in `com.superlogical.rex`), and leaves the check
+  out when there is no setting to read. weaver.lua's keys are weaver's only in
+  the sessions it made, and run wvr with `REX_BIN_DIR` where the wvr that wrote
+  it found rex, and the settings a key's wvr reads that it had set
+  (`rex.LaunchSettings`: `XDG_STATE_HOME`, its default when unset,
+  `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, unless empty, `WEAVER_AGENT_WIDTH`,
+  `WEAVER_AGENT_MIN_COLS`, `WEAVER_AGENT`): Rex's server runs them with an app's
+  environment, where `rex.Bin` would find no rex but the app's server's own, and
+  weaver its state in the wrong place. They run in the pane's directory (its
+  program's when it reports none), from home when that has gone; what wvr says
+  on stderr goes to Rex's log, and with `WEAVER_KEY=1`, which weaver.lua sets,
+  wvr's exit says its error as a message too (`weaver: …`, for 4 s; not a
+  cancellation or `cli.ErrSaid`, said already), so a failing key is never
+  silent; hooks and terminals have stderr alone. A key whose wvr cannot run at
+  all is the terminal's, not swallowed. In a floating layer (weaver's popups:
+  the form, a card, alt+y's board) the keys are the popup's program's. Rex
+  starts a key's wvr at once, not after the last one's: `wvr review` holds the
+  session's UI lock (`uiLock`) and `wvr next` tries it, so a press while the
+  last is at work does not undo it. alt+j and alt+k are the app's own
+  `session.next` and `session.previous` (`rex.invoke`), in weaver's sessions
+  only.
 
 ## Setting itself up
 
@@ -1220,207 +1192,3 @@ rather than repeat them; a skill loads when its description matches. Unpacking i
 files also removes what weaver kept beside them until it dropped its Neovim
 plugin: the plugin's copy (`$XDG_DATA_HOME/weaver/nvim`, which Neovim
 configs loaded) and the plugins it fetched for it (`weaver/plugins`).
-
-## Views
-
-Windows of the weaver session beside home, out of the thread numbering
-(GITHUB at index 900, LINEAR at 901), each weaver's own list of a service's
-work items (`itemsview.go`, one view over a source per service). Every view is in the session but those hidden from their setup
-screen (`$STATE_DIR/hidden-views`; `wvr view NAME` shows one again, which
-the board's `?` help lists first for each hidden one, `boardHelp`: fzf's
-preview takes no clicks, so its rows are no buttons);
-`$WEAVER_VIEWS` names them instead (`none`, or `github linear`).
-
-A view is ready when it is signed in: GITHUB when gh is installed and has a
-token (`gh auth token`, which has no network round trip), LINEAR when weaver
-has a Linear API key (`$LINEAR_API_KEY`, else the Keychain item
-`weaver.linear` that `wvr linear login` keeps, after Linear has taken it).
-Each is asked at most once a minute, the answer in `$STATE_DIR/github-auth`
-and `$STATE_DIR/linear-auth`. One not ready shows in the strip with a faint
-dot, and its window runs `wvr _viewsetup NAME`: what it needs, and a key
-that runs the fix (`brew install gh`, `gh auth login`, `wvr linear login`);
-once ready, the window becomes the view. The home board's start-up
-(`_boot`) starts the ready ones detached, so the first alt+y to one finds it
-ready; one that quits is started again on the next. Each window has the
-window option `@weaver-view` (its name).
-
-| View | Window | Runs | Where |
-| --- | --- | --- | --- |
-| `github` | `GITHUB` | `wvr _items github`: what `internal/github` finds | `$HOME` |
-| `linear` | `LINEAR` | `wvr _items linear`: what `internal/linear` finds | `$HOME` |
-
-Each source has three sections: Queue (yours to do), Mine (yours, with
-someone else) and Watch (what you follow).
-
-- GITHUB: pull requests and issues, each section a search through `gh api
-  graphql` (`internal/github`; the searches and the fields they read are
-  gh-dash's, MIT, credited there), kept in `$STATE_DIR/github.json`. Which
-  kind it shows (`s`) is kept in `$STATE_DIR/<skey>.github-kind`. Pull
-  requests have a fourth section, Team: Queue is reviews asked of you
-  (`user-review-requested:@me`, drafts too) and, as a second search in the
-  same request merged into it (GitHub's search has no OR), pull requests
-  assigned to you, at most 100, most recently updated first; Team is
-  reviews asked only of your teams (`review-requested:@me
-  -user-review-requested:@me draft:false`), at most 50. Every other section
-  shows at most 20.
-- LINEAR: issues, each section an `issues(filter:)` query of Linear's
-  GraphQL API, filtered on `isMe` so no request for the viewer comes first
-  (Queue: assigned, unstarted or started; Backlog: assigned, triage or
-  backlog; Mine: created, assigned to someone else or no one, open; Watch:
-  subscribed, neither, open: a partition, every open issue that involves
-  you in one, `lists` by role and state, which a test checks), with linear-tui's
-  issue fields (MIT, credited there), kept in `$STATE_DIR/linear.json`, at
-  most 30, and whether there are more (its `pageInfo`): Linear counts no
-  list, so a heading says `QUEUE · 30+`, where GitHub's says `20 of 57`.
-
-A view (fzf on `$SOCK_DIR/<skey>.view.<name>.<pid>.sock`) shows what its
-source said last at once, asks again behind it when that is over 2 minutes
-old (once its fzf listens: `start` runs `_items NAME fetch-bg`, so an
-answer has a list to reload) and every 5 minutes after (`^r` now), and
-refreshes when a thread changes
-(the status push, and the 5-minute ask: [Dashboard](#dashboard)) or is made. A row is `id ref prev next display search`:
-id its kind and its section's key (`h` a heading, `g` the gap before one,
-`i` an item, `m` the line after a section's items when it has more); ref
-the item's, else `-` and the row's id. id and ref are what fzf keeps the
-cursor on across a reload (`--track --id-nth 1,2`), so they are unique: an
-item in two sections (SEARCH and QUEUE) is two rows, and fzf goes to the
-first row with the key it had, which moved the cursor up to the other.
-None is empty (a row of none left the view empty and deaf to its keys).
-prev and next are the rows around a heading or gap the cursor steps to. search is a second line for search, what an
-item is searched by: its number (`#45`, `ENG-42`), its whole title and its
-terms (author, repository, head branch, labels; Linear's team, people and
-branch), and not its thread's number or cell, whose digits and brackets
-matched anything, on the item's first row only, so a search lists it
-once; the other rows' is empty. A query switches fzf to it
-(`change-with-nth(6)`, back to 5 when empty) and ranks the matches
-(`--tiebreak index`: ties in the rows' order), so the headings go and
-nothing cut to fit is missed. A query that reads as a key (`45`, `#45`,
-`o/r#45`, `ENG-42`; `_items NAME query`, on each change) is searched for
-exactly instead, through fzf's `search` action, the query shown as typed:
-the keys of the loaded items it names at the start of a search line
-(`^#45\ `, a longer match than any other, so first), or it anywhere
-(`'45`). The list stays, so typing is never held up by a reload.
-
-A section with more than it shows (GitHub: its search's `pageInfo`;
-Linear: its list's) keeps where its next page starts, and ends in its `m`
-row (`⏎ more · 37 left`). `m` on any of its rows, or enter on that one,
-runs `_items NAME more ID [N]`, which, when the section has more,
-starts `_items NAME page ID [N]` detached: that says `asking…` in
-the asking view's header, reads the page after (`github.Ask`,
-`linear.Ask`), puts its items the section has not got after its own under
-the cache's lock (`page.List.More`: only if the section still ends at the
-cursor it read from, so a refresh between wins), and reloads the views;
-the asking view puts its cursor at N (where the `m` row was: the first
-item read) once its list has loaded (`<sock>.pos`, which its `load`
-event, `_items NAME loaded`, takes: till then fzf keeps the cursor on the
-row it was on). A section's total and age stay its first page's. A
-refresh keeps what was read: it asks each section's first page (the
-search's too) for as many items as the section holds, at least its own
-page, at most one request's (GitHub's 100, Linear's 250: `again`, the
-view's `held`), so a page read stays unless the section held more than
-that.
-
-`f` opens a picker (`_items NAME filter`, run by fzf's `execute` in the
-view's pane) of searches of your own, each its source's (`viewFilter`):
-GitHub's assigned to me, review asked of me, review asked of my teams,
-opened by me and mentions me (`github.Filters`), then what is open in
-each repository weaver knows (its checkouts' in `$STATE_DIR/repos`, then
-the cached items'), then with each label it has seen, within the
-repositories it saw it in (a label alone would search all of GitHub);
-Linear's assigned to me, created by me and subscribed to
-(`linear.Filters`), then each team it has seen. The one picked is the
-cache's `search` (GitHub's, of both kinds; a review asked finds no
-issues), not read yet: the view's first section, `SEARCH · mentions me ·
-asking…`. The picker leaves `<sock>.find`, and once the view has loaded
-that, its load event (`_items NAME loaded`) starts `_items NAME find`,
-which reads the search's first page, keeps it if it is still the search,
-and reloads the views, the asking one's cursor on the first found (a
-reload of the answer before the view's own would be lost under it). A
-refresh asks the search again with the sections, and it pages as they do
-(its key `s`); its heading says what it found of the other kind (`issues:
-1 (s)`). Picked again, or `clear` at the picker's top, or `esc` in the view
-while it has one (`_items NAME esc`, which ends it before going back), ends
-it.
-
-`ctrl+s`, searching, asks the service for the query (`_items NAME ask
-{q}`), as the view's search, as a filter's: an item named (`o/r#45`) read
-as it is, and a number alone (`#45`) that number in each of the first 10
-repositories weaver knows, one request for them all
-(`repository.issueOrPullRequest`; GitHub's search does not find an item by
-its number; one GitHub does not have is none, not a failure, though gh
-fails for it: `Section.Refs`); GitHub's search syntax as typed when it has
-a qualifier; else the words within the owners of the repositories weaver
-knows (`user:o`; none known, what involves you), since GitHub's search is
-of all of GitHub (`github.Words`); Linear's search, `searchIssues`, which
-counts what it finds (`linear.Words`). enter does it when nothing loaded
-matches (an action of its own: fzf skips one that names a field when
-nothing matches), and `f` for words no filter matches. `ask` sends the
-view back to its rows through its socket, as a key would: actions a
-transform prints leave the query once the input hides.
-
-A whole id typed in `/` that no item loaded has (`itemSource.isID`:
-`o/r#45` or `#45`, `ENG-42`) is asked for without a key: the query's
-transform starts `_items NAME lookup {q}` behind the view, which waits
-600 ms (`lookupPause`) and asks only if the view's query (fzf's `GET`,
-`session.FzfQuery`) is still that id, so typing `ENG-42` asks once, for the
-one it ends on. It then does what `ask` does; the `/` filter would hide
-the answer otherwise.
-
-Like home, it outlives installs of weaver:
-it writes `<sock>.born` as it starts, and once `wvr` resolves to a newer
-weaver (as home's), the first reload after (`_items NAME chrome`) or the
-view's own check aborts its fzf, and the view execs that weaver's `_items
-NAME` in the same pane and process, which asks as that weaver asks.
-
-A section's requests go at once, and each section comes back with how
-asking for it went (`internal/page`'s `List`: its items, when they were
-read, why asking failed). The cache takes a refresh under its lock, as it
-is then: a section that failed keeps what it had, found by its search
-(Linear: its filter) wherever it moved, as of when that was read, with the
-error. The header's age is the oldest section's, and it names the sections
-that failed and why (every one: just why); a failed section's heading says
-`failed, as of 1h ago`, and one with nothing from before shows too.
-
-A row shows the thread the item has (`firstTied`, as the board finds a
-thread's pull request): the thread whose item's ref is the item's, in any
-case (GitHub takes owner/name in any case, and a thread keeps the one you
-typed), else the one whose worktree is on the branch the item's thread
-would be on (`items.Item.BranchName`: a pull request's head, `pr-N` for
-one from a fork; a GitHub issue's `N-…`; Linear's branch name), in the
-same repository on GitHub. Its branch is the one its worktree is on now,
-read from its `.git` (the one it was made on when that cannot be read):
-its agent may have made or switched branches since. The card is the
-thread first (the one it has, or
-the branch enter starts one on), the item's fields, and its description,
-rendered from markdown by `internal/markdown` (goldmark's parser, with
-GitHub's tables, strikethrough, task lists and bare links; no HTML or
-link targets, and none of the text's own control sequences, escape
-sequences whole, since anyone wrote it), set as the vault's
-Micrographics theme sets a note: a
-section (h2) under a faint rule with its index (`01  SUMMARY`), h3 bold,
-h4 to h6 grey capitals; prose in ink (the theme's reading text, the card's
-point), strong in bold, code in ink between faint backticks (in a
-terminal all is monospace, so the token marks it, as the theme shows a
-link's); links `[ SRC: text ]` (the token marks them; no underline) and
-hyperlinks (OSC 8, which
-fzf's preview passes on: Cmd and a click opens one), as
-is the card's title, to the item; images `[ IMG: alt ]`;
-code in crop corners with its language at the top right; a GitHub alert
-(`> [!WARNING]`) under an ink stripe, its kind a `[ LABEL ]` (red for one
-to heed); task boxes as cells (`[x]`, `[ ]`); a quote on a rail in grey
-italics; tables with a faint capitals header over a rule, columns apart
-by space; rules the card's width. Not glamour, whose highlighter
-registers every lexer as it loads, which costs every hook 6 ms.
-
-- **alt+N / alt+m** in a view: a thread from the item under the cursor, or a
-  read-only review of it. weaver's keys leave alt+N to a view, whose fzf (also
-  enter) runs `wvr _items NAME from REF [--review]`, which runs `wvr _from
-  github pr|issue <owner/name> <number>` or `wvr _from linear <ID>`. `_from`
-  opens `wvr new --pr/--issue … [--review]` in a popup (96 x 20) from a
-  detached process, so the view goes on; a Linear issue's thread starts in
-  the repository its team's last thread started in (`linearRepo`:
-  `$STATE_DIR/linear-repos`, a line a team key and its repository, kept as
-  a thread from a Linear issue starts), else, for a team new to weaver or
-  its repository gone, the repository used last (`$STATE_DIR/repos`).
-- **alt+j / alt+k** are Rex's next and previous session, views and all.
-

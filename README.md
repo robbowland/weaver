@@ -43,9 +43,9 @@ threads come back after Rex restarts or the machine does.
 - **Review as it works.** The review beside each agent shows its branch as
   it changes, commit by commit or all at once, opens Neovim on a line, and
   keeps your line comments for the agent to read.
-- **Start from a pull request or an issue.** Views of your GitHub pull
-  requests and issues, and your Linear issues, start a thread on the right
-  branch with the item as context.
+- **Start from a pull request or an issue.** Paste a link to one, on GitHub or
+  in Linear, into the task, and the thread starts on the right branch with the
+  item as context.
 - **Keep your threads.** A crash, a quit or a reboot doesn't lose them: `wvr`
   brings them back, each agent resuming its conversation.
 
@@ -57,7 +57,7 @@ threads come back after Rex restarts or the machine does.
 - [Claude Code](https://github.com/anthropics/claude-code) or [Codex CLI](https://developers.openai.com/codex/cli/),
   installed and signed in. Codex needs `--no-daemon` and hooks (tested with 0.177.1).
 - Option sending Alt to programs, since some of weaver's keys are its
-  lists' own (`alt+m` in a view): in Rex, run Change Option Key Behavior from
+  dialogs' own (`alt+m` in the new-thread form): in Rex, run Change Option Key Behavior from
   its command palette and have Option send Alt (its default, Automatic,
   sends Alt only on a U.S. keyboard layout, and types special characters on
   any other).
@@ -123,18 +123,16 @@ come back the next time you run `wvr`.
 own: its review on the left, the agent on the right, in a new worktree or a
 checkout you choose. Each thread has a number, shown in its window's name
 (`01 Add a CLI flag · repo/add-a-cli-flag`), and that number means the same
-thread on the board, its views and its keys (`1`–`9` jump to it).
+thread on the board and its keys (`1`–`9` jump to it).
 
 **Home.** Window 0 is home: the board of every thread. A card beside the
 board shows the selected thread's last prompt, what it is waiting on, what it
 last said and its task list.
 
-**Views.** Beside home are GITHUB (your pull requests and issues) and LINEAR
-(your Linear issues). `alt+N` on an item opens the new-thread form filled in
-for it, and `alt+m` starts a read-only review or investigation of it. `m`
-shows more of a section, `f` adds a quick filter (assigned to you, a
-repository, a label), and `/` searches what the view holds, `ctrl+s`
-asking GitHub or Linear instead.
+**Pull requests and issues.** A link to one, pasted into the new-thread form,
+makes the thread its item's: its branch, your checkout of its repository, its
+description and comments for the agent. `alt+m` there makes it a read-only
+review or investigation. The board says how each thread's pull request stands.
 
 **Its workflow.** weaver installs a `weaver` skill for Claude Code: agents start helpers in windows of their thread's session, close them
 once their work is in, commit in small steps, report done as the branch's
@@ -161,15 +159,13 @@ Shift and V.
 
 | Key | Does |
 | --- | --- |
-| `alt+N` | Start a thread (in a view: a thread on the selected item) |
-| `alt+y` | In a thread: the board over it (`tab`: the views; `esc` or `alt+y`: close). On home: each view, then back |
+| `alt+N` | Start a thread |
+| `alt+y` | In a thread: the board over it (`esc` or `alt+y`: close). On home: back to your thread |
 | `alt+Y` | In a thread: its own board, its agent and its helpers |
 | `alt+1` | The agent that has needed you longest; press again for the next, and once none is left, back where you started |
 | `alt+j` / `alt+k` | The next / previous session in Rex's sidebar |
 | `alt+h` / `alt+l` | The pane to the left / right |
 | `alt+v` / `alt+V` | The focused agent's review / the same, full screen |
-| `alt+m` | In a view: a read-only review of the selected item |
-| `tab` / `shift+tab` | On home or in a view: the next / previous view |
 | `ctrl+q` | Quit the session (asking first while an agent is mid-turn) |
 
 On the board, `enter` or `1`–`9` jumps to a thread, `n` starts one, `x`
@@ -252,10 +248,10 @@ that in mind, and open an issue for anything that looks wrong.
 
 ## Credits
 
-The GITHUB view's searches, and the pull request fields they read, come from
-[gh-dash](https://github.com/dlvhdr/gh-dash) by Dolev Hadar (MIT). The LINEAR
-view's queries, and the issue fields they read, come from
-[linear-tui](https://github.com/k1-c/linear-tui) by k1-c (MIT). Reviews are
+Reading a pull request's checks comes from
+[gh-dash](https://github.com/dlvhdr/gh-dash) by Dolev Hadar (MIT), and
+Linear's sign-in query from [linear-tui](https://github.com/k1-c/linear-tui) by
+k1-c (MIT). Reviews are
 [tuicr](https://github.com/agavra/tuicr)'s (MIT).
 
 ## Licence

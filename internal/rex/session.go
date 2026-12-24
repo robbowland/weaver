@@ -284,7 +284,6 @@ func (s Session) OpenWindow(w mux.NewWindow) (mux.WindowID, mux.PaneID, int, err
 		return "", "", 0, err
 	}
 	_ = s.ids().note("cmd", pn, strings.Join(w.Argv, " "))
-	_ = s.ids().note("view", wn, w.View)
 	s.placeIn(v, seen, out.Window, mux.WindowID(wn), w.At)
 	if !w.Background {
 		s.show(out.Window)

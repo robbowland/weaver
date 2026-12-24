@@ -189,8 +189,8 @@ func (e *Env) Review(args []string) error {
 	return nil
 }
 
-// onList: is pane p, among panes, in home's window or a view's (GITHUB,
-// LINEAR), whose one pane is a list?
+// onList: is pane p, among panes, in home's window, whose one pane is the
+// board?
 func (e *Env) onList(panes []mux.Pane, p mux.PaneID) bool {
 	q, ok := session.PaneIn(panes, p)
 	if !ok {
@@ -198,7 +198,7 @@ func (e *Env) onList(panes []mux.Pane, p mux.PaneID) bool {
 	}
 	ws, _ := e.Mux().Windows()
 	w, ok := windowIn(ws, q.Window)
-	return ok && (isHome(w) || w.View != "")
+	return ok && isHome(w)
 }
 
 // panelTitle is the title of a review panel in dir.

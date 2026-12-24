@@ -11,32 +11,25 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/robbowland/weaver/internal/agent"
-	"github.com/robbowland/weaver/internal/github"
 	"github.com/robbowland/weaver/internal/jsonx"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
 )
 
-// A thread is tied to its work item by the branch its worktree is on now,
+// A thread's work is on the branch its worktree is on now,
 // which its agent may have made or switched to since the thread was made;
 // by the one it was made on when its worktree cannot be read.
 func TestThreadKeyBranch(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	repo, wt := ghRepo(t)
 	gitRun(t, wt, "switch", "-q", "-c", "fix-tests")
-	th := store.Thread{Repo: repo, Branch: "feat", Worktree: wt, Item: &store.ThreadItem{Kind: "issue", Ref: "o/r#7"}}
-	if got, want := (slugMemo{}).keyOf(th), (threadKey{ref: "o/r#7", repo: "o/r", branch: "fix-tests"}); got != want {
+	th := store.Thread{Repo: repo, Branch: "feat", Worktree: wt}
+	if got, want := (slugMemo{}).keyOf(th), (threadKey{repo: "o/r", branch: "fix-tests"}); got != want {
 		t.Errorf("keyOf = %+v, want %+v", got, want)
 	}
 	th.Worktree = filepath.Join(t.TempDir(), "gone")
 	if got := (slugMemo{}).keyOf(th).branch; got != "feat" {
 		t.Errorf("its worktree gone: branch %q, want feat", got)
-	}
-	// The GITHUB view finds it by that branch, as the board does.
-	it := ghItem(github.Item{Kind: github.PRs, Repo: "o/r", Number: 45, Head: "fix-tests"})
-	th.Worktree = wt
-	if v, ok := threadOf([]viewThread{{num: 7, key: (slugMemo{}).keyOf(th)}}, it); !ok || v.num != 7 {
-		t.Errorf("the view's thread for its pull request: %v %v", v, ok)
 	}
 }
 
@@ -213,7 +206,7 @@ func TestNotePRs(t *testing.T) {
 	}
 
 	failing := threadPR{Num: 45, State: prOpen, Checks: "failing", Review: "requested"}
-	asked := githubSays(t, pr("OPEN", `,"reviewRequests":{"nodes":[{"requestedReviewer":{"login":"amy"}}]},
+	asked := githubSays(t, pr("OPEN", `,"reviewRequests":{"totalCount":1},
 		"last":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[{"__typename":"CheckRun","name":"ci","status":"COMPLETED","conclusion":"FAILURE"}]}}}}]}`))
 	m := newPRMemo()
 	e.notePRs(m)

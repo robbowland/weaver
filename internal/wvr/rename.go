@@ -129,8 +129,8 @@ func (e *Env) RenameBranch(args []string) error {
 }
 
 // renameBranch renames the branch of the thread whose agent is pane p to
-// name, in git and in its record, which the board, its close card and the
-// views go by: the name it had. Its worktree keeps its directory, which
+// name, in git and in its record, which the board and its close card go by:
+// the name it had. Its worktree keeps its directory, which
 // its agent works in. Refused once the remote has the branch: a pull
 // request on it keeps the old name.
 func (e *Env) renameBranch(p mux.PaneID, name string) (string, error) {

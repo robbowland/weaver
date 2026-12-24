@@ -869,6 +869,16 @@ can supersede an earlier one, and says so.
   the board without a word, and those are the threads to close. A request for
   a full board took about 2 s and found one of each: merged, and closed. It
   needs no view, nor to have one open.
+- 2026-12-24: No GITHUB and LINEAR views (Rob: "they're more friction than
+  just pasting into the new task. So maybe that's a sign to remove the full
+  screens"). No thread on the board had come from a view, and several had a GitHub or
+  Linear link pasted into their task, which weaver did nothing with. The form
+  now reads that link, and the board asks for its threads' pull requests
+  itself, which were the two things only the views did. With them go their
+  searches, filters, paging and caches, the markdown their cards drew,
+  `wvr view`, `WEAVER_VIEWS`, and tab on the board. alt+y on home goes back at
+  once. The entries below on the views are superseded; those on starting a
+  thread from an item stand.
 
 ## Work items and views
 

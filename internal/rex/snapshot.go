@@ -347,8 +347,7 @@ func (sn snapshot) border(b string, cols int) (before, after string, ratio float
 	return "", "", 0, false
 }
 
-// place is where weaver put window number n of home's (home 0, a view 900
-// and on); -1 when weaver put it nowhere.
+// place is where weaver put window number n of home's (home 0); -1 when weaver put it nowhere.
 func (s Session) place(n string) int {
 	if v, err := strconv.Atoi(s.ids().noted("want", n)); err == nil {
 		return v
@@ -365,7 +364,7 @@ func (s Session) windowsOf(sn snapshot) []mux.Window {
 		}
 		cols, _ := sn.size(w)
 		ws = append(ws, mux.Window{ID: mux.WindowID(n), Index: s.place(n), Name: w.Label,
-			View: s.ids().noted("view", n), Width: cols, Active: w.ID == sn.View.Active})
+			Width: cols, Active: w.ID == sn.View.Active})
 	}
 	return ws
 }

@@ -47,13 +47,12 @@ type Pane struct {
 	Cwd         string
 }
 
-// Window is one window of a session: its place, its name, the view it
-// shows (empty for none) and whether it is the one the session shows.
+// Window is one window of a session: its place, its name and whether it is
+// the one the session shows.
 type Window struct {
 	ID     WindowID
 	Index  int
 	Name   string
-	View   string
 	Width  int
 	Active bool
 }
@@ -75,12 +74,10 @@ const HomeName = "home"
 
 // NewWindow is a window to open: Spawn in its one pane, named Label, at
 // index At (an error when that index is taken; a thread's session's first
-// window has none), showing View when set. Background leaves the session
-// where it is.
+// window has none). Background leaves the session where it is.
 type NewWindow struct {
 	Spawn
 	Label      string
-	View       string
 	At         int
 	Background bool
 }

@@ -69,7 +69,7 @@ func previewCols() int {
 }
 
 // titleLine is the card's title: its first part (to " · ") bold, the rest
-// dim on the line under it, as the views' cards have it.
+// dim on the line under it.
 func titleLine(t string) string {
 	head, rest, _ := strings.Cut(t, " · ")
 	out := CBold + head + COff + "\n"
@@ -101,7 +101,6 @@ func Help() string {
 		helpRow("m", "move it under REVIEWS, or back under its project", "") +
 		helpRow("v  e  ctrl+e", "jump and open its review", "(alt+v anywhere)") +
 		helpRow("s", "the card ↔ the agent's screen", "") +
-		helpRow("tab  shift+tab", "the next, previous view", "(THREADS, GITHUB, LINEAR)") +
 		helpRow("ctrl+r", "reload", "") +
 		helpRow("?", "this help", "(? again: back)") +
 		helpRow("q  esc", "back to your thread", "") +
@@ -119,10 +118,9 @@ func Help() string {
 		helpRow("x", "forget it", "(its worktree goes once nothing in it is unsaved)") +
 		"\n" +
 		g + "ANYWHERE" + o + "\n" +
-		helpRow("alt+y", "in a thread: the board over it", "(tab: the views);") +
-		more + "on home: each view, then back where you were\n" +
+		helpRow("alt+y", "in a thread: the board over it", "(on home: back)") +
 		helpRow("alt+Y", "in a thread: its own board", "(its agent, its helpers)") +
-		helpRow("alt+N", "new thread", "(in a view: from the item)") +
+		helpRow("alt+N", "new thread", "") +
 		helpRow("alt+1", "the thread that has waited on you longest", "(row 1)") +
 		helpRow("alt+v  alt+V", "the thread's review; full screen", "") +
 		helpRow("alt+j  alt+k", "next, previous session", "(Rex's)") +
@@ -159,8 +157,7 @@ func Intro() string {
 		g + "n" + o + "       start a thread: a task, its worktree, and a session with\n" +
 		"        its review and the agent " + d + "(wvr new)" + o + "\n" +
 		g + "alt+N" + o + "   the same from anywhere in the session\n" +
-		g + "alt+y" + o + "   the views beside home: GITHUB, LINEAR " + d + "(one not\n" +
-		"        set up yet says what it needs)" + o + "\n\n" +
+		"\n" +
 		d + "Or start claude in any pane: weaver follows it\n" +
 		"through its hooks." + o + "\n"
 }
@@ -183,21 +180,21 @@ func (e *Env) Preview(args []string) string {
 	// The row for a section's rows folded away (foldRow).
 	if key, ok := strings.CutPrefix(id, "m"); ok {
 		if view == "help" {
-			return e.boardHelp()
+			return Help()
 		}
 		return foldCard(key, title)
 	}
 	// A lost thread (its item's id l…, or without one, its session id).
 	if strings.HasPrefix(id, "l") || id == "" && pane != "" && !cli.Digits(pane) {
 		if view == "help" {
-			return e.boardHelp()
+			return Help()
 		}
 		return e.lostCard(pane, title)
 	}
 	p := mux.PaneID(pane)
 	switch view {
 	case "help":
-		return e.boardHelp()
+		return Help()
 	case "screen":
 		if pane == "" {
 			return ""

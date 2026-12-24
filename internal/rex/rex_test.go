@@ -89,9 +89,8 @@ func TestSession(t *testing.T) {
 		t.Errorf("panel pane: %+v %v", n, ok)
 	}
 
-	// Windows by their places, a view's after the rest.
-	v, _, _, err := s.OpenWindow(mux.NewWindow{Spawn: mux.Spawn{Argv: sleep}, Label: "GITHUB", View: "github", At: 900, Background: true})
-	if err != nil {
+	// Windows by their places.
+	if _, _, _, err := s.OpenWindow(mux.NewWindow{Spawn: mux.Spawn{Argv: sleep}, Label: "notes", At: 900, Background: true}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, err := s.OpenWindow(mux.NewWindow{Spawn: mux.Spawn{Argv: sleep}, Label: "taken", At: 900}); err == nil {
@@ -101,11 +100,8 @@ func TestSession(t *testing.T) {
 	var order []string
 	for _, x := range ws {
 		order = append(order, x.Name)
-		if x.ID == v && x.View != "github" {
-			t.Errorf("view window: %+v", x)
-		}
 	}
-	if want := []string{"home", "01 demo", "GITHUB"}; !slices.Equal(order, want) {
+	if want := []string{"home", "01 demo", "notes"}; !slices.Equal(order, want) {
 		t.Errorf("windows: %q, want %q", order, want)
 	}
 
@@ -463,7 +459,7 @@ func TestKeysRun(t *testing.T) {
 	t.Cleanup(func() { _ = s.Quit() })
 	out := filepath.Join(t.TempDir(), "env")
 	gone := filepath.Join(t.TempDir(), "gone")
-	script := keysLua(t, "/bin/sh", dir+"/sessions", `XDG_STATE_HOME = "/the/state", WEAVER_VIEWS = ""`,
+	script := keysLua(t, "/bin/sh", dir+"/sessions", `XDG_STATE_HOME = "/the/state", WEAVER_AGENT = ""`,
 		`return { run({ session_id = rex.args.sid }, { "-c", "env > " .. rex.args.out .. "; pwd >> " .. rex.args.out }, rex.args.gone) }`)
 	var ran []bool
 	if err := do(s.ID, script, map[string]any{"sid": s.ID, "out": out, "gone": gone}, &ran); err != nil {
@@ -477,7 +473,7 @@ func TestKeysRun(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	for _, want := range []string{"XDG_STATE_HOME=/the/state\n", "WEAVER_VIEWS=\n", "REX_SESSION=" + s.ID + "\n", "WEAVER_KEY=1\n"} {
+	for _, want := range []string{"XDG_STATE_HOME=/the/state\n", "WEAVER_AGENT=\n", "REX_SESSION=" + s.ID + "\n", "WEAVER_KEY=1\n"} {
 		if !strings.Contains(env, want) {
 			t.Errorf("a key's wvr has no %q in its environment:\n%s", want, env)
 		}
@@ -491,31 +487,6 @@ func TestKeysRun(t *testing.T) {
 	}
 	if !slices.Equal(ran, []bool{false}) {
 		t.Errorf("run with no wvr there: %v, want false (the key the terminal's)", ran)
-	}
-}
-
-// In one of weaver's views (its list takes Alt N), as weaver's registry
-// says of the window by its id: not by its label, which anyone may change.
-func TestKeysInView(t *testing.T) {
-	server(t)
-	dir := t.TempDir()
-	s, err := Start(dir, "demo", "/", []string{"/bin/sleep", "600"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Quit() })
-	script := keysLua(t, "/usr/bin/true", dir+"/sessions", "", `return { inView({}) }`)
-	var got []bool
-	if err := do(s.ID, script, map[string]any{}, &got); err != nil || !slices.Equal(got, []bool{false}) {
-		t.Fatalf("inView on home: %v %v, want false", got, err)
-	}
-	w, _, _, err := s.OpenWindow(mux.NewWindow{Spawn: mux.Spawn{Argv: []string{"/bin/sleep", "600"}}, Label: "home", View: "github", At: 900})
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.Show(w)
-	if err := do(s.ID, script, map[string]any{}, &got); err != nil || !slices.Equal(got, []bool{true}) {
-		t.Errorf("inView on a view labelled home: %v %v, want true", got, err)
 	}
 }
 

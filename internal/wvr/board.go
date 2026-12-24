@@ -49,8 +49,7 @@ type palette struct{ red, green, grey, dim, off string }
 
 var colours = palette{CRed, CGreen, CGrey, CDim, COff}
 
-// stateCell is row r's state cell, as every list of agents paints it (the
-// board, the views): by what it asks of you (session.Need), then how it is
+// stateCell is row r's state cell, as the board paints it: by what it asks of you (session.Need), then how it is
 // quiet.
 func stateCell(r session.Row, now int64, p palette) string {
 	switch r.Need(now) {
@@ -73,7 +72,7 @@ func stateCell(r session.Row, now int64, p palette) string {
 }
 
 // stateWord is row r's state in a word, as every card says it (an agent's,
-// a view's thread, close's): exited, not reporting, needs you, done (not
+// close's): exited, not reporting, needs you, done (not
 // looked at yet), else its state's own word.
 func stateWord(r session.Row, now int64) string {
 	switch {
@@ -1003,7 +1002,7 @@ func (e *Env) board(plain bool, agents []session.Row, lost []session.LostRow, no
 			out := ""
 			if n == 0 {
 				c, l := lsSize()
-				out, _ = welcome(c, l, len(e.viewNames()) > 0, session.Quote(e.Self))
+				out, _ = welcome(c, l, session.Quote(e.Self))
 			}
 			bestEffort(files.Put(base+".title", out))
 			if n == 0 {
@@ -1128,8 +1127,7 @@ func (e *Env) board(plain bool, agents []session.Row, lost []session.LostRow, no
 			ls = append(ls, item{id: "m" + s.key, text: strings.Repeat(" ", numw) + " " + dim + mark + off + sep + t, label: label, isAgent: true})
 		}
 	}
-	// A gap under the last section too, between the list and its keys, as a
-	// view has.
+	// A gap under the last section too, between the list and its keys.
 	if gaps && len(secs) > 0 && !plain {
 		ls = append(ls, item{id: "gz"})
 	}
@@ -1250,17 +1248,12 @@ func rowSignals(fact string, a session.Row, now int64, pr threadPR, behind bool)
 // boardHints are the dashboard's footer: the keys that work now, as many as
 // fit the list's width, ? always last; the rest are in its help. ⏎ opens a
 // row's thread: its window, or a lost or held one in a session of its own.
-// tab only where it goes somewhere (tabGoes).
 func (e *Env) boardHints() []choice {
-	browse := "⏎ OPEN|n NEW|x CLOSE|h HOLD|/ SEARCH|v REVIEW|tab VIEWS|ctrl+q QUIT"
-	search := "⏎ OPEN|esc BACK|ctrl+e REVIEW|tab VIEWS"
+	browse := "⏎ OPEN|n NEW|x CLOSE|h HOLD|/ SEARCH|v REVIEW|ctrl+q QUIT"
+	search := "⏎ OPEN|esc BACK|ctrl+e REVIEW"
 	// x closes the threads marked (space), when any are: how many.
 	if n := os.Getenv("FZF_SELECT_COUNT"); n != "" && n != "0" {
 		browse = strings.Replace(browse, "x CLOSE", "x CLOSE "+n, 1)
-	}
-	if !e.tabGoes() {
-		browse = strings.Replace(browse, "|tab VIEWS", "", 1)
-		search = strings.Replace(search, "|tab VIEWS", "", 1)
 	}
 	// A toggle says where it goes next: ? from the help back to the card.
 	showing, base := "", sockBase()
@@ -1331,13 +1324,10 @@ func (e *Env) Footer() string { return hintLine(e.boardHints(), 2) + "\n" }
 // card sits), and for each of its lines (from 1) what a click on it does,
 // "" for none: each key line is its key's button. An Alt key's button runs
 // what the key does (wvr, as q quotes it).
-func welcome(cols, lines int, views bool, q string) (string, []string) {
+func welcome(cols, lines int, q string) (string, []string) {
 	type row struct{ key, what, act string }
 	rows := []row{{"n", "start a thread here", "trigger(n)"}, {"alt+N", "start one from anywhere", "execute-silent(" + q + " _popup new)"},
 		{"a", "resume a conversation as a thread", "trigger(a)"}}
-	if views {
-		rows = append(rows, row{"alt+y", "your pull requests and issues", "execute-silent(" + q + " go home)"})
-	}
 	about := "a thread is a task, its worktree, and an agent beside its review"
 	note := "or start claude in any pane: weaver follows it"
 	text := []string{CBold + CInk + "No threads yet" + COff, CGrey + about + COff, ""}
@@ -1371,13 +1361,13 @@ func welcome(cols, lines int, views bool, q string) (string, []string) {
 
 // welcomeClick is the action for a click on line (from 1) of the empty
 // board's welcome, when it shows.
-func welcomeClick(views bool, q string) string {
+func welcomeClick(q string) string {
 	if t, _ := files.ReadTrim(sockBase() + ".title"); t == "" {
 		return ""
 	}
 	line, _ := cli.EnvInt("FZF_CLICK_HEADER_LINE")
 	c, l := lsSize()
-	if _, acts := welcome(c, l, views, q); line >= 1 && line <= len(acts) && acts[line-1] != "" {
+	if _, acts := welcome(c, l, q); line >= 1 && line <= len(acts) && acts[line-1] != "" {
 		return acts[line-1] + "\n"
 	}
 	return ""

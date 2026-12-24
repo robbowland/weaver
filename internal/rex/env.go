@@ -25,7 +25,7 @@ func LaunchSettings(yield func(string, string) bool) {
 			return
 		}
 	}
-	for _, key := range []string{"WEAVER_AGENT_WIDTH", "WEAVER_AGENT_MIN_COLS", "WEAVER_VIEWS", "WEAVER_AGENT"} {
+	for _, key := range []string{"WEAVER_AGENT_WIDTH", "WEAVER_AGENT_MIN_COLS", "WEAVER_AGENT"} {
 		value, set := os.LookupEnv(key)
 		if (set || key == "WEAVER_AGENT") && !yield(key, value) {
 			return

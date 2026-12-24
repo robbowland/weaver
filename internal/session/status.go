@@ -3,7 +3,6 @@ package session
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"net"
 	"net/http"
 	"os"
@@ -108,23 +107,6 @@ func FzfPost(s, actions string) bool {
 	}
 	_ = r.Body.Close() // fzf has the actions
 	return true
-}
-
-// FzfQuery is the query of the fzf listening on socket s, as typed now;
-// false when it does not answer.
-func FzfQuery(s string) (string, bool) {
-	r, err := fzfClient(s).Get("http://localhost")
-	if err != nil {
-		return "", false
-	}
-	defer func() { _ = r.Body.Close() }()
-	var st struct {
-		Query string `json:"query"`
-	}
-	if json.NewDecoder(r.Body).Decode(&st) != nil {
-		return "", false
-	}
-	return st.Query, true
 }
 
 // fzfClient talks to the fzf listening on socket s, within a second.

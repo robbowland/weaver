@@ -85,7 +85,7 @@ func TestKeySaysItsError(t *testing.T) {
 		}
 		return strings.Join(ls, "|")
 	}
-	const usage = "weaver: usage: wvr go home|local|back|next|prev"
+	const usage = "weaver: usage: wvr go home|local|back"
 	if out, code := wvr(false, "go", "nowhere"); out != usage+"\n" || code != 1 || said() != "" {
 		t.Errorf("wvr go nowhere from a terminal: %q, exit %d, said %q; want the usage on stderr alone, 1", out, code, said())
 	}

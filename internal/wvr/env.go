@@ -11,5 +11,5 @@ type Env struct{ *session.Env }
 func Load() *Env { return &Env{session.Load()} }
 
 // bestEffort marks an error left unhandled on purpose: what failed (a
-// marker, a cache, a view started early) costs nothing that matters.
+// marker, a cache, a message) costs nothing that matters.
 func bestEffort(error) {}

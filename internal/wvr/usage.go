@@ -90,8 +90,6 @@ const Usage = `usage: wvr [command]
   review [--full] [pane-id]    open or jump to the review panel (tuicr) of the focused agent
   ls                           live dashboard of the agents in this session
   next                         jump to the next agent that needs you; repeat to cycle
-  view [github|linear]         go to a view beside home: GITHUB or LINEAR (one
-                               not set up shows how; one you hid shows again)
   status                       agent counts
   gc                           forget agents that are gone, and remove the worktrees
                                weaver left behind
@@ -103,6 +101,6 @@ const Usage = `usage: wvr [command]
                                what is not; --fix installs what is missing (Homebrew),
                                sets up the hooks, and offers the sign-ins
   linear login                 sign in to Linear with a personal API key (kept in the
-                               macOS Keychain), for the LINEAR view and Linear issues
+                               macOS Keychain), for Linear issues
   version                      weaver's version
 `

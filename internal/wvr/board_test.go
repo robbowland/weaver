@@ -170,7 +170,6 @@ func TestRefreshKeepsItsRows(t *testing.T) {
 	d := t.TempDir()
 	t.Setenv("FZF_SOCK", d+"/b.sock")
 	t.Setenv("FZF_INPUT_LABEL", "")
-	t.Setenv("WEAVER_VIEWS", "")
 	e := &Env{&session.Env{StateDir: d + "/state", SKey: "rex-w", Self: "/bin/wvr"}}
 	act := e.Refresh()
 	tok, ok := strings.CutPrefix(strings.TrimSpace(act), "reload-sync(COLOR=1 /bin/wvr _rows ")
@@ -527,75 +526,6 @@ func TestFoldRowCard(t *testing.T) {
 		if got := inWords(secs); got != want {
 			t.Errorf("inWords(%d) = %q, want %q", secs, got, want)
 		}
-	}
-}
-
-// The footer offers tab only where it goes somewhere: not on Alt Y's board
-// of one session (Peek's LS_TABS=0), nor with WEAVER_VIEWS=none; on home
-// beside a view, and in Alt y's popover with one, it does.
-func TestBoardHintsTab(t *testing.T) {
-	e := &Env{&session.Env{StateDir: t.TempDir()}}
-	t.Setenv("FZF_SOCK", "")
-	t.Setenv("FZF_PROMPT", "")
-	t.Setenv("FZF_COLUMNS", "200")
-	t.Setenv("FZF_LINES", "40")
-	t.Setenv("FZF_TOTAL_COUNT", "3")
-	t.Setenv("LS_EMPTY", "")
-	hasTab := func() bool {
-		for _, h := range e.boardHints() {
-			if h.key == "tab" {
-				return true
-			}
-		}
-		return false
-	}
-	for _, x := range []struct {
-		tabs, views string // "-": unset
-		want        bool
-	}{
-		{"-", "none", false},
-		{"-", "github", true},
-		{"0", "github", false},
-		{"1", "github", true},
-	} {
-		for _, input := range []string{"hidden", "visible"} {
-			t.Setenv("FZF_INPUT_STATE", input)
-			t.Setenv("WEAVER_VIEWS", x.views)
-			t.Setenv("LS_TABS", x.tabs)
-			if x.tabs == "-" {
-				os.Unsetenv("LS_TABS")
-			}
-			if got := hasTab(); got != x.want {
-				t.Errorf("LS_TABS %s, WEAVER_VIEWS %s, input %s: tab %v, want %v: %v", x.tabs, x.views, input, got, x.want, e.boardHints())
-			}
-		}
-	}
-}
-
-// The board's ? help (its card while .view says help) lists the views you
-// hid, each with the command that shows it again; none hidden, or
-// WEAVER_VIEWS choosing the views, it is the keys alone.
-func TestBoardHelpHiddenViews(t *testing.T) {
-	e := &Env{&session.Env{StateDir: t.TempDir()}}
-	d := t.TempDir()
-	t.Setenv("FZF_SOCK", d+"/b.sock")
-	if err := os.WriteFile(d+"/b.view", []byte("help\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("WEAVER_VIEWS", "")
-	os.Unsetenv("WEAVER_VIEWS")
-	help := func() string { return e.Preview([]string{"", "", ""}) }
-	if got := help(); got != Help() {
-		t.Errorf("none hidden: %q", got)
-	}
-	e.setHidden("linear", true)
-	got := ansi.Strip(help())
-	if !strings.HasPrefix(got, "HIDDEN VIEWS") || !strings.Contains(got, "LINEAR") || !strings.Contains(got, "wvr view linear shows it again") || strings.Contains(got, "wvr view github") {
-		t.Errorf("linear hidden:\n%s", got)
-	}
-	t.Setenv("WEAVER_VIEWS", "github")
-	if got := help(); got != Help() {
-		t.Errorf("WEAVER_VIEWS set: %q", got)
 	}
 }
 

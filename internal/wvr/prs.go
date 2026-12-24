@@ -70,23 +70,22 @@ type threadPR struct {
 	Into   string   `json:"into,omitempty"`
 }
 
-// prOfItem is pull request it as weaver reads it: what the GITHUB view's
-// fact (ghFact) and card, a thread's card (prLine) and its row
-// (rowSignals) say of it.
-func prOfItem(it github.Item) threadPR {
+// prOf is pull request it as weaver reads it: what a thread's card
+// (prLine) and its row (rowSignals) say of it.
+func prOf(it github.PullRequest) threadPR {
 	pr := threadPR{Num: it.Number, State: prOpen, Draft: it.Draft}
-	switch strings.ToUpper(it.State) {
+	switch it.State {
 	case "MERGED":
 		pr.State = prMerged
 	case "CLOSED":
 		pr.State = prClosed
 	}
 	switch {
-	case len(it.FailingChecks) > 0:
+	case it.Failing > 0:
 		pr.Checks = checksFailing
-	case it.RunningChecks > 0:
+	case it.Running > 0:
 		pr.Checks = checksRunning
-	case it.PassingChecks > 0:
+	case it.Passing > 0:
 		pr.Checks = checksPassing
 	}
 	switch {
@@ -94,7 +93,7 @@ func prOfItem(it github.Item) threadPR {
 		pr.Review = reviewChanges
 	case it.Review == "APPROVED":
 		pr.Review = reviewApproved
-	case len(it.Requested) > 0 || it.Review == "REVIEW_REQUIRED":
+	case it.Requested || it.Review == "REVIEW_REQUIRED":
 		pr.Review = reviewRequested
 	}
 	return pr
@@ -129,13 +128,42 @@ func (e *Env) readPRs() map[string]threadPR {
 // and when it was asked, and what git said of each worktree as it was then.
 type prMemo struct {
 	slugs  slugMemo
-	said   map[github.Wanted]*github.Item
+	said   map[github.Wanted]*github.PullRequest
 	asked  map[github.Wanted]time.Time
 	merged map[string]string // root, HEAD and the default's tip: what it merged into ("" not merged)
 }
 
 func newPRMemo() *prMemo {
-	return &prMemo{slugs: slugMemo{}, said: map[github.Wanted]*github.Item{}, asked: map[github.Wanted]time.Time{}, merged: map[string]string{}}
+	return &prMemo{slugs: slugMemo{}, said: map[github.Wanted]*github.PullRequest{}, asked: map[github.Wanted]time.Time{}, merged: map[string]string{}}
+}
+
+// threadKey is where a thread's work is: its checkout's repository on GitHub
+// (owner/name; "" not known), and the branch its worktree is on.
+type threadKey struct{ repo, branch string }
+
+// slugMemo is each checkout's repository on GitHub (owner/name; "" for
+// none), as items.GitHubRepo said it: one git command a checkout.
+type slugMemo map[string]string
+
+// slug is checkout dir's repository on GitHub.
+func (m slugMemo) slug(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	s, ok := m[dir]
+	if !ok {
+		s = items.GitHubRepo(dir)
+		m[dir] = s
+	}
+	return s
+}
+
+// keyOf is where thread th's work is now: its branch read from its
+// worktree's .git (no git command), else, that unread, the one it was made
+// on. Now, not as made: its pull request is from the branch its work is on,
+// which its agent may have made or switched to since.
+func (m slugMemo) keyOf(th store.Thread) threadKey {
+	return threadKey{m.slug(th.Repo), cmp.Or(git.WhereOf(th.Worktree).Branch, th.Branch)}
 }
 
 // ask asks GitHub for those of wanted it has not been asked for within
@@ -238,7 +266,7 @@ func (e *Env) notePRs(m *prMemo) {
 		if said, answered := m.said[want]; answered || want.Repo == "" || pr.Into != "" {
 			pr, ok = threadPR{}, false
 			if said != nil && (want.Number > 0 || said.State == "OPEN" || holds(th.Worktree, said.HeadCommit)) {
-				pr, ok = prOfItem(*said), true
+				pr, ok = prOf(*said), true
 				followBase(f, th, *said)
 			}
 		}
@@ -269,7 +297,7 @@ func holds(root, commit string) bool {
 // pr merges into now: one retargeted on GitHub, a stacked one to main after
 // its parent merged, say, is reviewed against its new base from the panel's
 // next round.
-func followBase(f string, th store.Thread, pr github.Item) {
+func followBase(f string, th store.Thread, pr github.PullRequest) {
 	if th.Item == nil || th.Item.Kind != string(items.KindPR) || pr.Base == "" {
 		return
 	}

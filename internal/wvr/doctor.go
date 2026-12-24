@@ -49,11 +49,8 @@ type remedy interface{ text() string }
 type (
 	brewInstall struct{ formula string }
 	brewUpgrade struct{ formula string }
-	signIn      struct {
-		view string // whose sign-in
-		argv []string
-	}
-	selfFix struct {
+	signIn      struct{ argv []string }
+	selfFix     struct {
 		command string // how you would do it yourself
 		do      func() error
 	}
@@ -325,15 +322,15 @@ func (e *Env) checks() []check {
 			cs = append(cs, e.agentCheck(cf, kind))
 		}
 	}
-	// The views, and what work items need.
+	// What pull requests and issues need.
 	gh := tool("gh", "gh", "gh", optional, "")
-	if gh.ok && !e.signedIn("github") {
-		gh.ok, gh.found, gh.remedy = false, "not signed in, for the GITHUB view and --pr/--issue", signIn{"github", []string{"gh", "auth", "login"}}
+	if gh.ok && !ghSignedIn() {
+		gh.ok, gh.found, gh.remedy = false, "not signed in, for pull requests and issues", signIn{[]string{"gh", "auth", "login"}}
 	}
 	cs = append(cs, gh)
-	lin := check{name: "Linear", weight: optional, ok: e.signedIn("linear"), found: "signed in"}
+	lin := check{name: "Linear", weight: optional, ok: linearSignedIn(), found: "signed in"}
 	if !lin.ok {
-		lin.found, lin.remedy = "no API key, for the LINEAR view and Linear issues", signIn{"linear", []string{"wvr", "linear", "login"}}
+		lin.found, lin.remedy = "no API key, for Linear issues", signIn{[]string{"wvr", "linear", "login"}}
 	}
 	cs = append(cs, lin)
 	cs = append(cs, broughtCheck())
@@ -476,7 +473,6 @@ func (e *Env) Fix(out io.Writer) error {
 			if err := s.Run(); err != nil {
 				fmt.Fprintf(out, "wvr: %s: %v\n", r.text(), err)
 			}
-			os.Remove(e.authFile(r.view))
 		}
 	}
 	fmt.Fprintln(out)

@@ -10,8 +10,8 @@ import (
 )
 
 // Dialogs open as popups over where you are, each kind one size, so one
-// looks and lands the same however it was asked for (a key, a click, a
-// view), and what you were looking at stays behind it.
+// looks and lands the same however it was asked for (a key, a
+// click), and what you were looking at stays behind it.
 
 // popupSize is how big a kind of dialog is on a terminal: a share of it,
 // within bounds (the least it needs, the most worth reading).

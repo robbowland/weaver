@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -245,22 +244,6 @@ func UpdateThread(f string, change func(*Thread)) bool {
 	}
 	change(&th)
 	return Write(f, th) == nil
-}
-
-// Update changes the record in file f under its lock: read (the zero
-// record when there is none, or none that reads), changed, written back
-// whole. Two changes at once each keep the other's.
-func Update[T any](f string, change func(*T)) error {
-	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
-		return err
-	}
-	defer Lock(f)()
-	var v T
-	if Read(f, &v) != nil {
-		v = *new(T)
-	}
-	change(&v)
-	return Write(f, v)
 }
 
 // Lock serialises read-modify-write of file f: an exclusive flock(2) on

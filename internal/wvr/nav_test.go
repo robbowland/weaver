@@ -18,15 +18,13 @@ import (
 	"github.com/robbowland/weaver/internal/store"
 )
 
-// Home is the window weaver placed at 0 that shows no view, whatever its
-// label says: renamed, it is still home, and another window labelled home
-// is not.
+// Home is the window weaver placed at 0, whatever its label says: renamed,
+// it is still home, and another window labelled home is not.
 func TestIsHome(t *testing.T) {
 	for w, want := range map[mux.Window]bool{
-		{Name: "home", Index: 0}:                 true,
-		{Name: "renamed", Index: 0}:              true,
-		{Name: "home", Index: -1}:                false,
-		{Name: "home", Index: 900, View: "home"}: false,
+		{Name: "home", Index: 0}:    true,
+		{Name: "renamed", Index: 0}: true,
+		{Name: "home", Index: -1}:   false,
 	} {
 		if got := isHome(w); got != want {
 			t.Errorf("isHome(%+v) = %v, want %v", w, got, want)
@@ -197,7 +195,7 @@ func TestNextComesBack(t *testing.T) {
 }
 
 // The way back names where it goes as alt+1's jumps name a thread: home, a
-// view, a thread's number and name, a helper by its thread and window.
+// thread's number and name, a helper by its thread and window.
 func TestPlaceName(t *testing.T) {
 	rows := []session.Row{
 		{Window: "5", Tnum: 3, Title: "Fix the tests"},
@@ -205,7 +203,6 @@ func TestPlaceName(t *testing.T) {
 	}
 	for w, want := range map[mux.Window]string{
 		{ID: "1", Index: 0}: "home",
-		{ID: "2", Index: 900, View: "github", Name: "GH"}:   "github",
 		{ID: "5", Index: 1, Name: "03 Fix the tests · r/b"}: "03 Fix the tests",
 		{ID: "6", Index: 2, Name: "reviews"}:                "03 › reviews",
 		{ID: "7", Index: 3, Name: "notes"}:                  "notes",

@@ -9,7 +9,6 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	charm.land/lipgloss/v2 v2.0.6
 	github.com/charmbracelet/x/ansi v0.12.0
-	github.com/yuin/goldmark v1.7.16
 	golang.org/x/term v0.47.0
 )
 

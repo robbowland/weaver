@@ -14,7 +14,7 @@ import (
 )
 
 // Fleet is weaver's sessions on Rex as weaver acts on them: its home
-// session (the board and the views) and the sessions of its threads, one
+// session (the board) and the sessions of its threads, one
 // each (a thread's agent, its review panel, its helpers' windows).
 // Rex finds a block or window only in its own session, so each call goes
 // to the session weaver's numbers say the pane or window is in (in/<num>;
@@ -309,8 +309,7 @@ func (f Fleet) Active() (mux.PaneID, bool) { return f.here().Active() }
 // Screen is what pane p shows, with its colours.
 func (f Fleet) Screen(p mux.PaneID) []byte { return f.of(string(p)).Screen(p) }
 
-// OpenWindow opens a window in home (home's board, a view): its id, its
-// pane and its width.
+// OpenWindow opens a window in home: its id, its pane and its width.
 func (f Fleet) OpenWindow(w mux.NewWindow) (mux.WindowID, mux.PaneID, int, error) {
 	return f.Home.OpenWindow(w)
 }

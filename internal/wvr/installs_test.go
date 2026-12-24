@@ -9,7 +9,7 @@ import (
 	"github.com/robbowland/weaver/internal/session"
 )
 
-// A board or view starts again in the weaver wvr resolves to: the same file
+// A board starts again in the weaver wvr resolves to: the same file
 // changed since it started (an upgrade in place), another file ahead on
 // $PATH (install.sh's over Homebrew's), or another once the one it started
 // as has gone; not while it is the one wvr finds.
@@ -30,20 +30,20 @@ func TestSuccessor(t *testing.T) {
 	t.Setenv("PATH", local+":"+brew)
 	t.Setenv("WEAVER_WVR", "")
 	e := &Env{&session.Env{Self: self}}
-	born := filepath.Join(t.TempDir(), "view.born")
+	born := filepath.Join(t.TempDir(), "board.born")
 	if _, ok := e.successor(born); ok {
-		t.Error("a successor of a view never marked")
+		t.Error("a successor of a board never marked")
 	}
 	e.markBorn(born)
 	if next, ok := e.successor(born); ok {
 		t.Errorf("started again in %s, the weaver it runs", next)
 	}
-	// install.sh's, ahead on $PATH, built before the view started.
+	// install.sh's, ahead on $PATH, built before the board started.
 	ahead := put(local, old)
 	if next, ok := e.successor(born); !ok || next != ahead {
 		t.Errorf("another install ahead on PATH: %q %v", next, ok)
 	}
-	// It goes again: Homebrew's, the one the view started as, is not new.
+	// It goes again: Homebrew's, the one the board started as, is not new.
 	if err := os.Remove(ahead); err != nil {
 		t.Fatal(err)
 	}

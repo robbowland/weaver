@@ -164,7 +164,6 @@ func (e *Env) Boot(sock string) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	e.PushStatusAndLabels()
-	e.StartViews()
 	var report strings.Builder
 	removed, recoveries := e.SweepWorktrees(&report)
 	logged := report.Len() > 0 && e.logSweep(report.String())

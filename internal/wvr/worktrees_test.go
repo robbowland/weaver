@@ -408,7 +408,6 @@ func TestBootReportsBackup(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, _, _, _ := closing(t)
-			t.Setenv("WEAVER_VIEWS", "")
 			t.Setenv("HOME", filepath.Dir(e.StateDir))
 			wt := tc.prepare(t, e)
 			e.Boot(strings.TrimPrefix(os.Getenv("REX_SERVER"), "unix://"))
@@ -430,7 +429,6 @@ func TestBootReportsBackup(t *testing.T) {
 
 func TestBootNamesTheBackupDirectoryWhenLoggingFails(t *testing.T) {
 	e, _, _, _ := closing(t)
-	t.Setenv("WEAVER_VIEWS", "")
 	t.Setenv("HOME", filepath.Dir(e.StateDir))
 	wt := lateRemovalFailure(t, e)
 	if err := os.Mkdir(e.StateDir+"/hook.log", 0o755); err != nil {

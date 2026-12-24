@@ -84,7 +84,7 @@ def pane(at):
         "XDG_STATE_HOME": state, "XDG_CONFIG_HOME": os.path.join(at, "config"), "XDG_DATA_HOME": os.path.join(at, "data"),
         "CLAUDE_CONFIG_DIR": os.path.join(at, "claude"),
         "REX_SERVER": ep, "REX_RUNTIME_DIR": os.path.join(at, "run"), "REX_SESSION": SESSION, "REX_BLOCK": BLOCK,
-        "WEAVER_SELF_SETUP": "0", "WEAVER_WT_MARKERS": "0", "WEAVER_VIEWS": "",
+        "WEAVER_SELF_SETUP": "0", "WEAVER_WT_MARKERS": "0",
     }, os.path.join(state, "weaver", "rex-conf_" + PANE + ".json")
 
 

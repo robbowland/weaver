@@ -516,7 +516,7 @@ func (e *Env) New(args []string) error {
 	// it, read before the form opens.
 	repoErr := ""
 	if itemArg != "" {
-		// In a popup (Alt N in a view), what went wrong stays on screen
+		// In a popup, what went wrong stays on screen
 		// until a key: the popup would close with it.
 		dieItem := func(m string) error {
 			if term.IsTerminal(0) && term.IsTerminal(2) && t == "" {

@@ -22,9 +22,7 @@ import (
 //	n/<num>        the block or window (block:..., window:...) num names
 //	u/<id>         num, for the block or window id (its ':' as '_')
 //	cmd/<num>      the argv weaver started in block num, space-separated
-//	want/<num>     the place weaver gave window num of home's (home 0, a
-//	               view 900 and on)
-//	view/<num>     the view window num shows
+//	want/<num>     the place weaver gave window num of home's (home 0)
 //	split/<num>    the ratio weaver last gave the split beside block num
 //	               (SetWidth), for Moved to tell from one you moved
 //	in/<num>       the session the block or window num is in, as Rex
@@ -167,7 +165,7 @@ func (r ids) unretire(id string) {
 	}
 }
 
-// note keeps what weaver knows of number n under kind (cmd, want, view);
+// note keeps what weaver knows of number n under kind (cmd, want);
 // empty forgets it.
 func (r ids) note(kind, n, v string) error {
 	if v == "" {
