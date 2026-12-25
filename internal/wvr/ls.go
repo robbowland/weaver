@@ -310,7 +310,7 @@ func (e *Env) ls(peek, at string) error {
 			"--color", FzfColors,
 			"--prompt", "/ ", "--ghost", "search threads", "--info", "hidden", "--no-separator",
 			"--preview", q + " _preview {2} {6} {1}", "--preview-window", pw,
-			"--bind", "resize:reload-sync(" + q + " _rows)", "--bind", "load:transform(" + q + " _chrome)",
+			"--bind", "resize:reload-sync(" + q + " _rows)", "--bind", "load:transform(COLOR=1 " + q + " _refresh)",
 			"--bind", "focus:" + focusRefresh("transform(COLOR=1 "+q+" _refresh)") + `+transform:case {1} in a*) ;; *) case $FZF_ACTION in up|page-up|half-page-up|offset-up|scroll-up|up-match|prev-*) t={4}; [ -n "$t" ] || t={5} ;; *) t={5}; [ -n "$t" ] || t={4} ;; esac; [ -n "$t" ] && echo "pos($t)" ;; esac`,
 			"--bind", "j:down,k:up,g,home:first,G,end:last,q:" + quitAct,
 			// An edit open (modes.go) is done; else the row's thread.
