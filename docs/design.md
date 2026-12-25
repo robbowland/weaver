@@ -625,7 +625,8 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   A record whose directory is gone stays lost.
 - **The weaver session:** as it starts, its home (`wvr home`, behind the
   board as `wvr _boot`) runs `GC`, then resumes every thread lost by a
-  session of its name, in number order, without leaving home
+  session of its name, in number order, in the Rex session it had if Rex brought
+  that back, without leaving home
   (`WEAVER_RESTORE=0`: listed instead), then sweeps worktrees (below).
 - **Sweeping:** `GC` (also on every SessionStart hook) removes sockets in the
   socket dir nothing accepts on (a board's that was killed), a day after they
@@ -1082,11 +1083,15 @@ best-effort and says nothing of failing.
   how to start it again. A thread's agent never tells it (`agentLaunch` starts
   it without the `OSC7577_TOKEN` that Rex's SessionStart hook needs to), so
   weaver alone starts it again. A session whose server is not the one
-  weaver made it on is such a husk (`Restored`): `rex.Ensure` makes it again and
-  gives it back for `wvr` to end once the new one shows, with the threads'
-  sessions Rex brought back with it, and `wvr` in one starts again. A home made
-  while threads' sessions of its name run on, their home closed alone or a husk,
-  takes them over (`takeOver`): its id goes into their records.
+  weaver made it on is such a husk (`Restored`), and `wvr` in one starts again.
+  `rex.Ensure` makes home again, and the new home ends the old one
+  (`EndRestoredHomes`), unless that has another window. A thread's becomes the
+  thread's again as it resumes (`ReopenSession`): its agent starts in the pane it
+  had, its review panel beside it, and the session's other windows, its helpers'
+  agents among them, are left as Rex brought them back. One whose thread does not
+  resume stays as it is, for a later `wvr resume`. A home made while threads'
+  sessions of its name run on, their home closed alone or a husk, takes them over
+  (`takeOver`): its id goes into their records.
 - **Keys:** files are keyed `rex-<name>`; a Rex session weaver did not make
   is named by its id. Files of another key (tmux's and zellij's, from before
   weaver ran on Rex alone) name a session that no longer runs, and go as

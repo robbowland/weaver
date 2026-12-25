@@ -246,34 +246,28 @@ func Named(dir, name string) (Session, bool, error) {
 
 // Ensure is weaver's Rex session name, running: the one weaver made, else
 // one made now (prepare, then Start). One Rex restored after its server
-// restarted (Restored) is made again, and the old one given back, a husk
-// for the caller to end once the new one shows (the caller may be running
-// in it). One weaver at a time asks and makes, so two started at once
-// make one session; none is made while Rex does not answer whether one
-// runs.
-func Ensure(dir, name, here string, home []string, prepare func() error) (s Session, husk *Session, err error) {
+// restarted (Restored) is made again (restored), and the old one left for
+// the new home to end (EndRestoredHomes): the caller may be running in it.
+// One weaver at a time asks and makes, so two started at once make one
+// session; none is made while Rex does not answer whether one runs.
+func Ensure(dir, name, here string, home []string, prepare func() error) (s Session, restored bool, err error) {
 	unlock, err := ids{dir}.lockOn("start")
 	if err != nil {
-		return Session{}, nil, err
+		return Session{}, false, err
 	}
 	defer unlock()
 	s, running, err := Named(dir, name)
 	switch {
 	case err != nil:
-		return Session{}, nil, err
+		return Session{}, false, err
 	case running && !s.Restored():
-		return s, nil, nil
-	case running:
-		old := s
-		husk = &old
+		return s, false, nil
 	}
 	if err := prepare(); err != nil {
-		return Session{}, nil, err
+		return Session{}, false, err
 	}
-	if s, err = Start(dir, name, here, home); err != nil {
-		return s, nil, err
-	}
-	return s, husk, nil
+	s, err = Start(dir, name, here, home)
+	return s, running, err
 }
 
 // Start makes weaver's Rex session name, home (argv, in dir here) its
@@ -333,8 +327,8 @@ func create(dir, label string, as madeSession, w mux.NewWindow) (s Session, wind
 
 // takeOver makes home s the home of the threads' sessions of its name
 // that run on, their home gone (closed alone) or a husk (Restored), and s
-// made in its place: not those Rex brought back with it, husks themselves,
-// which go with the home they came back with.
+// made in its place: not those Rex brought back with it, whose threads are
+// lost till each is resumed there (ReopenSession).
 func (s Session) takeOver() {
 	live, err := sessions()
 	if err != nil {

@@ -245,3 +245,22 @@ func TestAgentPaneKeepsUnreadableHandoff(t *testing.T) {
 		}
 	}
 }
+
+// A lost thread goes back to the pane it was in, but not over an agent
+// started there since: by hand, in the shell Rex left as it restarted.
+func TestPaneBefore(t *testing.T) {
+	e := &Env{&session.Env{StateDir: t.TempDir(), SKey: "rex-test"}}
+	five := jsonx.Int(5)
+	if p := e.paneBefore(store.Thread{}); p != "" {
+		t.Errorf("a thread that was in no pane: %q", p)
+	}
+	if p := e.paneBefore(store.Thread{Pane: &five}); p != "5" {
+		t.Errorf("a thread that was in pane 5: %q", p)
+	}
+	if err := store.Write(e.StateFile("5"), agent.Record{Pid: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if p := e.paneBefore(store.Thread{Pane: &five}); p != "" {
+		t.Errorf("another agent in it since: %q", p)
+	}
+}

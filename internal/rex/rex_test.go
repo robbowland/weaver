@@ -946,7 +946,7 @@ func TestEnsureOnce(t *testing.T) {
 	if got[0].ID == "" || got[0].ID != got[1].ID || prepared != 1 {
 		t.Errorf("two at once: sessions %q and %q, prepared %d times; want one, once", got[0].ID, got[1].ID, prepared)
 	}
-	if s, husk, err := Ensure(dir, "demo", "/", sleep, prepare); err != nil || s.ID != got[0].ID || prepared != 1 || husk != nil {
+	if s, restored, err := Ensure(dir, "demo", "/", sleep, prepare); err != nil || s.ID != got[0].ID || prepared != 1 || restored {
 		t.Errorf("again: %q %v, prepared %d times; want %q, once", s.ID, err, prepared, got[0].ID)
 	}
 	var l struct {
@@ -1033,10 +1033,10 @@ func TestBin(t *testing.T) {
 	}
 }
 
-// A session Rex brings back after its server restarts is a husk: its ids
-// as they were, a shell in each terminal. Ensure makes it again and gives
-// the husk back, for the caller to end; one on the server it was made on
-// is neither restored nor made again.
+// A home session Rex brings back after its server restarts has its ids as
+// they were and a shell in each terminal. Ensure makes it again, and the new
+// one ends it; one on the server it was made on is neither restored nor made
+// again.
 func TestEnsureRestored(t *testing.T) {
 	// A Unix socket's path has room for about 100 bytes: not $TMPDIR's.
 	at, err := os.MkdirTemp("/tmp", "wvr-rex")
@@ -1055,8 +1055,8 @@ func TestEnsureRestored(t *testing.T) {
 	if s.Restored() {
 		t.Error("a session on the server it was made on: restored")
 	}
-	if got, husk, err := Ensure(dir, "demo", "/", sleep, nothing); err != nil || husk != nil || got.ID != s.ID {
-		t.Errorf("Ensure while it runs: %q %v %v, want %q and no husk", got.ID, husk, err, s.ID)
+	if got, restored, err := Ensure(dir, "demo", "/", sleep, nothing); err != nil || restored || got.ID != s.ID {
+		t.Errorf("Ensure while it runs: %q %v %v, want %q, not restored", got.ID, restored, err, s.ID)
 	}
 	stop()
 	rextest.ServerAt(t, Bin(), at)
@@ -1066,12 +1066,13 @@ func TestEnsureRestored(t *testing.T) {
 	if !s.Restored() {
 		t.Fatal("a session Rex brought back after a restart: not restored")
 	}
-	got, husk, err := Ensure(dir, "demo", "/", sleep, nothing)
-	if err != nil || husk == nil || husk.ID != s.ID || got.ID == s.ID || got.Restored() {
-		t.Fatalf("Ensure of a restored session: %q, husk %v, %v; want a new one, the old as the husk", got.ID, husk, err)
+	got, restored, err := Ensure(dir, "demo", "/", sleep, nothing)
+	if err != nil || !restored || got.ID == s.ID || got.Restored() {
+		t.Fatalf("Ensure of a restored session: %q, restored %v, %v; want a new one", got.ID, restored, err)
 	}
-	if err := husk.Quit(); err != nil {
-		t.Fatal(err)
+	Fleet{Home: got}.EndRestoredHomes()
+	if s.Running() || !got.Running() {
+		t.Errorf("the old home runs: %v, the new one: %v", s.Running(), got.Running())
 	}
 	if again, _, err := Named(dir, "demo"); err != nil || again.ID != got.ID {
 		t.Errorf("after: %q %v, want %q", again.ID, err, got.ID)
@@ -1079,11 +1080,12 @@ func TestEnsureRestored(t *testing.T) {
 	t.Cleanup(func() { _ = got.Quit() })
 }
 
-// A thread made in a home Rex brought back (you went on in it without
-// starting wvr again) runs on this server: the home made in place of the
-// husk takes it over, and ending the husk leaves it running. The threads
-// that came back with the husk go with it.
-func TestEnsureTakesOverFromARestoredHome(t *testing.T) {
+// What Rex brings back after its server restarts is not weaver's to end but
+// for its own shells. A thread's session is the thread's again once it
+// resumes, in the same pane, a helper's window beside it as it was; a home
+// with a window of yours stays. A thread made since, in a home Rex brought
+// back, is the new home's.
+func TestRestoredSessionsKeepTheirOtherWindows(t *testing.T) {
 	at, err := os.MkdirTemp("/tmp", "wvr-rex")
 	if err != nil {
 		t.Fatal(err)
@@ -1091,42 +1093,90 @@ func TestEnsureTakesOverFromARestoredHome(t *testing.T) {
 	t.Cleanup(func() { os.RemoveAll(at) })
 	stop := rextest.ServerAt(t, Bin(), at)
 	dir := t.TempDir()
-	sleep := []string{"/bin/sleep", "600"}
-	open := func(home Session) Session {
+	sleep := mux.Spawn{Argv: []string{"/bin/sleep", "600"}, Dir: "/"}
+	start := func() Session {
 		t.Helper()
-		f := Fleet{Home: home}
-		_, p, _, err := f.OpenSession("demo/t", mux.NewWindow{Spawn: mux.Spawn{Argv: sleep}, Label: "t", Background: true})
+		s, err := Start(dir, "demo", "/", sleep.Argv)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return f.of(string(p))
+		return s
 	}
-	s, err := Start(dir, "demo", "/", sleep)
-	if err != nil {
+	open := func(home Session) (Session, mux.PaneID) {
+		t.Helper()
+		f := Fleet{Home: home}
+		_, p, _, err := f.OpenSession("demo/t", mux.NewWindow{Spawn: sleep, Label: "t", Background: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.of(string(p)), p
+	}
+	window := func(s Session, label string) mux.PaneID {
+		t.Helper()
+		_, p, _, err := s.OpenWindow(mux.NewWindow{Spawn: sleep, Label: label, Background: true, At: 9})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	yours, old := start(), start()
+	window(yours, "yours")
+	before, agent := open(old)
+	if _, err := before.SplitLeft(agent, mux.NewSplit{Spawn: sleep, Title: "panel", Background: true}); err != nil {
 		t.Fatal(err)
 	}
-	before := open(s)
+	agentBlock, _ := before.block(agent)
+	beside := map[string]any{"anchor_id": agentBlock, "direction": "vertical", "side": "after", "ratio": 0.5, "layout": layout(sleep, "yours")}
+	if err := before.callS("session.new_split", beside, nil); err != nil {
+		t.Fatal(err)
+	}
+	helper := window(before, "helper")
+	helperBlock, _ := before.block(helper)
 	stop()
 	rextest.ServerAt(t, Bin(), at)
-	if !s.Running() || !before.Running() {
+	if !old.Running() || !before.Running() {
 		t.Skip("this Rex did not bring the sessions back")
 	}
-	since := open(s)
-	home, husk, err := Ensure(dir, "demo", "/", sleep, func() error { return nil })
-	if err != nil || husk == nil {
-		t.Fatalf("Ensure of a restored home: husk %v, %v", husk, err)
+
+	since, _ := open(old)
+	home, restored, err := Ensure(dir, "demo", "/", sleep.Argv, func() error { return nil })
+	if err != nil || !restored {
+		t.Fatalf("Ensure of a restored home: restored %v, %v", restored, err)
 	}
-	if err := (Fleet{Home: *husk}).Quit(); err != nil {
-		t.Fatal(err)
+	f := Fleet{Home: home}
+	f.EndRestoredHomes()
+	if old.Running() || !yours.Running() || !since.Running() || !before.Running() {
+		t.Errorf("running: the old home %v, one with a window of yours %v, a thread made since %v, one brought back %v; want all but the first",
+			old.Running(), yours.Running(), since.Running(), before.Running())
 	}
-	if !since.Running() {
-		t.Error("the thread made in the restored home ended with it")
-	}
-	if ts, err := (Fleet{Home: home}).threads(); err != nil || len(ts) != 1 || ts[0].ID != since.ID {
+	if ts, err := f.threads(); err != nil || len(ts) != 1 || ts[0].ID != since.ID {
 		t.Errorf("the new home's threads: %+v %v, want only %s", ts, err, since.ID)
 	}
-	if before.Running() {
-		t.Error("a thread Rex brought back with its home outlived it")
+
+	w, p, _, err := f.ReopenSession(agent, "01 again", mux.NewWindow{Spawn: sleep, Label: "main", Background: true})
+	if err != nil || p != agent || before.Restored() {
+		t.Fatalf("reopened: pane %q, want %q; still as Rex brought it back: %v; %v", p, agent, before.Restored(), err)
+	}
+	ps, err := before.Panes()
+	if err != nil || len(ps) != 3 {
+		t.Fatalf("its panes: %+v %v, want the agent's, the one you split beside it and the helper's", ps, err)
+	}
+	if a, ok := paneIn(ps, agent); !ok || a.Window != w || a.WindowName != "main" || a.SessionName != "01 again" {
+		t.Errorf("its agent: %+v %v", a, ok)
+	}
+	if b, _ := before.block(helper); b != helperBlock {
+		t.Errorf("the helper's terminal: %q, want %q as it was", b, helperBlock)
+	}
+	if _, ok := paneIn(ps, helper); !ok {
+		t.Error("the helper's window has gone")
+	}
+	if ts, err := f.threads(); err != nil || len(ts) != 2 {
+		t.Errorf("the new home's threads: %+v %v, want both", ts, err)
+	}
+
+	// Its session on this server now, it is not brought back again.
+	if _, p, _, err := f.ReopenSession(agent, "02", mux.NewWindow{Spawn: sleep, Label: "t", Background: true}); err != nil || p == agent {
+		t.Errorf("reopened while it runs: pane %q %v, want one in a session of its own", p, err)
 	}
 }
 

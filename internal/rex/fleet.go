@@ -336,6 +336,76 @@ func (f Fleet) OpenSession(label string, w mux.NewWindow) (mux.WindowID, mux.Pan
 	return mux.WindowID(wn), mux.PaneID(pn), s.drawnCols(mux.PaneID(pn)), nil
 }
 
+// ReopenSession is OpenSession for a thread that was in pane p. In a session
+// Rex brought back after its server restarted, p starts w in the place of
+// the shell Rex left there, and what else weaver started in its window, its
+// review panel, closes. All that weaver did not start there stays as it is:
+// Rex has started a helper's agent again in its window.
+func (f Fleet) ReopenSession(p mux.PaneID, label string, w mux.NewWindow) (mux.WindowID, mux.PaneID, int, error) {
+	s, old, ok := f.broughtBack(p)
+	if !ok || s.retake(f.Home, p, w.Spawn) != nil {
+		return f.OpenSession(label, w)
+	}
+	for _, l := range old.Layers {
+		for _, b := range l.Blocks {
+			if n, ok := s.ids().known(b.ID); ok && s.ids().noted("cmd", n) != "" {
+				_ = s.callS("block.close", map[string]any{"block_id": b.ID}, nil)
+			}
+		}
+	}
+	wn, err := s.num(old.ID)
+	if err != nil {
+		return "", "", 0, err
+	}
+	s.SetLabel(label)
+	s.Label(mux.WindowID(wn), w.Label)
+	if !w.Background {
+		s.show(old.ID)
+	}
+	return mux.WindowID(wn), p, s.drawnCols(p), nil
+}
+
+// broughtBack is the thread's session Rex brought back with pane p in it,
+// and p's window there; false when there is none.
+func (f Fleet) broughtBack(p mux.PaneID) (Session, window, bool) {
+	s := f.of(string(p))
+	if m, ok := s.ids().session(s.ID); !ok || m.home == "" || !s.Restored() {
+		return Session{}, window{}, false
+	}
+	b, err := s.block(p)
+	if err != nil {
+		return Session{}, window{}, false
+	}
+	v, err := s.view() // an error when it no longer runs
+	if err != nil {
+		return Session{}, window{}, false
+	}
+	for _, w := range v.Windows {
+		for _, l := range w.Layers {
+			if slices.ContainsFunc(l.Blocks, func(x block) bool { return x.ID == b }) {
+				return s, w, true
+			}
+		}
+	}
+	return Session{}, window{}, false
+}
+
+// EndRestoredHomes ends the home sessions Rex brought back that f's home was
+// made in place of, a shell where each board was. One with another window or
+// split in it is yours to close: weaver does not know what runs there.
+func (f Fleet) EndRestoredHomes() {
+	r := f.Home.ids()
+	for _, id := range r.sessionIDs() {
+		s := f.in(id)
+		if m, ok := r.session(id); !ok || m.home != "" || m.name != f.Home.Name || id == f.Home.ID || !s.Restored() {
+			continue
+		}
+		if ps, err := s.Panes(); err == nil && len(ps) == 1 {
+			_ = s.Quit()
+		}
+	}
+}
+
 // CloseSession ends the session pane p is in, every pane in it with it;
 // never home's.
 func (f Fleet) CloseSession(p mux.PaneID) error {

@@ -17,7 +17,7 @@ import (
 // session name ($WEAVER_SESSION, else weaver), made with home in its
 // first window when it is not running, or runs only as Rex brought it back
 // after a restart (rex.Ensure: one wvr at a time, none made while Rex does
-// not answer; the husk ended), then shown in the Rex app, which it can be
+// not answer), then shown in the Rex app, which it can be
 // only with Remote Control on in Rex's settings (else wvr says where it
 // is). Weaver's keys for Rex are written each time (weaver.lua beside
 // Rex's init.lua) for init.lua to load, and Rex told to read its
@@ -50,7 +50,7 @@ func (e *Env) Start(name string) error {
 		}
 	}
 	here, _ := os.Getwd()
-	s, husk, err := rex.Ensure(e.RexDir(), name, here, []string{e.Self, "home"}, func() error {
+	s, restored, err := rex.Ensure(e.RexDir(), name, here, []string{e.Self, "home"}, func() error {
 		if err := os.MkdirAll(e.StateDir, 0o755); err != nil {
 			return err
 		}
@@ -63,13 +63,8 @@ func (e *Env) Start(name string) error {
 	if s.ShowInApp() != nil {
 		fmt.Printf("weaver: the %s session runs in Rex: switch to it there (with Remote Control on in Rex's settings, wvr shows it)\n", name)
 	}
-	if husk != nil {
+	if restored {
 		fmt.Printf("weaver: Rex restarted and brought the %s session back without what ran in it: started again, its threads with it\n", name)
-		// Last: this wvr may be running in it, or in one of its threads'
-		// sessions, which Rex brought back as empty.
-		if err := (rex.Fleet{Home: *husk, Here: e.RexHere}).Quit(); err != nil {
-			fmt.Fprintf(os.Stderr, "weaver: could not end what Rex brought back (%s): close it in Rex: %v\n", husk.ID, err)
-		}
 	}
 	return nil
 }
@@ -152,6 +147,7 @@ func (e *Env) Boot(sock string) {
 		}
 		e.behindAgain()
 	}
+	e.Mux().EndRestoredHomes()
 	for range 20 {
 		if st, err := os.Stat(sock); err == nil && st.Mode()&os.ModeSocket != 0 {
 			break

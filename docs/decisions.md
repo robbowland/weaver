@@ -1221,6 +1221,14 @@ can supersede an earlier one, and says so.
   `OSC7577_TOKEN`. Leaving it to Rex was no option: a thread is also its
   review panel, its records and its number, which Rex does not know. A thread
   that does not come back is now said on home.
+- 2026-12-25: A thread resumes in the session Rex brought back, which
+  supersedes ending those (2026-11-11). They were taken for empty, a shell in
+  each terminal, but Rex starts again an agent that tells it how to, and a
+  helper's does. `wvr` ended the sessions with those helpers at work in them.
+  weaver now starts again only what it runs, the agent and its review, in
+  their own places, and closes nothing else: what another window holds is not
+  its to judge. Moving the helpers' windows to a new session was the other
+  way, and needs the same care twice, for the windows moved and the ones not.
 
 ## The weaver session
 

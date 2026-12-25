@@ -98,9 +98,10 @@ func (e *Env) threadNum() (int, map[int]bool) {
 // before this returns; the agent at its width, with the focus (not gone
 // to when nofocus). Its window id. The window is made whole behind you,
 // then shown: the Rex app evens out a split made in the window it shows
-// (its balancing on creation), not one it is shown made.
-func (e *Env) threadTab(tok, dir, name, label string, nofocus bool) (mux.WindowID, bool) {
-	tab, agentPane, total, err := e.Mux().OpenSession(name, mux.NewWindow{
+// (its balancing on creation), not one it is shown made. A thread that was
+// in pane was opens in that one's session, if Rex brought it back.
+func (e *Env) threadTab(tok, dir, name, label string, nofocus bool, was mux.PaneID) (mux.WindowID, bool) {
+	tab, agentPane, total, err := e.Mux().ReopenSession(was, name, mux.NewWindow{
 		Spawn: e.agentSpawn(tok, dir), Label: label, Background: true,
 	})
 	if err != nil {
@@ -111,7 +112,10 @@ func (e *Env) threadTab(tok, dir, name, label string, nofocus bool) (mux.WindowI
 		total = 200
 	}
 	if !e.splitPanel(agentPane, dir, total, of) {
-		err := e.Mux().CloseSession(agentPane)
+		err := errors.New("its helpers may be in its session")
+		if was == "" {
+			err = e.Mux().CloseSession(agentPane)
+		}
 		if err == nil {
 			return "", false
 		}
@@ -119,8 +123,10 @@ func (e *Env) threadTab(tok, dir, name, label string, nofocus bool) (mux.WindowI
 	}
 	if !nofocus {
 		e.Mux().Focus(agentPane)
-		// Rex sizes a window no app has shown yet at 80 columns: its
-		// widths once it is.
+	}
+	// Rex sizes a window no app has shown yet at 80 columns, and the app may
+	// be showing one Rex brought back: its widths once it has.
+	if !nofocus || was != "" {
 		e.settleWidths(agentPane)
 	}
 	return tab, true
@@ -550,7 +556,7 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 	// Its window has its label from the start, not once its agent first
 	// reports.
 	wl := session.ThreadLabel(n, label, dir)
-	tab, ok := e.threadTab(tok, dir, session.SessionLabel(n, label), wl, nofocus)
+	tab, ok := e.threadTab(tok, dir, session.SessionLabel(n, label), wl, nofocus, "")
 	if !ok {
 		os.RemoveAll(d)
 		if created {
@@ -865,11 +871,24 @@ func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, err
 	}
 	unlock()
 	t := cmp.Or(oneline.Line(th.Shown(st.Title)), nm)
-	tab, ok := e.threadTab(tok, dir, session.SessionLabel(n, t), session.ThreadLabel(n, t, dir), nofocus)
+	tab, ok := e.threadTab(tok, dir, session.SessionLabel(n, t), session.ThreadLabel(n, t, dir), nofocus, e.paneBefore(th))
 	if !ok {
 		return "", fmt.Errorf("%s: Rex could not open its session", nm)
 	}
 	return fmt.Sprintf("weaver: resumed %s in %s (window %s)", nm, tildify(dir), tab), nil
+}
+
+// paneBefore is the pane lost thread th was in; "" when it was in none, or
+// another agent has started there since.
+func (e *Env) paneBefore(th store.Thread) mux.PaneID {
+	if th.Pane == nil {
+		return ""
+	}
+	p := mux.PaneID(strconv.Itoa(int(*th.Pane)))
+	if files.Exists(e.StateFile(p)) {
+		return ""
+	}
+	return p
 }
 
 // writeResume leaves thread th's records in meeting place d for its agent's

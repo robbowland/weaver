@@ -497,6 +497,22 @@ func (s Session) Respawn(p mux.PaneID, sp mux.Spawn) error {
 	return nil
 }
 
+// retake makes s, a session Rex brought back, a thread's of home again, its
+// pane p started with sp; it stays as it was when p cannot be.
+func (s Session) retake(home Session, p mux.PaneID, sp mux.Spawn) error {
+	r := s.ids()
+	was, _ := r.session(s.ID)
+	// First: p's program asks whose session it is in.
+	if err := r.made(s.ID, home.Name, time.Now(), serverPID(), home.ID); err != nil {
+		return err
+	}
+	err := s.Respawn(p, sp)
+	if err != nil {
+		_ = r.made(s.ID, was.name, time.UnixMilli(int64(was.at*1000)), was.server, was.home)
+	}
+	return err
+}
+
 func (s Session) Close(p mux.PaneID) error {
 	b, err := s.block(p)
 	if err != nil {

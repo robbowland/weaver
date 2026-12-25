@@ -431,17 +431,19 @@ ok "...resumed, its state is its own session's before any hook, on its board" \
 hookj "$(ev SessionStart ',"source":"resume"')"
 # Weaver alone starts a thread's agent again (below): Rex, told how to,
 # would run the conversation first, and weaver leaves one that runs alone.
-told() { R api call com.superlogical.terminal.program_resume_records "{\"session_id\":\"$T\",\"block_id\":\"$AGB\"}" | jq -c '[.records[].command]'; }
+told() { R api call com.superlogical.terminal.program_resume_records "{\"session_id\":\"$T\",\"block_id\":\"${1:-$AGB}\"}" | jq -c '[.records[].command]'; }
 waitfor '[ -s "$AT/told.${AGB#block:}" ]' 50
 waitfor '[ "$(told)" != "[]" ]' 15
 ok "...resumed, Rex's hook in it has not had Rex start it again too" \
 	"$([ -s "$AT/told.${AGB#block:}" ] && echo ran)|$(told)" "ran|[]"
 
-# --- Rex restarts: it brings the sessions back, their ids and all, but a
-# shell in each terminal, what ran there gone. wvr starts home again, the
-# thread back on its conversation in a session of its own, and ends what
-# Rex brought back.
-OLD=$SID OLDT=$T
+# --- Rex restarts: it brings the sessions back, their ids and all, a shell
+# in each terminal, or the agent that told Rex how to start it again: a
+# helper's. wvr starts home again and the thread, back on its conversation, in
+# the session Rex brought back, its helper's window there as it was.
+HB=$(R window new -s "$T" helper --focus=false -c "$AT/repo" --shell=none --json -- "$AT/bin/claude" --resume "$HS" | jq -r '.block_ids[0]')
+waitfor '[ "$(told "$HB")" != "[]" ]' 100
+OLD=$SID OLDT=$T OLDH=$(cat "$AT/pid.${HB#block:}")
 kill "$server"
 wait "$server" 2>/dev/null
 serve
@@ -449,21 +451,27 @@ waitfor 'R api call server.status "{}" >/dev/null 2>&1' 100
 if [ "$(sid)" != "$OLD" ]; then
 	echo "SKIP restart: this Rex did not bring the session back"
 else
-	rm -f "$AT"/args.*
-	# wvr typed in a terminal of what Rex brought back of the thread's
-	# session: its end, last, is this wvr's (SIGHUP), so everything else
-	# of what came back must have ended first.
-	R run -s "$OLDT" --focus=false --shell=none -c "$AT/repo" -- /bin/sh -c 'wvr >"$1" 2>&1; echo $? >"$1.rc"' sh "$AT/restart.out" >/dev/null
-	waitfor '[ -n "$(sid)" ] && [ "$(sid)" != "$OLD" ]' 100
+	rm -f "$AT/args.${AGB#block:}"
+	waitfor '[ "$(cat "$AT/pid.${HB#block:}")" != "$OLDH" ]' 100
+	H=$(cat "$AT/pid.${HB#block:}")
+	# wvr typed in the terminal Rex left where the thread's agent was, which
+	# the agent then takes back. By its path: a login shell's PATH may put
+	# the wvr installed first.
+	R send -s "$OLDT" -b "$AGB" "cd $AT/repo && $AT/bin/wvr >$AT/restart.out 2>&1" >/dev/null
+	R api call client.key "{\"session_id\":\"$OLDT\",\"block_id\":\"$AGB\",\"key\":{\"action\":\"press\",\"key\":\"enter\",\"mods\":\"\",\"text\":\"\",\"unshifted_codepoint\":13}}" >/dev/null
+	waitfor '[ -n "$(sid)" ] && ! sid | grep -qx "$OLD"' 300
 	SID=$(sid)
-	waitfor '[ -n "$(threads)" ] && [ "$(windows "$(threads)")" = "01 Greeting · repo/main/2" ]' 200
-	T=$(threads) AGB=$(block_at "$(threads)" 1 1)
+	waitfor '[ "$(threads)" = "$OLDT" ] && [ "$(windows "$OLDT")" = "01 Greeting · repo/main/2 helper/1" ]' 200
+	AGB=$(block_at "$T" 1 1)
 	waitfor '[ -f "$AT/args.${AGB#block:}" ]' 100
-	gone=$(R api call session.list '{}' | jq -r --arg o "$OLD" --arg t "$OLDT" '[.sessions[] | select(.session_id == $o or .session_id == $t)] | length')
-	ok "restart: home and the thread's session made again, the thread back on its conversation, Rex's husks gone" \
-		"$(sid | wc -l | tr -d ' ')|$([ "$SID" != "$OLD" ] && [ "$T" != "$OLDT" ] && echo new)|$(windows)|$(windows "$T")|$(tr '\n' ' ' <"$AT/args.${AGB#block:}" 2>/dev/null)|$gone" \
-		"1|new|home/1|01 Greeting · repo/main/2|--resume $CONV |0" ||
+	ok "restart: home made again, the one Rex brought back gone; the thread back on its conversation in the session it had" \
+		"$(sid | wc -l | tr -d ' ')|$([ "$SID" != "$OLD" ] && echo new)|$(windows)|$(windows "$T")|$(num "$AGB")|$(tr '\n' ' ' <"$AT/args.${AGB#block:}" 2>/dev/null)" \
+		"1|new|home/1|01 Greeting · repo/main/2 helper/1|$AG|--resume $CONV " ||
 		sed 's/^/  restart: /' "$AT/restart.out"
+	ok "restart: a helper Rex started again runs on in its window" \
+		"$([ "$H" != "$OLDH" ] && kill -0 "$H" 2>/dev/null && echo runs)|$(cat "$AT/pid.${HB#block:}")" "runs|$H"
+	R window close -s "$T" "$(view "$T" | jq -r --arg b "$HB" '.windows[] | select([.layers[].blocks[].block_id] | index($b)) | .window_id')"
+	waitfor '[ "$(windows "$T")" = "01 Greeting · repo/main/2" ]' 50
 fi
 
 # --- the form in its popup, as Alt N opens it (a floating layer made as

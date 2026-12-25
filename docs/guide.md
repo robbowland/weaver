@@ -69,11 +69,12 @@ Rex has no status line or message line: Rex shows each agent's state itself,
 from what Claude Code reports to it, the board shows the rest, and weaver's
 messages show for a moment at the foot of the window.
 
-When Rex restarts (an update, say), it brings its sessions back without
-what ran in them, a shell where each program was. `wvr` then starts the
-`weaver` session again, its threads back on their conversations, and ends
-the one Rex brought back. Rex can start an agent again itself, but not a
-thread's: weaver turns that off for them, as one conversation cannot run
+When Rex restarts (an update, say), it brings its sessions back with a shell
+where each program was. `wvr` then starts the `weaver` session again and ends
+the one Rex brought back, unless you had opened another window in it. Each
+thread is back on its conversation in the Rex session it had. Rex starts a
+helper's agent again itself, in the helper's window, and weaver leaves that
+alone; a thread's agent only weaver starts, as one conversation cannot run
 twice. A thread that does not come back is said on home, and stays under LOST.
 
 weaver follows Claude Code and Codex in the threads it starts.
@@ -413,7 +414,8 @@ the machine restarts while a thread's agent runs, weaver keeps the thread as
 
 - `wvr` brings the `weaver` session back with its threads, each in a
   session of its own with its number, its agent resuming its conversation
-  beside its review.
+  beside its review. After a Rex restart that is the session it had, its
+  helpers' windows with it.
   With `WEAVER_RESTORE=0`, it lists them on home instead.
 - Lost threads it doesn't bring back by itself (from another session, or
   with `WEAVER_RESTORE=0`) are listed last on the board, under LOST: `enter`
