@@ -39,6 +39,8 @@ import (
 // it (empty: from the task), Where (worktree | here), the base (empty: the default), Mode (review: read-only; empty: work) and
 // the work item it starts from.
 type form struct {
+	// ID is the thread's it makes, when that is known before (behindJob).
+	ID     string     `json:"id,omitempty"`
 	Agent  agent.Kind `json:"agent,omitempty"`
 	Name   string     `json:"name,omitempty"`
 	Repo   string     `json:"repo"`
@@ -704,6 +706,7 @@ func (e *Env) behindLog() string { return e.StateDir + "/behind.log" }
 // own (`wvr _behind`), which outlives the form's popup and says how it
 // went where you are.
 func (e *Env) startBehind(task string, fm form) error {
+	fm.ID = store.NewThreadID()
 	f := fmt.Sprintf("%s/behind.%d.%d", e.StateDir, os.Getpid(), time.Now().UnixNano())
 	if err := store.Write(f, behindJob{Task: task, Form: fm}); err != nil {
 		return err
@@ -743,13 +746,10 @@ func (e *Env) behindAgain() {
 	jobs, _ := filepath.Glob(e.StateDir + "/behind.*.*[0-9]")
 	for _, f := range jobs {
 		var j behindJob
-		st, err := os.Stat(f)
-		if err != nil || store.Read(f, &j) != nil {
+		if store.Read(f, &j) != nil {
 			continue
 		}
-		if slices.ContainsFunc(records, func(r session.ThreadRecord) bool {
-			return r.Thread.Task == j.Task && int64(r.Thread.Created) >= st.ModTime().Unix()
-		}) {
+		if slices.ContainsFunc(records, func(r session.ThreadRecord) bool { return r.Thread.ID == j.Form.ID }) {
 			os.Remove(f)
 			continue
 		}

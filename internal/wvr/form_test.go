@@ -110,12 +110,12 @@ func TestBehindAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	cut, made := e.StateDir+"/behind.1.1", e.StateDir+"/behind.1.2"
-	for f, task := range map[string]string{cut: "say hello", made: "say goodbye"} {
-		if err := store.Write(f, behindJob{Task: task}); err != nil {
+	for f, id := range map[string]string{cut: "one", made: "two"} { // both with no task: an item each
+		if err := store.Write(f, behindJob{Form: form{ID: id}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := store.Write(e.ThreadFile("5"), store.Thread{Num: 1, Task: "say goodbye", Created: time.Now().Unix()}); err != nil {
+	if err := store.Write(e.ThreadFile("5"), store.Thread{ID: "two", Num: 1, Created: time.Now().Unix()}); err != nil {
 		t.Fatal(err)
 	}
 	unlock, err := store.TryLock(cut, 0)
