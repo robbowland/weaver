@@ -1,6 +1,7 @@
 package wvr
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -69,7 +70,10 @@ type (
 		repo, was string
 	}
 	// formEdited is the task as you left it in $EDITOR.
-	formEdited struct{ task string }
+	formEdited struct {
+		task string
+		err  error
+	}
 )
 
 // askForm shows the form for fm until you start a thread it can start: the
@@ -139,7 +143,11 @@ func (m *formBox) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case formEdited:
 		m.task.SetValue(msg.task)
 		m.focus(inTask)
-		return m, m.typed()
+		cmd := m.typed()
+		if msg.err != nil {
+			m.errs = msg.err.Error()
+		}
+		return m, cmd
 	case tea.KeyPressMsg:
 		if cmd, ok := m.press(formKeyOf(msg)); ok {
 			return m, cmd
@@ -294,27 +302,28 @@ func (m *formBox) choose(id string) tea.Cmd {
 
 // edit opens the task in $EDITOR.
 func (m *formBox) edit() tea.Cmd {
-	task := m.task.Value()
-	return tea.Exec(formExec(func() { task = editTask(task) }), func(error) tea.Msg { return formEdited{task} })
+	back := formEdited{task: m.task.Value()}
+	return tea.Exec(formExec(func() { back.task, back.err = editTask(back.task) }), func(error) tea.Msg { return back })
 }
 
-// editTask is task after you edited it in $EDITOR; as it was when it could
-// not be written for it.
-func editTask(task string) string {
+// editTask is task after you edited it in $EDITOR; as it was, and why, when it
+// could not be.
+func editTask(task string) (string, error) {
 	f, err := os.CreateTemp("", "weaver-task.")
 	if err != nil {
-		return task
+		return task, fmt.Errorf("cannot make a file to edit: %w", err)
 	}
 	defer os.Remove(f.Name())
 	_, err = f.WriteString(task)
-	if err != nil || f.Close() != nil {
-		return task
+	if err := errors.Join(err, f.Close()); err != nil {
+		return task, fmt.Errorf("cannot write the task for the editor: %w", err)
 	}
 	editFile(f.Name())
-	if edited, err := files.ReadTrim(f.Name()); err == nil {
-		return edited
+	edited, err := files.ReadTrim(f.Name())
+	if err != nil {
+		return task, fmt.Errorf("cannot read the task back: %w", err)
 	}
-	return task
+	return edited, nil
 }
 
 // click does what a click at column x, line y does: a hint its key, a row
