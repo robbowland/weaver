@@ -3,7 +3,6 @@
 package git
 
 import (
-	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,31 +11,53 @@ import (
 	"sync"
 
 	"github.com/robbowland/weaver/internal/files"
+	"github.com/robbowland/weaver/internal/process"
 )
 
-// Line runs git -C dir with args; its output's first line, and whether it
-// succeeded.
+// Output runs git -C dir with args: what it prints, less the last line's
+// end; an error in git's own words.
+func Output(dir string, args ...string) (string, error) {
+	return process.Output(exec.Command("git", append([]string{"-C", dir}, args...)...))
+}
+
+// Line is Output's first line, and whether git succeeded; OK whether it did.
 func Line(dir string, args ...string) (string, bool) {
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
-	s := strings.TrimRight(string(out), "\n")
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	return s, err == nil
+	out, err := Output(dir, args...)
+	first, _, _ := strings.Cut(out, "\n")
+	return first, err == nil
 }
 
 func OK(dir string, args ...string) bool {
-	return exec.Command("git", append([]string{"-C", dir}, args...)...).Run() == nil
+	_, err := Output(dir, args...)
+	return err == nil
+}
+
+// Checkout is one of a repository's: its directory, and its branch ("" for
+// a detached one).
+type Checkout struct{ Dir, Branch string }
+
+// Checkouts are repo's: its main one, then its worktrees.
+func Checkouts(repo string) []Checkout {
+	out, _ := Output(repo, "worktree", "list", "--porcelain")
+	var cs []Checkout
+	for l := range strings.SplitSeq(out, "\n") {
+		if dir, ok := strings.CutPrefix(l, "worktree "); ok {
+			cs = append(cs, Checkout{Dir: dir})
+		} else if b, ok := strings.CutPrefix(l, "branch refs/heads/"); ok {
+			cs[len(cs)-1].Branch = b
+		}
+	}
+	return cs
 }
 
 // RepoOf is the repository holding directory d: its main checkout and the
 // checkout d is in; ok false outside one.
 func RepoOf(d string) (repo, checkout string, ok bool) {
-	out, err := exec.Command("git", "-C", d, "rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir").Output()
+	out, err := Output(d, "rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return "", "", false
 	}
-	ls := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	ls := strings.Split(out, "\n")
 	if len(ls) < 2 {
 		return "", "", false
 	}
@@ -65,9 +86,9 @@ func PreferredRemote(repo string) string {
 }
 
 func remoteOf(repo string) string {
-	out, _ := exec.Command("git", "-C", repo, "remote").Output()
+	out, _ := Output(repo, "remote")
 	first := ""
-	for r := range strings.FieldsSeq(string(out)) {
+	for r := range strings.FieldsSeq(out) {
 		if first == "" {
 			first = r
 		}
@@ -101,16 +122,13 @@ func FreeBranch(repo, name string) string {
 		return name
 	}
 	taken := map[string]bool{}
-	refs, _ := exec.Command("git", "-C", repo, "for-each-ref", "--format=%(refname)", branchRef(name)+"*", remoteRef("*", name)+"*").Output()
-	for ref := range strings.Lines(string(refs)) {
-		taken[filepath.Base(strings.TrimSpace(ref))] = true
+	refs, _ := Output(repo, "for-each-ref", "--format=%(refname)", branchRef(name)+"*", remoteRef("*", name)+"*")
+	for ref := range strings.FieldsSeq(refs) {
+		taken[filepath.Base(ref)] = true
 	}
-	worktrees, _ := exec.Command("git", "-C", repo, "worktree", "list", "--porcelain").Output()
-	for l := range strings.Lines(string(worktrees)) {
-		if dir, ok := strings.CutPrefix(strings.TrimSpace(l), "worktree "); ok {
-			base := filepath.Base(dir)
-			taken[base[strings.LastIndexByte(base, '.')+1:]] = true
-		}
+	for _, c := range Checkouts(repo) {
+		base := filepath.Base(c.Dir)
+		taken[base[strings.LastIndexByte(base, '.')+1:]] = true
 	}
 	free := name
 	for n := 2; taken[free]; n++ {
@@ -132,9 +150,9 @@ func RefFacts(repo, br string) Refs {
 	if br != "" {
 		pats = append(pats, branchRef(br), remoteRef("*", br))
 	}
-	out, _ := exec.Command("git", append([]string{"-C", repo, "for-each-ref", "--format=%(refname)%09%(symref)"}, pats...)...).Output()
+	out, _ := Output(repo, append([]string{"for-each-ref", "--format=%(refname)%09%(symref)"}, pats...)...)
 	m := Refs{}
-	for l := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {
+	for l := range strings.SplitSeq(out, "\n") {
 		if r, sym, ok := strings.Cut(l, "\t"); ok {
 			m[r] = sym
 		}
@@ -332,21 +350,6 @@ func FileWorkTree(f string) (string, bool) {
 		d = "/"
 	}
 	return WorkTree(d)
-}
-
-// Output runs git in dir; its output without the trailing newline.
-func Output(dir string, env []string, stdin string, args ...string) (string, error) {
-	c := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	if env != nil {
-		c.Env = append(os.Environ(), env...)
-	}
-	if stdin != "" {
-		c.Stdin = strings.NewReader(stdin)
-	}
-	var out bytes.Buffer
-	c.Stdout = &out
-	err := c.Run()
-	return strings.TrimRight(out.String(), "\n"), err
 }
 
 // Where is a work tree as weaver names it: its repository's name, its

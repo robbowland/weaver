@@ -3,7 +3,6 @@ package wvr
 import (
 	"errors"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/robbowland/weaver/internal/cli"
@@ -107,8 +106,8 @@ func (e *Env) renameBranch(p mux.PaneID, th store.Thread, name string) (string, 
 	if rm := git.PreferredRemote(th.Repo); rm != "" && git.HasRemoteBranch(th.Repo, rm, old) {
 		return "", fmt.Errorf("%s is on %s already: a pull request on it would keep the old name", old, rm)
 	}
-	if out, err := exec.Command("git", "-C", th.Worktree, "branch", "-m", old, name).CombinedOutput(); err != nil {
-		return "", errors.New(strings.TrimSpace(string(out)))
+	if _, err := git.Output(th.Worktree, "branch", "-m", old, name); err != nil {
+		return "", err
 	}
 	err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
 		if th.Name == th.Branch {

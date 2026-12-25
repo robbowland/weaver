@@ -50,9 +50,9 @@ func TestFetchPidTakenAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	e.fetchWait(repo, 500*time.Millisecond)
-	if took := time.Since(start); took >= 500*time.Millisecond {
-		t.Errorf("waited %v on a pid another process has", took.Round(10*time.Millisecond))
+	err := e.fetchWait(repo, 500*time.Millisecond)
+	if took := time.Since(start); err == nil || took >= 500*time.Millisecond {
+		t.Errorf("waited %v on a pid another process has: %v", took.Round(10*time.Millisecond), err)
 	}
 	select {
 	case <-ended:

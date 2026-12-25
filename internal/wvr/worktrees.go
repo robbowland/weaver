@@ -209,12 +209,12 @@ func hasRepository(dir, gd string) (bool, error) {
 	if files.Exists(gd + "/modules") {
 		return true, nil
 	}
-	out, err := exec.Command("git", "-C", dir, "ls-files", "-z").Output()
+	out, err := git.Output(dir, "ls-files", "-z")
 	if err != nil {
 		return false, err
 	}
 	looked := map[string]bool{".": true} // dir itself, whose .git is its own
-	for path := range strings.SplitSeq(string(out), "\x00") {
+	for path := range strings.SplitSeq(out, "\x00") {
 		for p := filepath.Clean(path); !looked[p]; p = filepath.Dir(p) {
 			looked[p] = true
 			folder, err := os.Lstat(filepath.Join(dir, p)) // not a link to one elsewhere
@@ -337,12 +337,12 @@ var madeAgain = []string{
 // .venv/src). What git ignores in one file by file is kept, a tool's too (a
 // .venv whose own .gitignore says *): git does not say whose it is.
 func unseenByGit(dir string) ([]string, error) {
-	ignored, err := exec.Command("git", "-C", dir, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching").Output()
+	ignored, err := git.Output(dir, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching")
 	if err != nil {
 		return nil, err
 	}
 	var paths []string
-	for l := range strings.SplitSeq(string(ignored), "\x00") {
+	for l := range strings.SplitSeq(ignored, "\x00") {
 		p, ok := strings.CutPrefix(l, "!! ")
 		switch {
 		case !ok || filepath.Base(p) == ".DS_Store":
@@ -352,11 +352,11 @@ func unseenByGit(dir string) ([]string, error) {
 			paths = append(paths, filepath.Clean(p))
 		}
 	}
-	tracked, err := exec.Command("git", "-C", dir, "ls-files", "-v", "-z").Output()
+	tracked, err := git.Output(dir, "ls-files", "-v", "-z")
 	if err != nil {
 		return nil, err
 	}
-	for l := range strings.SplitSeq(string(tracked), "\x00") {
+	for l := range strings.SplitSeq(tracked, "\x00") {
 		tag, p, _ := strings.Cut(l, " ")
 		if tag == "" || tag != "S" && tag == strings.ToUpper(tag) {
 			continue

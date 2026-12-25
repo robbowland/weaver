@@ -3,7 +3,6 @@ package items
 import (
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -31,13 +30,10 @@ var (
 // preferred remote's, else any remote's on GitHub. From the URLs as
 // configured (an insteadOf rewrite is how it is reached, not what it is).
 func GitHubRepo(dir string) string {
-	out, err := exec.Command("git", "-C", dir, "config", "--get-regexp", `^remote\..*\.url$`).Output()
-	if err != nil {
-		return ""
-	}
+	out, _ := git.Output(dir, "config", "--get-regexp", `^remote\..*\.url$`)
 	pref := git.PreferredRemote(dir)
 	first := ""
-	for l := range strings.SplitSeq(string(out), "\n") {
+	for l := range strings.SplitSeq(out, "\n") {
 		k, u, ok := strings.Cut(l, " ")
 		if !ok {
 			continue

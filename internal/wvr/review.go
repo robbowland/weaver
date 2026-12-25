@@ -408,6 +408,6 @@ func (e *Env) reviewBase(agent mux.PaneID, dir string) string {
 // dirty: has the work tree at dir changes not committed, or files git does
 // not track (and does not ignore)?
 func dirty(dir string) bool {
-	out, err := git.Output(dir, nil, "", "status", "--porcelain")
+	out, err := git.Output(dir, "status", "--porcelain")
 	return err == nil && out != ""
 }

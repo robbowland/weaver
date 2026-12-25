@@ -1,13 +1,17 @@
 // Package process is what weaver asks the kernel of a process: whether one
 // it recorded still runs (by its pid, and its start time where weaver has
 // it), when it started, whether one runs under another, which run in a
-// directory, and when the machine started.
+// directory, and when the machine started; and a command weaver runs for
+// what it prints (Output).
 package process
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -16,6 +20,20 @@ import (
 	"github.com/robbowland/weaver/internal/cli"
 	"golang.org/x/sys/unix"
 )
+
+// Output runs c: what it prints, less the last line's end; and an error in
+// c's own words (the first line it says on stderr), under its name.
+func Output(c *exec.Cmd) (string, error) {
+	var said strings.Builder
+	c.Stderr = &said
+	out, err := c.Output()
+	if err != nil {
+		name := filepath.Base(c.Path)
+		why, _, _ := strings.Cut(strings.TrimSpace(said.String()), "\n")
+		err = errors.New(name + ": " + strings.TrimPrefix(cmp.Or(why, err.Error()), name+": "))
+	}
+	return strings.TrimRight(string(out), "\n"), err
+}
 
 // Alive: does process p, as weaver recorded it, run? A pid of 1 or less is
 // none weaver could have recorded (kill(0, 0) signals this process's own

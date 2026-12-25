@@ -131,7 +131,7 @@ func (e *Env) fetchStart(repo string) {
 	if _, ok := fetchRuns(f); ok {
 		return
 	}
-	if rc, err := files.FirstLine(f + ".rc"); err == nil && rc == "0" {
+	if rc, err := files.FirstLine(f + ".rc"); err == nil && rc == fetched {
 		if st, err := os.Stat(f + ".rc"); err == nil && time.Since(st.ModTime()) < time.Minute {
 			return
 		}
@@ -140,7 +140,7 @@ func (e *Env) fetchStart(repo string) {
 	os.Remove(f + ".pid")
 	rm := git.PreferredRemote(repo)
 	if rm == "" {
-		bestEffort(os.WriteFile(f+".rc", []byte("none\n"), 0o644))
+		bestEffort(os.WriteFile(f+".rc", []byte("no remote\n"), 0o644))
 		return
 	}
 	c := exec.Command(e.Self, "_fetch", repo, rm, f)
@@ -166,22 +166,19 @@ func fetchRuns(f string) (int, bool) {
 	return n, ok && n > 1 && process.StillRuns(pid, strings.TrimSpace(start), nil)
 }
 
+// fetched is what a fetch's file (.rc) says of one that worked; else it is
+// why it failed, in git's words.
+const fetched = "0"
+
 // Fetch is `wvr _fetch REPO REMOTE FETCHF`: the fetch itself.
 func (e *Env) Fetch(repo, remote, f string) {
 	c := exec.Command("git", "-C", repo, "fetch", "--prune", "--quiet", remote)
 	c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	if ef, err := os.Create(f + ".err"); err == nil {
-		c.Stderr = ef
-		defer func() { _ = ef.Close() }()
+	said := fetched
+	if _, err := process.Output(c); err != nil {
+		said = err.Error()
 	}
-	rc := 0
-	if err := c.Run(); err != nil {
-		rc = 1
-		if x, ok := err.(*exec.ExitError); ok {
-			rc = x.ExitCode()
-		}
-	}
-	bestEffort(files.WriteAtomic(f+".rc", []byte(strconv.Itoa(rc)+"\n")))
+	bestEffort(files.WriteAtomic(f+".rc", []byte(said+"\n")))
 	os.Remove(f + ".pid")
 }
 
@@ -312,10 +309,10 @@ func (e *Env) baseRow(fm form, m git.Refs, add func(id, l, c string)) {
 		rc, _ := files.FirstLine(f + ".rc")
 		_, fetching := fetchRuns(f)
 		switch {
-		case rc == "0":
+		case rc == fetched:
 			note = "fetched"
 		case rc != "":
-			v, note = m.LocalDefault(rm), "local: could not fetch "+rm
+			v, note = m.LocalDefault(rm), "local: "+rc
 			if v == "" {
 				v = "the default branch"
 			}
@@ -385,7 +382,7 @@ func checkThread(task string, fm form) string {
 	switch {
 	case br == "":
 		return "name the branch (alt+b): the task has no letters to name it after"
-	case exec.Command("git", "check-ref-format", "--branch", br).Run() != nil:
+	case !git.OK(fm.Repo, "check-ref-format", "--branch", br):
 		return "not a valid branch name: " + br
 	}
 	switch {
@@ -906,7 +903,7 @@ func (e *Env) formChoose(fm *form, id, task string) {
 		br := branchFor(*fm, task)
 		out, _ := e.ask(formLabel("NEW THREAD › BRANCH"), "branch", br, "branch name",
 			"names the branch and its worktree; an existing branch continues", "KEEP", "BACK")
-		if out != "" && out != br && exec.Command("git", "check-ref-format", "--branch", out).Run() == nil {
+		if out != "" && out != br && git.OK(fm.Repo, "check-ref-format", "--branch", out) {
 			fm.Branch = out
 		}
 	case "repo":
@@ -1046,40 +1043,23 @@ func (e *Env) formWheres(fm form) string {
 			busy[t.Worktree] = t.Num
 		}
 	}
-	out, _ := exec.Command("git", "-C", fm.Repo, "worktree", "list", "--porcelain").Output()
-	path, br := "", ""
-	flush := func() {
-		if path == "" {
-			return
+	for _, c := range git.Checkouts(fm.Repo) {
+		path := c.Dir
+		if p, err := filepath.EvalSymlinks(path); err == nil {
+			path = p
 		}
-		if st, err := os.Stat(path); err == nil && st.IsDir() {
-			if br == "" {
-				br = "detached"
-			}
-			note := ""
-			if path == fm.Repo {
-				note = "  " + CDim + "the main checkout" + COff
-			}
-			if n, ok := busy[path]; ok {
-				note += "  " + CDim + fmt.Sprintf("thread %02d works here", n) + COff
-			}
-			b.WriteString(path + "\t" + br + "  " + CGrey + formPath(path) + COff + note + "\n")
+		if !files.IsDir(path) {
+			continue
 		}
-		path, br = "", ""
+		note := ""
+		if path == fm.Repo {
+			note = "  " + CDim + "the main checkout" + COff
+		}
+		if n, ok := busy[path]; ok {
+			note += "  " + CDim + fmt.Sprintf("thread %02d works here", n) + COff
+		}
+		b.WriteString(path + "\t" + cmp.Or(c.Branch, "detached") + "  " + CGrey + formPath(path) + COff + note + "\n")
 	}
-	for l := range strings.SplitSeq(string(out), "\n") {
-		switch {
-		case strings.HasPrefix(l, "worktree "):
-			flush()
-			path = strings.TrimPrefix(l, "worktree ")
-			if p, err := filepath.EvalSymlinks(path); err == nil {
-				path = p
-			}
-		case strings.HasPrefix(l, "branch refs/heads/"):
-			br = strings.TrimPrefix(l, "branch refs/heads/")
-		}
-	}
-	flush()
 	return b.String()
 }
 
@@ -1097,9 +1077,9 @@ func (e *Env) formBases(fm form) string {
 		b.WriteString("=\t" + d + "  " + CGrey + "the local default branch" + COff + "\n")
 	}
 	b.WriteString("@\t@  " + CGrey + "the HEAD of " + cmp.Or(atBranch(fm.Repo, fm.Here), "this checkout") + COff + "\n")
-	out, _ := exec.Command("git", "-C", fm.Repo, "for-each-ref", "--format=%(refname:short)", "--sort=-committerdate", "refs/heads", "refs/remotes").Output()
+	out, _ := git.Output(fm.Repo, "for-each-ref", "--format=%(refname:short)", "--sort=-committerdate", "refs/heads", "refs/remotes")
 	n := 0
-	for r := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {
+	for r := range strings.SplitSeq(out, "\n") {
 		if r == "" || strings.HasSuffix(r, "/HEAD") {
 			continue
 		}

@@ -44,7 +44,7 @@ func ForkPoint(dir, base string) (string, bool) {
 // points to (for-each-ref leaves out one pointing at a branch that has gone).
 // "" for none.
 func defaultBase(dir string) string {
-	out, err := Output(dir, nil, "", append([]string{"for-each-ref", "--format=%(refname)%00%(symref)"}, baseRefs...)...)
+	out, err := Output(dir, append([]string{"for-each-ref", "--format=%(refname)%00%(symref)"}, baseRefs...)...)
 	if err != nil {
 		return ""
 	}

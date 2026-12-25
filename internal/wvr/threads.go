@@ -151,17 +151,8 @@ func (e *Env) rememberRepo(r string) {
 	bestEffort(files.WriteAtomic(f, []byte(strings.Join(ls, "\n")+"\n")))
 }
 
-// fetchResult is how a wait for a fetch ended.
-type fetchResult int
-
-const (
-	fetchDone     fetchResult = iota // fetched
-	fetchTimedOut                    // still fetching when the wait ended: stopped
-	fetchFailed                      // failed (offline, no access, no remote)
-)
-
 // fetchWait waits for repo's fetch (started if need be), at most wait.
-func (e *Env) fetchWait(repo string, wait time.Duration) fetchResult {
+func (e *Env) fetchWait(repo string, wait time.Duration) error {
 	e.fetchStart(repo)
 	f := e.fetchFile(repo)
 	said := false
@@ -179,9 +170,9 @@ func (e *Env) fetchWait(repo string, wait time.Duration) fetchResult {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	switch rc, _ := files.FirstLine(f + ".rc"); rc {
-	case "0":
-		return fetchDone
+	switch why, _ := files.FirstLine(f + ".rc"); why {
+	case fetched:
+		return nil
 	case "":
 		// Its group, while it is still the fetch (fetchRuns: never a pid
 		// another process has taken since, nor 1 or less, which names
@@ -190,9 +181,10 @@ func (e *Env) fetchWait(repo string, wait time.Duration) fetchResult {
 			bestEffort(syscall.Kill(-n, syscall.SIGTERM))
 		}
 		os.Remove(f + ".pid")
-		return fetchTimedOut
+		return errors.New(git.PreferredRemote(repo) + " took over " + wait.String() + " to fetch")
+	default:
+		return errors.New(why)
 	}
-	return fetchFailed
 }
 
 // threadBase is the base for a new branch of repo (empty: Worktrunk's
@@ -212,17 +204,13 @@ func (e *Env) threadBase(repo string, fm form) (base, why string) {
 	if rm == "" {
 		return ld, "no remote: starts from " + from
 	}
-	switch e.fetchWait(repo, wait) {
-	case fetchDone:
-		if d := git.RemoteDefault(repo, rm); d != "" {
-			return d, ""
-		}
-		return ld, rm + " has no default branch: starts from " + from
-	case fetchTimedOut:
-		return ld, rm + " took over " + wait.String() + " to fetch: starts from " + from
-	case fetchFailed:
+	if err := e.fetchWait(repo, wait); err != nil {
+		return ld, err.Error() + ": starts from " + from
 	}
-	return ld, "could not fetch " + rm + " (offline?): starts from " + from
+	if d := git.RemoteDefault(repo, rm); d != "" {
+		return d, ""
+	}
+	return ld, rm + " has no default branch: starts from " + from
 }
 
 // prBaseRef is the remote-tracking branch of repo that pull request base
@@ -269,6 +257,7 @@ func (e *Env) prHead(repo string, pr items.PullRequest, branch string) (note str
 	n, rm := strconv.Itoa(pr.Num), git.PreferredRemote(repo)
 	ref := "refs/weaver/pr/" + n
 	var head string
+	why := "no remote to fetch " + pr.Label() + " from"
 	if rm != "" {
 		fmt.Fprintf(os.Stderr, "%sweaver: fetching %s's head%s\n", CGrey, pr.Label(), COff)
 		specs := []string{"+pull/" + n + "/head:" + ref}
@@ -278,27 +267,23 @@ func (e *Env) prHead(repo string, pr items.PullRequest, branch string) (note str
 		if !pr.Fork && pr.Head != "" {
 			specs = append(specs, "+refs/heads/"+pr.Head+":refs/remotes/"+rm+"/"+pr.Head)
 		}
-		if e.fetchRefs(repo, rm, specs...) {
+		if err := e.fetchRefs(repo, rm, specs...); err != nil {
+			why = fmt.Sprintf("could not fetch %s's head (%v)", pr.Label(), err)
+		} else {
 			head, _ = git.Line(repo, "rev-parse", "--verify", "-q", ref)
 		}
 	}
-	behind := func(why string) (string, bool) {
-		if !git.HasBranch(repo, branch) {
-			return "", false
-		}
-		return why + ": " + branch + " as it is here, which may be behind it", true
-	}
 	switch {
-	case head == "" && rm == "":
-		return behind("no remote to fetch " + pr.Label() + " from")
+	case head == "" && !git.HasBranch(repo, branch):
+		return "", false
 	case head == "":
-		return behind("could not fetch " + pr.Label() + "'s head")
+		return why + ": " + branch + " as it is here, which may be behind it", true
 	case !git.HasBranch(repo, branch):
 		if !git.OK(repo, "branch", "--quiet", branch, head) {
 			return "", false
 		}
 		if !pr.Fork && git.HasRemoteBranch(repo, rm, pr.Head) {
-			bestEffort(exec.Command("git", "-C", repo, "branch", "--quiet", "--set-upstream-to", rm+"/"+pr.Head, branch).Run())
+			git.OK(repo, "branch", "--quiet", "--set-upstream-to", rm+"/"+pr.Head, branch)
 		}
 		return "", true
 	}
@@ -309,8 +294,10 @@ func (e *Env) prHead(repo string, pr items.PullRequest, branch string) (note str
 	case !git.OK(repo, "merge-base", "--is-ancestor", local, head):
 		return branch + " has commits " + pr.Label() + "'s head has not: kept as it is", true
 	}
-	if dir := checkedOut(repo, branch); dir != "" {
-		return branch + " is behind " + pr.Label() + "'s head, and checked out in " + tildify(dir) + ": pull it there", true
+	for _, c := range git.Checkouts(repo) {
+		if c.Branch == branch {
+			return branch + " is behind " + pr.Label() + "'s head, and checked out in " + tildify(c.Dir) + ": pull it there", true
+		}
 	}
 	if !git.OK(repo, "branch", "--quiet", "--force", branch, head) {
 		return "could not move " + branch + " up to " + pr.Label() + "'s head: it stays behind", true
@@ -321,29 +308,14 @@ func (e *Env) prHead(repo string, pr items.PullRequest, branch string) (note str
 // fetchRefs fetches refspecs from repo's remote rm, as the form's fetch does
 // (its own session, so ssh can never ask on this terminal), within
 // WEAVER_FETCH_TIMEOUT.
-func (e *Env) fetchRefs(repo, rm string, specs ...string) bool {
+func (e *Env) fetchRefs(repo, rm string, specs ...string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), cli.EnvSeconds("WEAVER_FETCH_TIMEOUT", 10*time.Second))
 	defer cancel()
 	c := exec.CommandContext(ctx, "git", append([]string{"-C", repo, "fetch", "--quiet", "--no-write-fetch-head", rm}, specs...)...)
 	c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	return c.Run() == nil
-}
-
-// checkedOut is the checkout of repo that has branch checked out; "" for
-// none.
-func checkedOut(repo, branch string) string {
-	out, _ := exec.Command("git", "-C", repo, "worktree", "list", "--porcelain").Output()
-	dir := ""
-	for l := range strings.SplitSeq(string(out), "\n") {
-		if d, ok := strings.CutPrefix(l, "worktree "); ok {
-			dir = d
-		}
-		if l == "branch refs/heads/"+branch {
-			return dir
-		}
-	}
-	return ""
+	_, err := process.Output(c)
+	return err
 }
 
 // threadWorktree is the worktree for branch of repo, made unless it exists

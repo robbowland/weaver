@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -18,6 +17,7 @@ import (
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/files"
+	"github.com/robbowland/weaver/internal/git"
 	"github.com/robbowland/weaver/internal/jsonx"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/oneline"
@@ -235,10 +235,8 @@ func (e *Env) Preview(args []string) string {
 	// The worktree in one line: branch, ahead/behind, changes.
 	head, ab, changed, nw := "", "", 0, 0
 	if st, err := os.Stat(root); root != "" && err == nil && st.IsDir() {
-		c := exec.Command("git", "-C", root, "status", "--porcelain=v2", "--branch")
-		c.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
-		b, _ := c.Output()
-		for l := range strings.SplitSeq(string(b), "\n") {
+		out, _ := git.Output(root, "--no-optional-locks", "status", "--porcelain=v2", "--branch")
+		for l := range strings.SplitSeq(out, "\n") {
 			switch {
 			case strings.HasPrefix(l, "# branch.head "):
 				head = strings.TrimPrefix(l, "# branch.head ")

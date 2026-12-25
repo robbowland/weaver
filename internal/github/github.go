@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/robbowland/weaver/internal/process"
 )
 
 // PullRequest is how a pull request stands: its State (OPEN, CLOSED,
@@ -174,18 +176,6 @@ func Gh(args ...string) ([]byte, error) {
 	defer cancel()
 	c := exec.CommandContext(ctx, "gh", args...)
 	c.WaitDelay = time.Second
-	var stderr strings.Builder
-	c.Stderr = &stderr
-	out, err := c.Output()
-	if err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if i := strings.IndexByte(msg, '\n'); i >= 0 {
-			msg = msg[:i]
-		}
-		if msg == "" {
-			msg = err.Error()
-		}
-		return out, errors.New("gh: " + strings.TrimPrefix(msg, "gh: "))
-	}
-	return out, nil
+	out, err := process.Output(c)
+	return []byte(out), err
 }

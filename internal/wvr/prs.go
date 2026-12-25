@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"maps"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -215,11 +214,11 @@ func (m *prMemo) mergedInto(root, branch string) string {
 		return ""
 	}
 	ref := "refs/remotes/" + def // a branch or tag of yours can be called origin/main
-	out, err := exec.Command("git", "-C", root, "rev-parse", "HEAD", ref).Output()
+	out, err := git.Output(root, "rev-parse", "HEAD", ref)
 	if err != nil {
 		return ""
 	}
-	key := root + "\n" + strings.Join(strings.Fields(string(out)), " ")
+	key := root + "\n" + strings.Join(strings.Fields(out), " ")
 	if into, ok := m.merged[key]; ok {
 		return into
 	}
@@ -234,11 +233,8 @@ func (m *prMemo) mergedInto(root, branch string) string {
 // committed: did branch take commits of its own in the repository at
 // root, as its reflog says (a commit or cherry-pick made on it)?
 func committed(root, branch string) bool {
-	out, err := exec.Command("git", "-C", root, "log", "-g", "--format=%gs", "refs/heads/"+branch, "--").Output()
-	if err != nil {
-		return false
-	}
-	for l := range strings.SplitSeq(string(out), "\n") {
+	out, _ := git.Output(root, "log", "-g", "--format=%gs", "refs/heads/"+branch, "--")
+	for l := range strings.SplitSeq(out, "\n") {
 		if strings.HasPrefix(l, "commit") || strings.HasPrefix(l, "cherry-pick") {
 			return true
 		}
