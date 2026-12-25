@@ -1159,11 +1159,10 @@ best-effort and says nothing of failing.
   that block's share of the layout. `SplitLeft` gives no pid, none being
   the program's yet (Rex runs a command through the login shell): `wvr
   _panel` records its own pid as it starts.
-- **Messages:** Rex has no message line: `Say` and `SayToSession` show
-  their text as one line in a small floating layer at the foot of the
+- **Messages:** Rex has no message line: `SayIn` (the commands' `Env.Say`) shows
+  its text as one line in a small floating layer at the foot of the
   active window that takes no focus (`focus: false`) and closes on its own
-  after its time (what the session shows is its active window, so both are
-  the same). It is sized by the text's columns (wide characters two), and
+  after its time. It is sized by the text's columns (wide characters two), and
   text wider than the window is cut keeping its start, ending in `…`. Its
   block is labelled with the text: Rex heads a floating layer with its
   label, over its one row. A new message replaces the one before: each
@@ -1197,9 +1196,10 @@ best-effort and says nothing of failing.
   in weaver.lua, which Rex would read again each time it differed. They run in the pane's directory (its
   program's when it reports none), from home when that has gone; what wvr says
   on stderr goes to Rex's log, and with `WEAVER_KEY=1`, which weaver.lua sets,
-  wvr's exit says its error as a message too (`weaver: …`, for 4 s; not a
-  cancellation or `cli.ErrSaid`, said already), so a failing key is never
-  silent; hooks and terminals have stderr alone. A key whose wvr cannot run at
+  and weaver for what the board's keys, its popups and its background work run,
+  wvr's exit says its error as a message too (`weaver: …`, for as long as it takes
+  to read; not a cancellation or `cli.ErrSaid`, said already), so nothing you
+  started fails in silence; hooks and terminals have stderr alone. A key whose wvr cannot run at
   all is the terminal's, not swallowed. In a floating layer (weaver's popups:
   the form, a card, alt+y's board) the keys are the popup's program's. Rex
   starts a key's wvr at once, not after the last one's: `wvr review` holds the

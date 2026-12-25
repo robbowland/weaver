@@ -615,7 +615,8 @@ func (e *Env) Rows(token string) string {
 	if rows, ok := takeNext(base, token); ok {
 		return keepRows(base, rows)
 	}
-	return keepRows(base, e.rows(false))
+	rows, _ := e.rows(false)
+	return keepRows(base, rows)
 }
 
 // Refresh is what the board does as threads change (`_refresh`, which
@@ -628,7 +629,11 @@ func (e *Env) Refresh() string {
 		return ""
 	}
 	base := sockBase()
-	if rows := e.rows(false); rowsChanged(base, rows) {
+	rows, err := e.rows(false)
+	if err != nil {
+		return "" // it stands as it was
+	}
+	if rowsChanged(base, rows) {
 		return "reload-sync(COLOR=1 " + session.Quote(e.Self) + " _rows" + keepNext(base, rows) + ")\n"
 	}
 	return e.Chrome()
@@ -672,16 +677,18 @@ func takeNext(base, token string) (string, bool) {
 func lsJump() string { return cmp.Or(os.Getenv("LS_JUMP"), "print(jump)+accept") }
 
 // PlainRows is the board as text, $COLUMNS wide (`wvr ls | cat`).
-func (e *Env) PlainRows() string { return e.rows(true) }
+func (e *Env) PlainRows() (string, error) { return e.rows(true) }
 
-func (e *Env) rows(plain bool) string {
-	agents, now := e.AgentRows()
+// rows is the board's rows: of the lost and held threads alone, with an error,
+// when nobody knows what runs.
+func (e *Env) rows(plain bool) (string, error) {
+	agents, now, err := e.AgentRows()
 	local := os.Getenv("LS_SESSION")
 	var lost []session.LostRow
 	if local == "" { // a thread's own board has its agents alone
 		lost = e.LostRows()
 	}
-	return e.board(plain, onBoard(agents, local), lost, now)
+	return e.board(plain, onBoard(agents, local), lost, now), err
 }
 
 // boardSet is the board's rows, and what its title and layout need of

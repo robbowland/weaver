@@ -54,9 +54,9 @@ func main() {
 
 // exit ends wvr as err says: nothing, the usage, or what went wrong (said
 // once, here, unless the command has said it already: cli.ErrSaid, and
-// cli.ErrCancelled, which needs no word) on stderr. A key's wvr
-// (WEAVER_KEY=1, as weaver.lua runs it), whose stderr goes only to Rex's
-// log, says it as a message too, in e's session.
+// cli.ErrCancelled, which needs no word) on stderr. One whose stderr you
+// never see (WEAVER_KEY=1: a key's, the board's, a popup's, one in the
+// background) says it as a message too, in e's session.
 func exit(e *wvr.Env, err error) {
 	code, msg := 0, ""
 	var x *cli.ExitError
@@ -67,15 +67,15 @@ func exit(e *wvr.Env, err error) {
 	case errors.As(err, &x):
 		code = x.Code
 		if x.Err != nil {
-			msg = "weaver: " + x.Err.Error()
+			msg = x.Err.Error()
 		}
 	default:
-		code, msg = 1, "weaver: "+err.Error()
+		code, msg = 1, err.Error()
 	}
 	if msg != "" {
-		fmt.Fprintln(os.Stderr, msg)
+		fmt.Fprintln(os.Stderr, "weaver: "+msg)
 		if e != nil && os.Getenv("WEAVER_KEY") == "1" {
-			e.Mux().Say(4000, msg)
+			e.Say(msg)
 		}
 	}
 	rex.Close()
@@ -148,7 +148,7 @@ var commands = map[string]command{
 	"hold":    {run: helped((*wvr.Env).Hold)},
 	"restart": {run: helped((*wvr.Env).Restart)},
 	"quit":    {run: helped((*wvr.Env).Quit)},
-	"next":    {session: true, run: done(func(e *wvr.Env, _ []string) { e.Next() })},
+	"next":    {session: true, run: func(e *wvr.Env, _ []string) error { return e.Next() }},
 	"go": {run: func(e *wvr.Env, args []string) error {
 		if e.Session == "" {
 			return noSession(e)
@@ -183,7 +183,8 @@ var commands = map[string]command{
 	// The board's fzf, its preview and views.
 	"_rows": {session: true, run: prints(func(e *wvr.Env, args []string) string {
 		if os.Getenv("LS_MODE") == "plain" {
-			return e.PlainRows()
+			rows, _ := e.PlainRows()
+			return rows
 		}
 		return e.Rows(arg(args, 0))
 	})},
@@ -200,8 +201,6 @@ var commands = map[string]command{
 	"_click": {run: done((*wvr.Env).Click)},
 	"_popup": {session: true, run: (*wvr.Env).Popup},
 	"_peek":  {session: true, run: (*wvr.Env).Peek},
-	// What a board's action said, as a message (the multiplexer's own).
-	"_say": {session: true, run: done(func(e *wvr.Env, args []string) { e.Mux().Say(4000, strings.Join(args, " ")) })},
 	// The board's edits in place.
 	"_mode":     {session: true, run: (*wvr.Env).EditMode},
 	"_modedone": {session: true, run: (*wvr.Env).EditDone},

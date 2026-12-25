@@ -168,7 +168,7 @@ func (e *Env) Boot(sock string) {
 		said = append(said, fmt.Sprintf("removed %d old worktree%s (branches stay; what git does not have, build folders aside, kept a month)", n, plural(n)))
 	}
 	if len(said) > 0 {
-		e.Mux().SayToSession(6000, "weaver: "+strings.Join(said, "; "))
+		e.sayIn(e.RexID, strings.Join(said, "; "))
 	}
 }
 

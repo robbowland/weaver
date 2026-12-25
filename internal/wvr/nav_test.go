@@ -122,7 +122,7 @@ func TestNextComesBack(t *testing.T) {
 
 	// From home, to the thread that needs you: where you were is kept.
 	need(agent.StateNeedsYou)
-	e.Next()
+	_ = e.Next()
 	b, _ := files.FirstLine(e.backFile())
 	if want := fmt.Sprintf("%s %s %s ", homeWin, home, sid); focused() != p || !strings.HasPrefix(b, want) {
 		t.Fatalf("first jump: on %s, kept %q; want on %s, kept %q…", focused(), b, p, want)
@@ -130,13 +130,13 @@ func TestNextComesBack(t *testing.T) {
 	// Answered, and alt+1 pressed there: nothing else needs you, so home.
 	need(agent.StateIdle)
 	e.RexHere = sid
-	e.Next()
+	_ = e.Next()
 	if got, want := messages(t, home), "weaver: nothing else needs you: back to home"; got != want || files.Exists(e.backFile()) {
 		t.Errorf("nothing else: home said %q, kept %v; want %q, and the place forgotten", got, files.Exists(e.backFile()), want)
 	}
 	// Once used, it is gone: alt+1 says no agent needs you, as before.
 	e.RexHere = home
-	e.Next()
+	_ = e.Next()
 	if got, want := messages(t, home), "weaver: no agent needs you"; got != want {
 		t.Errorf("after coming back: %q, want %q", got, want)
 	}
@@ -144,16 +144,16 @@ func TestNextComesBack(t *testing.T) {
 	// A press from elsewhere than where the run left you (you went home by
 	// hand): no way back, and the run forgotten.
 	need(agent.StateNeedsYou)
-	e.Next()
+	_ = e.Next()
 	need(agent.StateIdle)
-	e.Next()
+	_ = e.Next()
 	if got, want := messages(t, home), "weaver: no agent needs you"; got != want || files.Exists(e.backFile()) {
 		t.Errorf("run left: home said %q, kept %v; want %q, and nothing kept", got, files.Exists(e.backFile()), want)
 	}
 
 	// A run whose last jump was over an hour ago: forgotten.
 	need(agent.StateNeedsYou)
-	e.Next()
+	_ = e.Next()
 	need(agent.StateIdle)
 	old := strings.Fields(func() string { l, _ := files.FirstLine(e.backFile()); return l }())
 	if len(old) != 4 {
@@ -161,7 +161,7 @@ func TestNextComesBack(t *testing.T) {
 	}
 	e.writeBack(backPlace{from: mux.WindowID(old[0]), fromSession: old[1], to: old[2], at: time.Now().Unix() - backStale - 1})
 	e.RexHere = sid
-	e.Next()
+	_ = e.Next()
 	if got, want := messages(t, sid), "weaver: no agent needs you"; got != want || files.Exists(e.backFile()) {
 		t.Errorf("an hour on: the thread said %q, kept %v; want %q, and the place forgotten", got, files.Exists(e.backFile()), want)
 	}
@@ -194,7 +194,7 @@ func TestNextStartsAtTheTop(t *testing.T) {
 	pressed := func(p mux.PaneID) mux.PaneID {
 		at, _ := session.PaneIn(panes, p)
 		e.RexHere = at.Session
-		e.Next()
+		_ = e.Next()
 		l, _ := files.FirstLine(e.backFile())
 		for _, q := range panes {
 			if f := strings.Fields(l); len(f) == 4 && f[2] == q.Session && q.ID != p {

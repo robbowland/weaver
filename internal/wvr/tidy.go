@@ -37,18 +37,25 @@ func (e *Env) Tidy([]string) error {
 	if err := e.toWeaverSession(); err != nil {
 		return err
 	}
+	threads, err := e.tidyThreads()
+	if err != nil {
+		return err
+	}
 	claude, _ := adapter.Lookup(agent.Claude)
 	return runAgent(adapter.Invocation{
 		Args: []string{claude.Command, "--settings", tidySettings, "--permission-mode", "manual",
-			"--tools", "Bash", "--strict-mcp-config", tidyAsk + "\n" + e.tidyThreads()},
+			"--tools", "Bash", "--strict-mcp-config", tidyAsk + "\n" + threads},
 		Env: os.Environ(),
 	})
 }
 
 // tidyThreads is every thread as the agent that tidies reads it, a
 // paragraph each: the live ones, then those lost or held.
-func (e *Env) tidyThreads() string {
-	agents, now := e.AgentRows()
+func (e *Env) tidyThreads() (string, error) {
+	agents, now, err := e.AgentRows()
+	if err != nil {
+		return "", err
+	}
 	threads, prs := onBoard(agents, ""), e.readPRs()
 	said := make([]string, len(threads))
 	var wg sync.WaitGroup
@@ -65,7 +72,7 @@ func (e *Env) tidyThreads() string {
 		said = append(said, fmt.Sprintf("ID %s · %q · %s · %s for %s\n", l.Target, l.Called(), git.WhereOf(l.Dir).Name(), how, age(now-since))+
 			tidyLine("next", note)+tidyLine("asked", l.Task))
 	}
-	return strings.Join(said, "\n")
+	return strings.Join(said, "\n"), nil
 }
 
 // tidyThread is live thread t, its pull request pr, at now.

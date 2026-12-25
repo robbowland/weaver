@@ -99,8 +99,8 @@ func TestQuitRefusesAnUnreadableLiveThread(t *testing.T) {
 	if err := os.WriteFile(e.StateFile(p), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if rows, _, known := e.QuitRows(); !known || len(rows) != 1 || rows[0].Tnum != 1 {
-		t.Errorf("its state cut short: %+v, all known %v; want its thread still", rows, known)
+	if rows, _, err := e.AgentRows(); err != nil || len(rows) != 1 || rows[0].Tnum != 1 {
+		t.Errorf("its state cut short: %+v, %v; want its thread still", rows, err)
 	}
 	if err := os.WriteFile(e.ThreadFile(p), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestHoldCutOff(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		e.AgentRows()
+		_, _, _ = e.AgentRows()
 		rows := e.LostRows()
 		if held := len(rows) == 1 && rows[0].Note == "next" && rows[0].Held != ""; held != ended || files.Exists(e.ThreadFile(p)) {
 			t.Errorf("its session ended %v: %+v, thread open %v", ended, rows, files.Exists(e.ThreadFile(p)))
@@ -297,7 +297,7 @@ func TestCloseBeforeTheFirstHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	endsAgent(t, e, p, c)
-	e.AgentRows()
+	_, _, _ = e.AgentRows()
 	if ls := lostRecords(t, e); len(ls) != 0 || files.Exists(e.ThreadFile(p)) {
 		t.Errorf("closed: %d lost records, record kept %v; want none", len(ls), files.Exists(e.ThreadFile(p)))
 	}
@@ -329,7 +329,7 @@ func TestCloseRacesARefresh(t *testing.T) {
 			time.Sleep(50 * time.Millisecond)
 		}
 		store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.State, r.EndReason = agent.StateEnded, "other" })
-		e.AgentRows()
+		_, _, _ = e.AgentRows()
 		endsAgent(t, e, p, c)
 		if err := <-done; err != nil {
 			t.Fatal(err)
@@ -407,7 +407,7 @@ func TestCloseKilledAsItWaits(t *testing.T) {
 		_ = e.CloseAgent(e.StateFile(p), "", "", func() error { return e.Mux().CloseSession(p) }, func() bool { panic("killed") })
 	}()
 	endsAgent(t, e, p, c)
-	e.AgentRows()
+	_, _, _ = e.AgentRows()
 	e.GC()
 	if ls := lostRecords(t, e); len(ls) != 0 || files.Exists(e.StateFile(p)) {
 		t.Errorf("closed: lost %+v, state kept %v", ls, files.Exists(e.StateFile(p)))
@@ -435,7 +435,7 @@ func TestCloseBeforeTheAgentExits(t *testing.T) {
 		ws[0].at -= 7200
 		return ws
 	})
-	e.AgentRows()
+	_, _, _ = e.AgentRows()
 	e.GC()
 	e.SweepWorktrees(io.Discard)
 	if !files.Exists(wt) {
@@ -443,7 +443,7 @@ func TestCloseBeforeTheAgentExits(t *testing.T) {
 	}
 	_ = agentProc.Process.Kill()
 	_ = agentProc.Wait()
-	e.AgentRows()
+	_, _, _ = e.AgentRows()
 	e.GC()
 	if ls := lostRecords(t, e); len(ls) != 0 || files.Exists(e.ThreadFile(p)) || files.Exists(e.StateFile(p)) {
 		t.Errorf("closed: lost %+v, record kept %v", ls, files.Exists(e.ThreadFile(p)))
@@ -761,15 +761,8 @@ func TestCloseEachSaysAFailure(t *testing.T) {
 	if err := os.WriteFile(wt+"/new.txt", nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r, w, _ := os.Pipe()
-	stderr := os.Stderr
-	os.Stderr = w
-	err := e.closeEach(cs, panes)
-	os.Stderr = stderr
-	_ = w.Close()
-	said, _ := io.ReadAll(r)
-	if err != cli.ErrSaid || !strings.Contains(string(said), "weaver: kept ") {
-		t.Errorf("returned %v, said %q; want cli.ErrSaid, having said the worktree kept", err, said)
+	if err := e.closeEach(cs, panes); err == nil || !strings.HasPrefix(err.Error(), "kept ") {
+		t.Errorf("returned %v; want the worktree kept", err)
 	}
 	if !files.Exists(wt) || files.Exists(wt2) || files.Exists(e.ThreadFile(q)) {
 		t.Errorf("first worktree kept %v, second removed %v, second thread closed %v; want all true",

@@ -131,7 +131,7 @@ func (e *Env) notThread(p mux.PaneID) error {
 	if p != e.MyPane {
 		return errNotThread
 	}
-	rows, _ := e.AgentRows()
+	rows, _, _ := e.AgentRows()
 	for _, r := range rows {
 		if r.Pane == p && r.Helper() {
 			return fmt.Errorf("this agent is a helper: thread %02d belongs to the agent that started it", r.Thread)

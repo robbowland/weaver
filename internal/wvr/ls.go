@@ -150,7 +150,11 @@ func (e *Env) Ls() error {
 func (e *Env) ls(peek, at string) error {
 	home := os.Getenv("LS_HOME") != ""
 	if _, err := exec.LookPath("fzf"); err != nil || !term.IsTerminal(1) {
-		fmt.Print(e.PlainRows())
+		rows, err := e.PlainRows()
+		if err != nil {
+			return err
+		}
+		fmt.Print(rows)
 		return nil
 	}
 	q := session.Quote(e.Self)
@@ -176,8 +180,7 @@ func (e *Env) ls(peek, at string) error {
 		quitAct = "execute-silent(" + q + " go back)"
 		// In the background, as a jump is: you land on its window (or are
 		// told why not), with no flash of the pane's own screen between.
-		// Its error as a message (wvr _say).
-		resumeAct = "execute-silent(o=$(" + q + " resume {2} 2>&1) || " + q + " _say \"$o\")+reload-sync(" + q + " _rows)"
+		resumeAct = "execute-silent(" + q + " resume {2})+reload-sync(" + q + " _rows)"
 	} else {
 		jumpAct, editAct, newAct, quitAct, resumeAct = pick("jump"), pick("ctrl-e"), pick("new"), "abort", pick("resume")
 	}
@@ -353,7 +356,7 @@ func (e *Env) ls(peek, at string) error {
 				args = append(args, "--sync", "--bind", "start:pos("+strconv.Itoa(i)+")")
 			}
 		}
-		c := fzfCmd(args)
+		c := fzfCmd(args, "WEAVER_KEY=1") // what its keys run says what went wrong
 		c.Stdin = strings.NewReader(rows)
 		c.Stderr = os.Stderr
 		outb, err := c.Output()

@@ -2,10 +2,12 @@ package wvr
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"strings"
 	"syscall"
 
-	"github.com/robbowland/weaver/internal/cli"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/mux"
 )
@@ -50,6 +52,16 @@ func (z popupSize) of(cw, ch int) (w, h int) {
 	return w, h
 }
 
+// Say shows text where you are, for as long as it takes to read: what the
+// screen would not tell you of what a key did. What went wrong is returned
+// instead (main's exit says it).
+func (e *Env) Say(text string) { e.sayIn("", text) }
+
+// sayIn is Say in session id of weaver's.
+func (e *Env) sayIn(id, text string) {
+	e.Mux().SayIn(id, min(max(40*ansi.StringWidth(text), 2500), 8000), "weaver: "+text)
+}
+
 // formPopup opens `wvr ARGS` (the form) in a popup, in dir.
 func (e *Env) formPopup(dir string, args ...string) error {
 	return e.popup("the form", formSize, dir, args)
@@ -64,11 +76,10 @@ func (e *Env) cardPopup(args ...string) error {
 // over where you are, from a process of its own, so whatever asked (a
 // list, waiting on its command) goes on at once.
 func (e *Env) popup(what string, z popupSize, dir string, args []string) error {
-	c, _ := e.Mux().Popup(z.of, mux.Spawn{Argv: append([]string{e.Self}, args...), Dir: dir})
+	c, _ := e.Mux().Popup(z.of, mux.Spawn{Argv: append([]string{e.Self}, args...), Dir: dir, Env: []string{"WEAVER_KEY=1"}})
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Start(); err != nil {
-		e.Mux().Say(2500, "weaver: could not open "+what)
-		return cli.ErrSaid
+		return fmt.Errorf("could not open %s: %w", what, err)
 	}
 	return nil
 }
@@ -105,25 +116,20 @@ func (e *Env) Popup(args []string) error {
 		// say what runs); else it quits at once: the threads come back,
 		// and a question asked every time becomes a reflex
 		// (docs/decisions.md).
-		rows, now, known := e.QuitRows()
-		if work, bg, editing := e.quitLoses(rows, now); !known || work+bg+editing > 0 {
+		rows, now, err := e.AgentRows()
+		if work, bg, editing := e.quitLoses(rows, now); err != nil || work+bg+editing > 0 {
 			return e.cardPopup("quit")
 		}
-		if err := e.quitNow(); err != nil {
-			e.Mux().Say(2500, "weaver: "+err.Error())
-			return cli.ErrSaid
-		}
-		return nil
+		return e.quitNow()
 	case "adopt":
 		// An agent you started by hand becomes a thread where it is, said on
 		// the status line; anything else opens the picker of conversations.
 		if p, ok := e.paneArg(arg(args, 1)); ok && files.Exists(e.StateFile(p)) && !files.Exists(e.ThreadFile(p)) {
 			msg, err := e.adoptPane(p)
-			if err != nil {
-				msg = "weaver: " + err.Error()
+			if err == nil {
+				e.Say(strings.TrimPrefix(msg, "weaver: "))
 			}
-			e.Mux().Say(3000, msg)
-			return nil
+			return err
 		}
 		dir, _ := os.Getwd()
 		return e.formPopup(dir, "adopt")

@@ -596,7 +596,7 @@ func (e *Env) New(args []string) error {
 				// Started behind you: said where you are, as the form
 				// closes.
 				if behind {
-					e.Mux().Say(3000, "weaver: started "+label+" in the background")
+					e.Say("started " + label + " in the background")
 				}
 				return nil
 			}
@@ -698,19 +698,7 @@ func (e *Env) startBehind(task string, fm form) error {
 
 // runBehind makes job f's thread in a process of its own.
 func (e *Env) runBehind(f string) error {
-	lg, err := os.OpenFile(e.behindLog(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = lg.Close() }()
-	c := exec.Command(e.Self, "_behind", f)
-	c.Stdout, c.Stderr = lg, lg
-	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := c.Start(); err != nil {
-		return err
-	}
-	bestEffort(c.Process.Release())
-	return nil
+	return e.apart("behind.log", "_behind", f)
 }
 
 // behindAgain makes the threads whose making in the background was cut
@@ -753,13 +741,12 @@ func (e *Env) Behind(args []string) error {
 	var j behindJob
 	if err := store.Read(f, &j); err != nil {
 		os.Remove(f)
-		e.Mux().Say(6000, "weaver: could not start the thread: its form's fields are gone")
-		return cli.ErrSaid
+		return errors.New("could not start the thread: its form's fields are gone")
 	}
 	label, err := e.threadCreate(j.Task, j.Form, true)
 	if err == nil {
 		os.Remove(f)
-		e.Mux().Say(3000, "weaver: started "+label+" in the background")
+		e.Say("started " + label + " in the background")
 		return nil
 	}
 	kept := f
@@ -772,8 +759,7 @@ func (e *Env) Behind(args []string) error {
 	if errors.Is(err, cli.ErrSaid) {
 		why = "see there"
 	}
-	e.Mux().Say(8000, "weaver: could not start "+strings.TrimRight(what, " ")+" (kept in "+tildify(kept)+"): "+why)
-	return cli.ErrSaid
+	return fmt.Errorf("could not start %s (kept in %s): %s", strings.TrimRight(what, " "), tildify(kept), why)
 }
 
 // keepBehind writes task, which could not be made a thread for err, whole

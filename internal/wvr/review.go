@@ -143,8 +143,7 @@ func (e *Env) Review(args []string) error {
 	// Home's board is a list, no agent's: a panel there would
 	// split into the list's window. Which thread's review is the board's v.
 	if e.onList(panes, target) {
-		e.Mux().Say(4000, "weaver: alt+v opens a thread's review: on the board, use v")
-		return cli.ErrSaid
+		return errors.New("alt+v opens a thread's review: on the board, use v")
 	}
 	agentPane := e.agentOf(target)
 	cwd := ""

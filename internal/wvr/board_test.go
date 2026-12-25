@@ -152,8 +152,9 @@ func TestHeldThreadIsOnNoOtherThreadsBoard(t *testing.T) {
 	}
 	for local, want := range map[string]bool{"": true, "session:t": false} {
 		t.Setenv("LS_SESSION", local)
-		if got := strings.Contains(e.rows(true), "greet"); got != want {
-			t.Errorf("board of session %q: held thread listed %v, want %v", local, got, want)
+		rows, err := e.rows(true)
+		if got := strings.Contains(rows, "greet"); err != nil || got != want {
+			t.Errorf("board of session %q: held thread listed %v, want %v (%v)", local, got, want, err)
 		}
 	}
 }

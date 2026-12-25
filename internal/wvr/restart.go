@@ -88,12 +88,12 @@ func (e *Env) Restart(args []string) error {
 		}
 	}
 	msg := restartSummary(done, busy, failed)
-	fmt.Println(msg)
-	e.Mux().Say(4000, msg)
 	e.PushStatus()
 	if len(failed) > 0 {
-		return errors.New(strings.Join(failed, "; "))
+		return errors.New(msg)
 	}
+	fmt.Println("weaver: " + msg)
+	e.Say(msg)
 	return nil
 }
 
@@ -113,9 +113,9 @@ func restartSummary(done, busy, failed []string) string {
 		parts = append(parts, "could not restart "+strings.Join(failed, "; "))
 	}
 	if len(parts) == 0 {
-		return "weaver: no thread's agent to restart"
+		return "no thread's agent to restart"
 	}
-	return "weaver: " + strings.Join(parts, "; ")
+	return strings.Join(parts, "; ")
 }
 
 // restartAgent starts the agent of thread p again in its pane, as enter does
@@ -306,7 +306,7 @@ func (e *Env) restartUpdated() {
 	if installed.IsZero() {
 		return
 	}
-	rows, now := e.AgentRows()
+	rows, now, _ := e.AgentRows()
 	if !slices.ContainsFunc(rows, func(r session.Row) bool { return r.Tnum > 0 && outdated(r, installed) }) {
 		return
 	}
@@ -324,6 +324,6 @@ func (e *Env) restartUpdated() {
 		return
 	}
 	sort.Strings(done)
-	e.Mux().SayIn(shown, 4000, "weaver: restarted "+strings.Join(done, " ")+" onto "+claudeName(path))
+	e.sayIn(shown, "restarted "+strings.Join(done, " ")+" onto "+claudeName(path))
 	e.PushStatus()
 }

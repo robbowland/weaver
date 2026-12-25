@@ -255,7 +255,7 @@ func TestShownFirstLine(t *testing.T) {
 	if w, s := labels(); w != wantWindow || s != wantSession {
 		t.Errorf("pushed: window %q, session %q; want %q, %q", w, s, wantWindow, wantSession)
 	}
-	rows, _ := e.AgentRows()
+	rows, _, _ := e.AgentRows()
 	board := ""
 	for _, r := range rows {
 		if r.Pane == agentPane {

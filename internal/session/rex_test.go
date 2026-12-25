@@ -58,7 +58,7 @@ func TestThreadTabLabels(t *testing.T) {
 	// Right already: left as it is, so a label set behind weaver's back
 	// to the same text is not set again (nothing to tell apart but that
 	// it costs no call, which the rows' one look allows).
-	rows, _ := e.AgentRows()
+	rows, _, _ := e.AgentRows()
 	if len(rows) != 1 || rows[0].WindowName != want {
 		t.Fatalf("rows: %+v", rows)
 	}
@@ -137,7 +137,7 @@ func TestRowsFiledInGroup(t *testing.T) {
 		}
 	}
 
-	rows, _ := e.AgentRows()
+	rows, _, _ := e.AgentRows()
 
 	group := map[int]string{}
 	for _, r := range rows {
@@ -182,7 +182,7 @@ func TestRowOfAThreadInTheBackground(t *testing.T) {
 		if err := store.Write(e.StateFile(p), st); err != nil {
 			t.Fatal(err)
 		}
-		rows, _ := e.AgentRows()
+		rows, _, _ := e.AgentRows()
 		if len(rows) != 1 || rows[0].Sid != "c" || rows[0].Pid != string(st.Pid) {
 			t.Fatalf("rows: %+v, want the agent's one", rows)
 		}
@@ -198,7 +198,7 @@ func TestRowOfAThreadInTheBackground(t *testing.T) {
 		t.Errorf("done in the background: %s, seen %v, said %q", r.State, r.Seen, r.Last)
 	}
 	e.MarkSeen(p)
-	if rows, _ := e.AgentRows(); !rows[0].Seen {
+	if rows, _, _ := e.AgentRows(); !rows[0].Seen {
 		t.Errorf("looked at, still unseen: %+v", rows[0])
 	}
 	if err := os.WriteFile(e.ClaudeDir+"/sessions/bg.json", []byte(`{"pid":`+string(alive)+`,"sessionId":"bg","status":"waiting","statusUpdatedAt":1700000200000,"waitingFor":"a plan"}`+"\n"), 0o644); err != nil {

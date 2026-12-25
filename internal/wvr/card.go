@@ -228,7 +228,7 @@ func (e *Env) Preview(args []string) string {
 	// taken while git reads its worktree.
 	rows := make(chan []session.Row, 1)
 	go func() {
-		rs, _ := e.AgentRows()
+		rs, _, _ := e.AgentRows()
 		rows <- rs
 	}()
 	root := s.Root

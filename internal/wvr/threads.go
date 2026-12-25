@@ -1010,9 +1010,9 @@ func (e *Env) closingOf(p mux.PaneID, panes []mux.Pane) closing {
 	return c
 }
 
-// closeEach closes cs in turn, and says each closing that fails.
+// closeEach closes cs in turn, and returns what the closings that failed said.
 func (e *Env) closeEach(cs []closing, panes []mux.Pane) error {
-	failed := false
+	var failed []string
 	var last []byte
 	for _, c := range cs {
 		// Closing a thread's session, or the last panes of a window,
@@ -1026,10 +1026,7 @@ func (e *Env) closeEach(cs []closing, panes []mux.Pane) error {
 			continue
 		}
 		if err := e.end(c); err != nil {
-			failed = true
-			if !errors.Is(err, cli.ErrSaid) {
-				fmt.Fprintln(os.Stderr, "weaver: "+err.Error())
-			}
+			failed = append(failed, err.Error())
 		}
 	}
 	if last != nil {
@@ -1037,8 +1034,8 @@ func (e *Env) closeEach(cs []closing, panes []mux.Pane) error {
 			return err
 		}
 	}
-	if failed {
-		return cli.ErrSaid
+	if len(failed) > 0 {
+		return errors.New(strings.Join(failed, "; "))
 	}
 	return nil
 }
@@ -1240,16 +1237,21 @@ func (e *Env) closesWhereThisRuns(c closing, panes []mux.Pane) bool {
 	})
 }
 
-// outside runs `wvr args...` in a process of its own, out of this pane's
-// process group and deaf to the hangup its closing sends, in no pane
-// (REX_BLOCK unset), what it says going to close.log: for work that closes
-// the pane, popup or session this runs in.
+// outside is apart, deaf to the hangup its closing sends: for work that
+// closes the pane, popup or session this runs in.
 func (e *Env) outside(args ...string) error {
-	bestEffort(os.MkdirAll(e.StateDir, 0o755))
 	signal.Ignore(syscall.SIGHUP, syscall.SIGTERM)
+	return e.apart("close.log", args...)
+}
+
+// apart runs `wvr args...` in a process of its own, in no pane (REX_BLOCK
+// unset): what it prints goes to log, and what went wrong to you as well.
+func (e *Env) apart(log string, args ...string) error {
+	bestEffort(os.MkdirAll(e.StateDir, 0o755))
 	c := exec.Command(e.Self, args...)
-	c.Env = append(os.Environ(), "REX_BLOCK=")
-	if f, err := os.OpenFile(e.StateDir+"/close.log", os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644); err == nil {
+	c.Env = append(os.Environ(), "REX_BLOCK=", "WEAVER_KEY=1")
+	if f, err := os.OpenFile(e.StateDir+"/"+log, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644); err == nil {
+		defer func() { _ = f.Close() }()
 		c.Stdout, c.Stderr = f, f
 	}
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -1260,6 +1262,7 @@ func (e *Env) endAgentPane(agent mux.PaneID, ends string) error {
 	if ends != "" {
 		if ends == e.RexHere {
 			e.showHome()
+			e.RexHere = e.RexID // where what goes wrong from here on is said
 		}
 		return e.gone(agent, e.Mux().CloseSession(agent))
 	}
@@ -1326,7 +1329,9 @@ func (e *Env) end(c closing) error {
 		return fmt.Errorf("could not close agent in pane %s: %w", c.Agent, err)
 	}
 	if !exited {
-		fmt.Fprintf(os.Stderr, "weaver: the agent (pid %s) is still running; its worktree stays\n", c.Pid)
+		said := fmt.Sprintf("the agent (pid %s) is still running; its worktree stays", c.Pid)
+		fmt.Fprintln(os.Stderr, "weaver: "+said)
+		e.Say(said)
 	}
 	if exited && c.Worktree != "" {
 		var kept string
@@ -1383,9 +1388,9 @@ func (e *Env) Quit(args []string) error {
 	if err := e.toWeaverSession(); err != nil {
 		return err
 	}
-	rows, now, known := e.QuitRows()
-	if !known {
-		return errors.New("could not check what quitting stops: Rex did not answer")
+	rows, now, err := e.AgentRows()
+	if err != nil {
+		return err
 	}
 	if !yes {
 		if err := e.askQuit(e.Session, rows, now); err != nil {

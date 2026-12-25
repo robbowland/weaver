@@ -44,7 +44,6 @@ func (e *Env) Adopt(args []string) error {
 	which := arg(args, 0)
 	var msg string
 	var err error
-	picked := false
 	switch p, ok := e.paneArg(which); {
 	case ok:
 		msg, err = e.adoptPane(p)
@@ -57,14 +56,9 @@ func (e *Env) Adopt(args []string) error {
 		if sid == "" {
 			return cli.ErrCancelled
 		}
-		picked = true
 		msg, err = e.adoptConversation(sid)
 	}
 	if err != nil {
-		if picked {
-			// The picker's popup closes as this ends: said on the status line.
-			e.Mux().Say(4000, "weaver: "+err.Error())
-		}
 		return err
 	}
 	fmt.Println(msg)
@@ -342,7 +336,7 @@ func (e *Env) pickConversation() string {
 			CDim, c.ID, COff)
 	}
 	if n == 0 {
-		e.Mux().Say(3000, "weaver: no conversation to adopt")
+		e.Say("no conversation to adopt")
 		return ""
 	}
 	out := e.pick(b.String(), formLabel("ADOPT"), "adopt", "a conversation, or its session id", "")

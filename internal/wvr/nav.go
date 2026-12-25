@@ -21,7 +21,6 @@ import (
 	"github.com/robbowland/weaver/internal/rex"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
-	"golang.org/x/term"
 )
 
 // Moving between agents: the board's jumps, Alt y (go home) and Alt 1
@@ -304,17 +303,20 @@ func (e *Env) uiLock(wait time.Duration) (release func(), err error) {
 // yet. Pressed again on one of those, on to the next, round and round. Its
 // first jump keeps where you were (backPlace); once nothing else needs you,
 // it takes you back there.
-func (e *Env) Next() {
+func (e *Env) Next() error {
 	// Pressed again while the last press is still at work: that one moves
 	// you, so this one does nothing.
 	release, err := e.uiLock(0)
 	if errors.Is(err, store.ErrLocked) {
-		return
+		return nil
 	}
 	if err == nil {
 		defer release()
 	}
-	rows, now := e.AgentRows()
+	rows, now, err := e.AgentRows()
+	if err != nil {
+		return err
+	}
 	cs := session.Queue(rows, now)
 	// Where you are now, to go on from there: the session's active pane (a
 	// popup or a key's wvr is not a pane).
@@ -329,19 +331,14 @@ func (e *Env) Next() {
 	if len(cs) == 0 || len(cs) == 1 && cs[0].Pane == focused {
 		// Nothing else needs you: back where the run began.
 		if inRun && e.goBackTo(back, rows) {
-			return
+			return nil
 		}
 		inRun = false
 		os.Remove(e.backFile())
 	}
 	if len(cs) == 0 {
-		if term.IsTerminal(1) {
-			fmt.Println("weaver: no agent needs you")
-			time.Sleep(time.Second)
-		} else {
-			e.Mux().Say(2000, "weaver: no agent needs you")
-		}
-		return
+		e.Say("no agent needs you")
+		return nil
 	}
 	// A run goes on from where it is; one you start from a thread you found
 	// yourself starts at the first.
@@ -371,8 +368,9 @@ func (e *Env) Next() {
 	if r.State == agent.StateNeedsYou {
 		why = strings.TrimSuffix("needs you · "+oneline.Cut(r.Waiting, 50), " · ")
 	}
-	e.Mux().Say(2500, fmt.Sprintf("weaver: [%d/%d] %s · %s", pick+1, len(cs), rowName(r), why))
+	e.Say(fmt.Sprintf("[%d/%d] %s · %s", pick+1, len(cs), rowName(r), why))
 	e.PushStatus()
+	return nil
 }
 
 // rowName is row r's agent as alt+1's messages name it: its thread's
@@ -447,7 +445,7 @@ func (e *Env) goBackTo(b backPlace, rows []session.Row) bool {
 	m := e.Mux()
 	m.Show(w.ID)
 	// Said where you land, not in the session you left.
-	m.SayIn(b.fromSession, 2500, "weaver: nothing else needs you: back to "+placeName(w, rows))
+	e.sayIn(b.fromSession, "nothing else needs you: back to "+placeName(w, rows))
 	return true
 }
 

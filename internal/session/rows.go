@@ -78,32 +78,23 @@ func (r Row) exited() Row {
 // AgentRows are the session's agents: from their
 // state files, refined by Claude Code's own session files, and the threads
 // whose agent has not reported yet. Agents gone (their pane closed, or their
-// process dead without a SessionEnd) are retired on the way. Its second
-// value is the time the rows were made (epoch s). None when Rex does not
-// say which panes the session has.
-func (e *Env) AgentRows() ([]Row, int64) {
-	rows, now, _ := e.agentRows()
-	return rows, now
-}
-
-// QuitRows is AgentRows for a quit, which must know what it stops: the last
-// result is whether Rex said which panes the session has.
-func (e *Env) QuitRows() ([]Row, int64, bool) { return e.agentRows() }
-
-func (e *Env) agentRows() (rows []Row, now int64, known bool) {
+// process dead without a SessionEnd) are retired on the way. now is when the
+// rows were made (epoch s). An error says that nobody knows what runs: Rex did
+// not say which panes the session has.
+func (e *Env) AgentRows() (rows []Row, now int64, err error) {
 	now = time.Now().Unix()
 	entries, err := os.ReadDir(e.StateDir)
-	if err != nil {
-		return nil, now, errors.Is(err, os.ErrNotExist)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, now, err
 	}
 	jsons := e.sessionFiles(entries, "json")
 	threads := e.sessionFiles(entries, "thread")
 	if len(jsons)+len(threads) == 0 {
-		return nil, now, true
+		return nil, now, nil
 	}
 	panes, ok := e.Panes()
 	if !ok {
-		return nil, now, false
+		return nil, now, errors.New("cannot tell what runs: Rex did not answer")
 	}
 	byID := map[mux.PaneID]*mux.Pane{}
 	for i := range panes {
@@ -265,7 +256,7 @@ func (e *Env) agentRows() (rows []Row, now int64, known bool) {
 		out = append(out, r)
 	}
 	rollUp(out)
-	return out, now, true
+	return out, now, nil
 }
 
 // dropGoneForks takes out of state s, file f's, the conversations in the

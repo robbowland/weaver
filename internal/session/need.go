@@ -122,7 +122,7 @@ func (r Row) NotReporting(now int64) bool {
 // RowOf is pane p's agent as the board shows it, with when that was;
 // false when the session has none there.
 func (e *Env) RowOf(p mux.PaneID) (Row, int64, bool) {
-	rows, now := e.AgentRows()
+	rows, now, _ := e.AgentRows()
 	for _, r := range rows {
 		if r.Pane == p {
 			return r, now, true

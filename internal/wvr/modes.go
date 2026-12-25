@@ -5,12 +5,10 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/mux"
@@ -109,7 +107,7 @@ func (e *Env) EditDone(args []string) error {
 		for n := range strings.FieldsSeq(m[2]) {
 			if p, ok := e.paneOfThread(n); ok {
 				if _, err := e.moveThread(p, text); err != nil {
-					e.Mux().Say(4000, "weaver: "+n+": "+err.Error())
+					e.Say(n + ": " + err.Error())
 				}
 			}
 		}
@@ -119,7 +117,7 @@ func (e *Env) EditDone(args []string) error {
 	}
 	p, ok := e.paneOfThread(m[2])
 	if !ok {
-		e.Mux().Say(4000, "weaver: that thread has gone")
+		e.Say("that thread has gone")
 		fmt.Println(back)
 		return nil
 	}
@@ -137,12 +135,7 @@ func (e *Env) EditDone(args []string) error {
 		if b := sockBase(); b != "" {
 			bestEffort(files.Put(b+".holding", m[2]))
 		}
-		c := exec.Command(e.Self, "hold", string(p), text)
-		if f, err := os.OpenFile(e.StateDir+"/close.log", os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644); err == nil {
-			c.Stdout, c.Stderr = f, f
-		}
-		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		bestEffort(c.Start())
+		bestEffort(e.apart("close.log", "hold", string(p), text))
 	}
 	fmt.Println(back)
 	return nil
@@ -157,7 +150,7 @@ func (e *Env) Hold(args []string) error {
 	err := e.hold(args)
 	if b := sockBase(); err != nil && b != "" { // the board's h (edit), whose footer says it is on its way
 		bestEffort(os.Remove(b + ".holding"))
-		e.Mux().Say(4000, "weaver: could not hold it, so it stays open: "+tildify(e.StateDir)+"/close.log says why")
+		return fmt.Errorf("could not hold it, so it stays open: %w", err)
 	}
 	return err
 }

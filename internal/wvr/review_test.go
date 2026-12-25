@@ -1,8 +1,6 @@
 package wvr
 
 import (
-	"encoding/json"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,7 +9,6 @@ import (
 	"time"
 
 	"github.com/robbowland/weaver/internal/agent"
-	"github.com/robbowland/weaver/internal/cli"
 	"github.com/robbowland/weaver/internal/rex"
 	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
@@ -346,45 +343,11 @@ func TestReviewOnAList(t *testing.T) {
 	t.Cleanup(func() { _ = home.Quit() })
 	se.Session, se.SKey, se.RexID, se.RexHere = "demo", rex.Key("demo"), home.ID, home.ID
 	e := &Env{se}
-	// The labels of the session's messages (floating layers) shown now.
-	said := func() string {
-		out, err := exec.Command(rex.Bin(), "--autostart=false", "api", "call", "session.view", `{"session_id":"`+home.ID+`"}`).Output()
-		if err != nil {
-			t.Fatal(err)
-		}
-		var v struct {
-			Windows []struct {
-				Layers []struct {
-					Kind   string `json:"kind"`
-					Blocks []struct {
-						Label string `json:"label"`
-					} `json:"blocks"`
-				} `json:"layers"`
-			} `json:"windows"`
-		}
-		if err := json.Unmarshal(out, &v); err != nil {
-			t.Fatal(err)
-		}
-		var ls []string
-		for _, w := range v.Windows {
-			for _, l := range w.Layers {
-				for _, b := range l.Blocks {
-					if l.Kind == "floating" {
-						ls = append(ls, b.Label)
-					}
-				}
-			}
-		}
-		return strings.Join(ls, "|")
-	}
-	const want = "weaver: alt+v opens a thread's review: on the board, use v"
+	const want = "alt+v opens a thread's review: on the board, use v"
 	before, _ := e.Mux().Panes()
 	err = e.Review(nil)
 	after, _ := e.Mux().Panes()
-	if len(after) != len(before) || !errors.Is(err, cli.ErrSaid) {
-		t.Errorf("alt+v on home: %d panes, then %d (%v); want no panel, and ErrSaid", len(before), len(after), err)
-	}
-	if got := said(); got != want {
-		t.Errorf("alt+v on home said %q, want %q", got, want)
+	if len(after) != len(before) || err == nil || err.Error() != want {
+		t.Errorf("alt+v on home: %d panes, then %d (%v); want no panel, and why not", len(before), len(after), err)
 	}
 }

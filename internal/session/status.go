@@ -23,8 +23,8 @@ import (
 // StatusText is plain `wvr status`: the session's counts as cells,
 // `[!] 1  [x] 2  [/] 1`, each only when there are some (done counts the
 // ones not yet seen).
-func (e *Env) StatusText() string {
-	rows, now := e.AgentRows()
+func (e *Env) StatusText() (string, error) {
+	rows, now, err := e.AgentRows()
 	n := Counts(Threads(rows), now)
 	var out []string
 	for need, cell := range []string{agent.CellNeedsYou, agent.CellDone, agent.CellWorking} {
@@ -32,7 +32,7 @@ func (e *Env) StatusText() string {
 			out = append(out, cell+" "+strconv.Itoa(n[need]))
 		}
 	}
-	return strings.Join(out, "  ")
+	return strings.Join(out, "  "), err
 }
 
 // PushStatus brings what shows the session's agents up to date: every
@@ -59,7 +59,7 @@ func (e *Env) pushStatus(labels bool) {
 		}
 	}
 	if labels && e.Session != "" {
-		rows, _ := e.AgentRows()
+		rows, _, _ := e.AgentRows()
 		e.threadTabLabels(rows)
 	}
 }

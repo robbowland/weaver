@@ -13,6 +13,10 @@ func (e *Env) Status(args []string) error {
 		e.PushStatus()
 		return nil
 	}
-	fmt.Println(e.StatusText())
+	text, err := e.StatusText()
+	if err != nil {
+		return err
+	}
+	fmt.Println(text)
 	return nil
 }

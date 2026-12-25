@@ -463,18 +463,13 @@ func (f Fleet) Zoom(p mux.PaneID)               { f.of(string(p)).Zoom(p) }
 func (f Fleet) Show(w mux.WindowID) { f.of(string(w)).Show(w) }
 func (f Fleet) Focus(p mux.PaneID)  { f.of(string(p)).Focus(p) }
 
-// Say shows text for ms milliseconds where wvr runs; SayToSession in home,
-// to everyone looking at it.
-func (f Fleet) Say(ms int, text string)          { f.here().Say(ms, text) }
-func (f Fleet) SayToSession(ms int, text string) { f.Home.Say(ms, text) }
-
-// SayIn is Say in session id when it is the fleet's (home's, or a
-// thread's): where you are, when that is not where wvr runs.
+// SayIn shows text for ms milliseconds in session id when it is the
+// fleet's (home's, or a thread's), else where wvr runs.
 func (f Fleet) SayIn(id string, ms int, text string) {
 	if f.Has(id) {
 		f.Here = id
 	}
-	f.Say(ms, text)
+	f.here().Say(ms, text)
 }
 
 // Popup is the command that shows sp over where wvr runs, sized by size

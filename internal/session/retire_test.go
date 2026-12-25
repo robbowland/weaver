@@ -151,7 +151,7 @@ func (r running) is() string {
 func TestThreadLastsUntilYouCloseIt(t *testing.T) {
 	e, _ := demo(t)
 	looks := map[string]func(running){
-		"board":           func(running) { e.AgentRows() },
+		"board":           func(running) { _, _, _ = e.AgentRows() },
 		"gc":              func(running) { e.GC() },
 		"pane not listed": func(r running) { e.Retire(e.ThreadFile(r.pane)) },
 	}
@@ -305,7 +305,7 @@ func TestThreadsOutliveHome(t *testing.T) {
 	e.GC()
 	startHome(t, e)
 	e.GC()
-	rows, _ := e.AgentRows()
+	rows, _, _ := e.AgentRows()
 	for what, r := range map[string]running{"at work": atWork, "its agent killed": killed, "its agent never reported": unreported} {
 		if got := r.is(); got != "kept" {
 			t.Errorf("%s: the thread is %s, want kept", what, got)
