@@ -3,6 +3,7 @@ package wvr
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -70,9 +71,9 @@ func footClick(hs []choice, gap int, q string) string {
 	return ""
 }
 
-// Click is `wvr _click WHAT`: what a click does. On a footer (board, pick),
-// fzf's action for the hint clicked; on the empty board's
-// welcome (title), its key line's.
+// Click is `wvr _click WHAT`: what a click does. On a footer (board, or a
+// dialog's, its hints given as KEY WHAT...), fzf's action for the hint clicked;
+// on the empty board's welcome (title), its key line's.
 func (e *Env) Click(args []string) {
 	q := session.Quote(e.Self)
 	switch arg(args, 0) {
@@ -80,8 +81,12 @@ func (e *Env) Click(args []string) {
 		fmt.Print(footClick(e.boardHints(), 2, q))
 	case "title":
 		fmt.Print(welcomeClick(q))
-	case "pick":
-		fmt.Print(footClick(pickHints, 3, q))
+	default:
+		var hs []choice
+		for h := range slices.Chunk(args, 2) {
+			hs = append(hs, choice{h[0], arg(h, 1)})
+		}
+		fmt.Print(footClick(hs, formGap, q))
 	}
 }
 

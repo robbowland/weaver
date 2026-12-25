@@ -345,14 +345,6 @@ func formLabel(what string) string {
 		" " + CDim + "]" + COff + " "
 }
 
-var formFzf = []string{"--border", "sharp", "--border-label-pos", "3", "--footer-border", "none", "--pointer", " ", "--marker", " ", "--no-info", "--no-separator", "--ansi", "--height", "100%", "--highlight-line", "--scrollbar", "│"}
-
-// pickHints are a picker's footer, pickFooter as it shows.
-var (
-	pickHints  = []choice{{"⏎", "PICK"}, {"↑↓", "MOVE"}, {"esc", "BACK"}}
-	pickFooter = hintLine(pickHints, 3)
-)
-
 // branchFor is the branch of a thread in a worktree of its own: the one you
 // named, or its item, else one named after what it is about, and new, so
 // that threads whose tasks begin alike each have their own.
@@ -835,7 +827,7 @@ func (e *Env) formChoose(fm *form, id, task string) {
 			fm.Where = WhereHere
 			return
 		}
-		out := e.pick(e.formWheres(*fm), formLabel("NEW THREAD › WHERE"), formPrompt("where"), "a new worktree, or a checkout that is there", whereValue(*fm))
+		out := e.pick(e.formWheres(*fm), formLabel("NEW THREAD › WHERE"), "where", "a new worktree, or a checkout that is there", whereValue(*fm))
 		d := pickValue(out)
 		switch d {
 		case "":
@@ -877,7 +869,7 @@ func (e *Env) formChoose(fm *form, id, task string) {
 		if fm.Repo == "" {
 			return
 		}
-		out := e.pick(e.formBases(*fm), formLabel("NEW THREAD › BASE"), formPrompt("base"), "where the new branch starts", baseValue(*fm))
+		out := e.pick(e.formBases(*fm), formLabel("NEW THREAD › BASE"), "base", "where the new branch starts", baseValue(*fm))
 		if out == "" {
 			return
 		}
@@ -899,8 +891,7 @@ func (e *Env) formChoose(fm *form, id, task string) {
 		if def == "" {
 			empty = "its agent's title"
 		}
-		n, ok := askName(formLabel("NEW THREAD › NAME"), formName(*fm), cmp.Or(def, empty), empty,
-			CGrey+"⏎"+COff+" "+CDim+"KEEP"+COff+"   "+CGrey+"esc"+COff+" "+CDim+"BACK"+COff)
+		n, ok := e.ask(formLabel("NEW THREAD › NAME"), "name", formName(*fm), cmp.Or(def, empty), nameAbout+empty, "KEEP", "BACK")
 		if !ok {
 			return
 		}
@@ -913,23 +904,13 @@ func (e *Env) formChoose(fm *form, id, task string) {
 			fm.Where = WhereWorktree
 		}
 		br := branchFor(*fm, task)
-		args := append([]string{"--disabled", "--reverse"}, formFzf...)
-		args = append(args, "--border-label", formLabel("NEW THREAD › BRANCH"), "--prompt", formPrompt("branch"), "--query", br, "--ghost", "branch name",
-			"--color", FzfColors, "--header", "        "+CGrey+"names the branch and its worktree; an existing branch continues"+COff,
-			"--footer", CGrey+"⏎"+COff+" "+CDim+"KEEP"+COff+"   "+CGrey+"esc"+COff+" "+CDim+"BACK"+COff, "--bind", "enter:print-query")
-		args = append(args, roomy()...)
-		c := fzfCmd(args, "SHELL=/bin/sh")
-		c.Stderr = os.Stderr
-		b, err := c.Output()
-		if err != nil {
-			return
-		}
-		out := strings.TrimRight(string(b), "\n")
+		out, _ := e.ask(formLabel("NEW THREAD › BRANCH"), "branch", br, "branch name",
+			"names the branch and its worktree; an existing branch continues", "KEEP", "BACK")
 		if out != "" && out != br && exec.Command("git", "check-ref-format", "--branch", out).Run() == nil {
 			fm.Branch = out
 		}
 	case "repo":
-		out := e.pick(e.recentRepos(fm.Repo), formLabel("NEW THREAD › REPOSITORY"), formPrompt("repo"), "a repository, or a path", fm.Repo)
+		out := e.pick(e.recentRepos(fm.Repo), formLabel("NEW THREAD › REPOSITORY"), "repo", "a repository, or a path", fm.Repo)
 		if out == "" {
 			return
 		}
@@ -976,21 +957,44 @@ func (e *Env) pick(items, label, prompt, ghost, cur string) string {
 		}
 		b.WriteString(v + "\t" + formIndent + d + "\n")
 	}
-	args := append([]string{"--reverse", "--sync"}, formFzf...)
-	args = append(args, "--border-label", label, "--delimiter", "\t", "--with-nth", "2", "--print-query", "--prompt", prompt,
-		"--ghost", ghost, "--color", FzfColors, "--footer", pickFooter, "--header", "",
-		// A menu: a click picks, as on the form's rows; the footer's hints
-		// are buttons.
-		"--bind", "left-click:accept", "--bind", "click-footer:transform("+session.Quote(e.Self)+" _click pick)")
+	args := []string{"--sync", "--delimiter", "\t", "--with-nth", "2", "--print-query", "--header", "",
+		// A menu: a click picks, as on the form's rows.
+		"--bind", "left-click:accept"}
 	if at > 0 {
 		args = append(args, "--bind", "start:pos("+strconv.Itoa(at)+")")
 	}
-	args = append(args, roomy()...)
+	out, _ := e.dialog(label, prompt, ghost, []choice{{"⏎", "PICK"}, {"↑↓", "MOVE"}, {"esc", "BACK"}}, b.String(), args...)
+	return out
+}
+
+// ask asks for one line, starting from cur: what was typed, and false when you
+// went back. ghost shows while it is empty; about says what it is for.
+func (e *Env) ask(label, prompt, cur, ghost, about string, enter, esc string) (string, bool) {
+	return e.dialog(label, prompt, ghost, []choice{{"⏎", enter}, {"esc", esc}}, "",
+		"--disabled", "--query", cur, "--header", formIndent+CGrey+about+COff, "--bind", "enter:print-query")
+}
+
+// dialog runs an fzf of weaver's own over items, with args for what it is for,
+// as the form looks: its border labelled label, its prompt and rows on the
+// form's grid, hs its footer, whose hints are buttons. What it printed, and
+// false when you left it.
+func (e *Env) dialog(label, prompt, ghost string, hs []choice, items string, args ...string) (string, bool) {
+	click := session.Quote(e.Self) + " _click"
+	for _, h := range hs {
+		click += " " + session.Quote(h.key) + " " + session.Quote(h.what)
+	}
+	args = append(args, "--reverse", "--border", "sharp", "--border-label", label, "--border-label-pos", "3", "--pointer", " ", "--marker", " ",
+		"--no-info", "--no-separator", "--ansi", "--height", "100%", "--highlight-line", "--scrollbar", "│", "--color", FzfColors,
+		"--prompt", formPrompt(prompt), "--ghost", ghost, "--footer", hintLine(hs, formGap), "--footer-border", "none",
+		"--bind", "click-footer:transform("+click+")")
+	// With room, a margin inside the border.
+	if lines, cols, ok := ttySize(); ok && lines >= 20 && cols >= 100 {
+		args = append(args, "--padding", "1,2")
+	}
 	c := fzfCmd(args, "SHELL=/bin/sh")
-	c.Stdin = strings.NewReader(b.String())
-	c.Stderr = os.Stderr
-	out, _ := c.Output()
-	return strings.TrimRight(string(out), "\n")
+	c.Stdin, c.Stderr = strings.NewReader(items), os.Stderr
+	out, err := c.Output()
+	return strings.TrimRight(string(out), "\n"), err == nil
 }
 
 // formIndent puts a picker's rows under the form's values (its labels'
@@ -1016,15 +1020,6 @@ func baseValue(fm form) string {
 		return "="
 	}
 	return fm.Base
-}
-
-// roomy is fzf's layout for a dialog when the terminal has room: a margin
-// inside its border. Rows stay dense (groups have their own gaps).
-func roomy() []string {
-	if lines, cols, ok := ttySize(); ok && lines >= 20 && cols >= 100 {
-		return []string{"--padding", "1,2"}
-	}
-	return nil
 }
 
 // pickValue is a pick's value: the picked item's, else the query typed.

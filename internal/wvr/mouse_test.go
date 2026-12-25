@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/robbowland/weaver/internal/session"
 )
 
 var reSGR = regexp.MustCompile(`\x1b\[[0-9;]*m`)
@@ -34,6 +36,17 @@ func TestHintAct(t *testing.T) {
 	} {
 		if got := hintAct(key, "wvr"); got != want {
 			t.Errorf("hintAct(%q) = %q, want %q", key, got, want)
+		}
+	}
+}
+
+// A dialog's footer hints, passed as it shows them, are buttons too.
+func TestClickOnADialogsHints(t *testing.T) {
+	e := &Env{&session.Env{Self: "wvr"}}
+	for col, want := range map[string]string{"3": "trigger(enter)\n", "13": "trigger(esc)\n", "10": ""} {
+		t.Setenv("FZF_CLICK_FOOTER_COLUMN", col)
+		if got := stdout(t, func() { e.Click([]string{"⏎", "RENAME", "esc", "CANCEL"}) }); got != want {
+			t.Errorf("a click in column %s of ⏎ RENAME   esc CANCEL: %q, want %q", col, got, want)
 		}
 	}
 }

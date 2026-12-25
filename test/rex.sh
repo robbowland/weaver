@@ -326,9 +326,18 @@ REX_SESSION=$T REX_BLOCK=$AGB wvr title --new-topic "Say goodbye" >/dev/null 2>&
 waitfor '[ "$(windows "$T")" = "01 Say goodbye · repo/main/2" ]' 50
 ok "title --new-topic: its agent's name for a new topic replaces yours" \
 	"$(jq -r '.title // ""' "$SD/rex-${S}_$AG.thread" 2>/dev/null)|$(windows "$T")|$(label "$T")" "|01 Say goodbye · repo/main/2|01 Say goodbye"
-# Named again, as the checks below know it.
-REX_SESSION=$SID wvr _modedone "rename 01 › " "Greeting" >/dev/null 2>&1
+# Named again, as the checks below know it, in wvr rename's window, with a
+# click on its RENAME.
+PK=$(R api call session.new_layer "$(jq -nc --arg s "$SID" --arg w "$AT/bin/wvr" --arg p "$AG" '{session_id: $s, bounds: [0.1, 0.1, 0.8, 0.8], focus: true,
+	layout: {block: {flavor: "com.superlogical.terminal.shell", label: "weaver", options: {command: [$w, "rename", $p]}}}}')" | jq -r '.block_ids[0]')
+waitfor 'peeks "⏎ RENAME"' 50
+R send-key -s "$SID" -b "$PK" ctrl+u
+R send -s "$SID" -b "$PK" Greeting
+waitfor 'peeks "name *Greeting"' 50
+at=$(R capture -s "$SID" -b "$PK" | awk '/⏎ RENAME/ { print index($0, "RENAME") - 2 ";" NR }')
+R send -s "$SID" -b "$PK" $'\033[<0;'"$at"$'M\033[<0;'"$at"m
 waitfor '[ "$(windows "$T")" = "01 Greeting · repo/main/2" ]' 50
+ok "rename window: a click on its RENAME takes the name" "$(windows "$T")" "01 Greeting · repo/main/2"
 k=$(REX_SESSION=$SID wvr move reviews 2>&1)
 ok "move where no agent runs: says to run it in one, not its usage" \
 	"$k" "weaver: wvr move files the thread of the agent it runs in, or pane-id's: run it there"

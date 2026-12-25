@@ -899,9 +899,10 @@ to get back) and changes one thing at a time:
 Whatever shows a key is its button, and every mouse action has its key.
 
 - **Footers:** each is a list of hints (`choice`: key, what it does), drawn by
-  `hintLine`. fzf's `click-footer` runs `wvr _click board` or
-  `_click pick`, which finds the hint at `$FZF_CLICK_FOOTER_COLUMN` in the
-  same list (`hintAt`) and prints its action (`hintAct`): `trigger(<its fzf
+  `hintLine`. fzf's `click-footer` runs `wvr _click board`, or `_click` with a
+  dialog's own hints (`dialog`, the one fzf the pickers and prompts are), which
+  finds the hint at `$FZF_CLICK_FOOTER_COLUMN` in the same list (`hintAt`) and
+  prints its action (`hintAct`): `trigger(<its fzf
   key>)`, `^q` as `wvr _popup quit` (ctrl+q: at once, or its card), nothing for
   `1-9` and `↑↓`.
 

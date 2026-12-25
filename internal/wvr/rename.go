@@ -3,7 +3,6 @@ package wvr
 import (
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 
@@ -39,8 +38,7 @@ func (e *Env) Rename(args []string) error {
 	}
 	name := strings.Join(args, " ")
 	if len(args) == 0 {
-		n, ok := askName(formLabel("RENAME"), cur, "its agent's title", "its agent's title",
-			CGrey+"⏎"+COff+" "+CDim+"RENAME"+COff+"   "+CGrey+"esc"+COff+" "+CDim+"CANCEL"+COff)
+		n, ok := e.ask(formLabel("RENAME"), "name", cur, "its agent's title", nameAbout+"its agent's title", "RENAME", "CANCEL")
 		if !ok {
 			return cli.ErrCancelled
 		}
@@ -198,20 +196,5 @@ func (e *Env) retitle(p mux.PaneID, title string) error {
 	return nil
 }
 
-// askName asks for a thread's name on the terminal, under border label l,
-// starting from cur; ghost shows when it is empty, and empty says what
-// that gives: what was typed, and false when cancelled.
-func askName(l, cur, ghost, empty, footer string) (string, bool) {
-	args := append([]string{"--disabled", "--reverse"}, formFzf...)
-	args = append(args, "--border-label", l, "--prompt", formPrompt("name"), "--query", cur,
-		"--ghost", ghost, "--color", FzfColors,
-		"--header", "        "+CGrey+"what the board and its window call it; empty, "+empty+COff,
-		"--footer", footer, "--bind", "enter:print-query")
-	c := fzfCmd(args, "SHELL=/bin/sh")
-	c.Stderr = os.Stderr
-	b, err := c.Output()
-	if err != nil {
-		return "", false
-	}
-	return strings.TrimRight(string(b), "\n"), true
-}
+// nameAbout says what a name is, before what an empty one gives.
+const nameAbout = "what the board and its window call it; empty, "
