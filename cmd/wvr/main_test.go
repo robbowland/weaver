@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,13 +16,37 @@ import (
 // TestMain runs wvr itself when a test asks (WVR_TEST_MAIN: its arguments,
 // one per line), so a test sees what it says and how it exits.
 func TestMain(m *testing.M) {
+	switch filepath.Base(os.Args[0]) {
+	case "wvr":
+		main()
+		return
+	case "claude":
+		claude(os.Args[1:])
+		return
+	case "tuicr":
+		select {}
+	}
 	if a, ok := os.LookupEnv("WVR_TEST_MAIN"); ok {
 		os.Args = append([]string{"wvr"}, strings.Split(a, "\n")...)
 		main()
 		return
 	}
-	os.Exit(m.Run())
+	programs, _ = os.MkdirTemp("/tmp", "wvr-bin")
+	for _, name := range []string{"wvr", "claude", "tuicr"} {
+		if err := os.Link(os.Args[0], programs+"/"+name); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	code := m.Run()
+	_ = os.RemoveAll(programs)
+	os.Exit(code)
 }
+
+// programs is where this test binary is wvr, claude and tuicr, for every test's
+// weaver till the last has ended: macOS can kill a program that starts as
+// another link to its file is removed.
+var programs string
 
 // A key's wvr (WEAVER_KEY=1, as weaver.lua runs it) that fails says why as
 // a message where the key was pressed as well as on stderr, which only

@@ -41,6 +41,16 @@ func NoRex(t testing.TB) string {
 // stopWait is how long a server has to stop once told.
 var stopWait = 10 * time.Second
 
+// Need skips a test where there is no Rex (bin, as Server's). A test whose
+// cases each start a server calls it first: Go passes one whose cases were
+// all skipped.
+func Need(t testing.TB, bin string) {
+	t.Helper()
+	if _, err := exec.LookPath(bin); err != nil {
+		t.Skip("rex is not installed")
+	}
+}
+
 // Server starts a Rex server of the test's own with bin, the rex command
 // (rex.Bin; the test is skipped without it), as NoRex points rex. It stops
 // as the test ends, or when stop is called (no Rex answers from then on):
@@ -59,28 +69,42 @@ func Server(t testing.TB, bin string) (stop func()) {
 // socket's is.
 func ServerAt(t testing.TB, bin, dir string) (stop func()) {
 	t.Helper()
-	if _, err := exec.LookPath(bin); err != nil {
-		t.Skip("rex is not installed")
+	if d := NoRex(t); dir == "" {
+		dir = d
 	}
-	d := NoRex(t)
-	if dir != "" {
-		d = dir
-		t.Setenv("REX_RUNTIME_DIR", filepath.Join(d, "run"))
-		t.Setenv("REX_SERVER", "unix://"+filepath.Join(d, "s.sock"))
+	for _, kv := range At(dir) {
+		k, v, _ := strings.Cut(kv, "=")
+		t.Setenv(k, v)
 	}
-	state := filepath.Join(d, "state")
+	return Run(t, bin, dir, os.Environ())
+}
+
+// At is the environment that points rex at the server in dir.
+func At(dir string) []string {
+	return []string{"REX_RUNTIME_DIR=" + filepath.Join(dir, "run"), "REX_SERVER=unix://" + filepath.Join(dir, "s.sock")}
+}
+
+// Run is ServerAt for a test that gives what it runs an environment of its
+// own, env (At's in it), which the server's blocks have too: it changes
+// nothing of the test's process, so such tests run beside each other.
+func Run(t testing.TB, bin, dir string, env []string) (stop func()) {
+	t.Helper()
+	Need(t, bin)
 	// Its configuration: the test's own init.lua in dir, else none.
-	conf := filepath.Join(d, "init.lua")
+	conf := filepath.Join(dir, "init.lua")
 	if _, err := os.Stat(conf); err != nil {
 		if err := os.WriteFile(conf, []byte("-- nothing\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	run := os.Getenv("REX_RUNTIME_DIR")
-	// Its blocks have the server's environment, REX_SERVER and all.
-	srv := exec.Command(bin, "server", "run", "--listen", os.Getenv("REX_SERVER"), "--state-dir", state, "--config", conf)
+	srv := exec.Command(bin, "server", "run", "--listen", "unix://"+filepath.Join(dir, "s.sock"), "--state-dir", filepath.Join(dir, "state"), "--config", conf)
+	srv.Env = env
 	if err := srv.Start(); err != nil {
 		t.Fatal(err)
+	}
+	left := func() []string {
+		fs, _ := filepath.Glob(filepath.Join(dir, "run", "servers", "*", "runtime.json"))
+		return fs
 	}
 	var once sync.Once
 	stop = func() {
@@ -98,8 +122,8 @@ func ServerAt(t testing.TB, bin, dir string) (stop func()) {
 				_ = srv.Process.Kill()
 				<-done
 			}
-			if left, _ := filepath.Glob(filepath.Join(run, "servers", "*", "runtime.json")); len(left) > 0 {
-				t.Errorf("the Rex server left %q", left)
+			if fs := left(); len(fs) > 0 {
+				t.Errorf("the Rex server left %q", fs)
 			}
 		})
 	}
@@ -107,10 +131,10 @@ func ServerAt(t testing.TB, bin, dir string) (stop func()) {
 	// Up once it answers and its runtime file is there, which Rex writes
 	// just after it starts answering (a slow start answered first).
 	for i := 0; ; i++ {
-		if exec.Command(bin, "--autostart=false", "api", "call", "server.status", "{}").Run() == nil {
-			if up, _ := filepath.Glob(filepath.Join(run, "servers", "*", "runtime.json")); len(up) > 0 {
-				return stop
-			}
+		up := exec.Command(bin, "--autostart=false", "api", "call", "server.status", "{}")
+		up.Env = env
+		if up.Run() == nil && len(left()) > 0 {
+			return stop
 		}
 		if i == 50 {
 			t.Fatal("the Rex server did not start")
