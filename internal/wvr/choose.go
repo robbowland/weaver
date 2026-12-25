@@ -62,7 +62,7 @@ func chooseIn(t *os.File, pad, right string, cs []choice, def int) int {
 		fmt.Fprint(t, "\033[?1000l\033[?1006l\033[?25h\r\n")
 		bestEffort(term.Restore(fd, old))
 	}()
-	row := cursorRow(t)
+	row, pending := cursorRow(t)
 	at := def
 	// Where each button is on its line: [from, to) in columns, from 1.
 	spans := make([][2]int, len(cs))
@@ -90,14 +90,8 @@ func chooseIn(t *os.File, pad, right string, cs []choice, def int) int {
 	}
 	draw()
 	buf := make([]byte, 64)
-	pending := ""
-read:
 	for {
-		n, err := t.Read(buf)
-		if err != nil || n == 0 {
-			return -1
-		}
-		pending += string(buf[:n])
+	keys:
 		for pending != "" {
 			s := pending
 			switch {
@@ -105,7 +99,7 @@ read:
 				m := reMouse.FindStringSubmatch(s)
 				if m == nil {
 					if len(s) < 16 {
-						continue read // the rest of the report is on its way
+						break keys // the rest of the report is on its way
 					}
 					pending = s[1:]
 					continue
@@ -162,33 +156,35 @@ read:
 				}
 			}
 		}
+		n, err := t.Read(buf)
+		if err != nil || n == 0 {
+			return -1
+		}
+		pending += string(buf[:n])
 	}
 }
 
 // cursorRow is the row tty's cursor is on, from 1 (0: the terminal did not
-// say).
-func cursorRow(t *os.File) int {
+// say), and what was typed before it said so: keys pressed as the card came
+// up, which are the card's.
+func cursorRow(t *os.File) (row int, typed string) {
 	fmt.Fprint(t, "\033[6n")
-	fd := int(t.Fd())
 	var got []byte
 	b := make([]byte, 32)
-	for len(got) < 32 {
-		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+	for len(got) < 256 {
+		fds := []unix.PollFd{{Fd: int32(t.Fd()), Events: unix.POLLIN}}
 		if n, err := unix.Poll(fds, 300); err != nil || n == 0 {
-			return 0
+			break
 		}
 		n, err := t.Read(b)
-		if err != nil {
-			return 0
+		if err != nil || n == 0 {
+			break
 		}
 		got = append(got, b[:n]...)
-		if i := strings.IndexByte(string(got), 'R'); i >= 0 {
-			if m := reCursor.FindSubmatch(got[:i+1]); m != nil {
-				r, _ := strconv.Atoi(string(m[1]))
-				return r
-			}
-			return 0
+		if at := reCursor.FindSubmatchIndex(got); at != nil {
+			row, _ = strconv.Atoi(string(got[at[2]:at[3]]))
+			return row, string(got[:at[0]]) + string(got[at[1]:])
 		}
 	}
-	return 0
+	return 0, string(got)
 }
