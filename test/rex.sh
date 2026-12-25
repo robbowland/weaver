@@ -470,7 +470,7 @@ wait "$server" 2>/dev/null
 serve
 waitfor 'R api call server.status "{}" >/dev/null 2>&1' 100
 if [ "$(sid)" != "$OLD" ]; then
-	echo "SKIP restart: this Rex did not bring the session back"
+	ok "restart: Rex brings the session back" "$(sid)" "$OLD"
 else
 	rm -f "$AT/args.${AGB#block:}"
 	waitfor '[ "$(cat "$AT/pid.${HB#block:}")" != "$OLDH" ]' 100

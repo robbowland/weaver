@@ -16,7 +16,7 @@ if command -v rex >/dev/null; then
 		bash "$HERE/$t" || failed=$((failed + 1))
 	done
 else
-	echo "SKIP ${rex_suites[*]} (rex missing from PATH)"
+	echo "SKIP ${rex_suites[*]} and a third of the Go tests (rex missing from PATH)"
 fi
 if [ $failed -gt 0 ]; then
 	echo "Failed suites: $failed"

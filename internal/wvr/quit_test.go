@@ -11,6 +11,7 @@ import (
 	"github.com/robbowland/weaver/internal/jsonx"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/rex"
+	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
 )
@@ -43,6 +44,7 @@ func TestQuitKeepsAnAgentEndingInARunningPane(t *testing.T) {
 // them), it asks in its card (a popup, which a server with no app
 // attached cannot show: the session runs on).
 func TestCtrlQAsksOnlyMidTurn(t *testing.T) {
+	rextest.Need(t, rex.Bin())
 	for _, c := range []struct {
 		name          string
 		agent, helper agent.State

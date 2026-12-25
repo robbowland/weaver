@@ -594,6 +594,7 @@ func TestCloseProgram(t *testing.T) {
 // worktree to the sweep. --yes asks nothing and leaves the worktree to the
 // sweep, unless --remove-worktree.
 func TestCloseCard(t *testing.T) {
+	rextest.Need(t, rex.Bin())
 	cancelled := cli.ErrCancelled.Error()
 	for _, c := range []struct {
 		name, key string
@@ -691,6 +692,7 @@ func TestSecondThreadsCardHasTheWorktree(t *testing.T) {
 // worktrees, k closes them and keeps every worktree for good (off the
 // sweep's list), n closes none and leaves the worktrees to the sweep.
 func TestCloseSeveral(t *testing.T) {
+	rextest.Need(t, rex.Bin())
 	for _, c := range []struct {
 		key, returned           string
 		closed, removed, listed bool

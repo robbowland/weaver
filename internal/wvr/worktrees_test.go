@@ -502,6 +502,7 @@ func lateRemovalFailure(t *testing.T, e *Env) string {
 }
 
 func TestBootReportsBackup(t *testing.T) {
+	rextest.Need(t, rex.Bin())
 	for _, tc := range []struct {
 		name    string
 		prepare func(*testing.T, *Env) string

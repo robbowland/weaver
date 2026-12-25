@@ -18,7 +18,7 @@ jobs:
       - uses: golangci/golangci-lint-action@v8
         with:
           version: v2.14.0
-      # No Rex here: test/hooks.sh and test/rex.sh skip.
+      # No Rex here: test/hooks.sh, test/rex.sh and a third of the Go tests skip.
       - run: brew install fzf jq worktrunk
       - run: |
           git config --global user.name weaver-ci

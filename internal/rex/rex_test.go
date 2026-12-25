@@ -1076,7 +1076,7 @@ func TestEnsureRestored(t *testing.T) {
 	stop()
 	rextest.ServerAt(t, Bin(), at)
 	if _, running, err := Named(dir, "demo"); err != nil || !running {
-		t.Skipf("this Rex did not bring the session back (%v, %v)", running, err)
+		t.Fatalf("Rex did not bring the session back (%v, %v)", running, err)
 	}
 	if !s.Restored() {
 		t.Fatal("a session Rex brought back after a restart: not restored")
@@ -1150,7 +1150,7 @@ func TestRestoredSessionsKeepTheirOtherWindows(t *testing.T) {
 	stop()
 	rextest.ServerAt(t, Bin(), at)
 	if !old.Running() || !before.Running() {
-		t.Skip("this Rex did not bring the sessions back")
+		t.Fatal("Rex did not bring the sessions back")
 	}
 
 	since, _ := open(old)
