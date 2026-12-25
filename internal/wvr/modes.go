@@ -180,14 +180,13 @@ func (e *Env) hold(args []string) error {
 	if !files.Exists(e.ThreadFile(p)) {
 		return e.notThread(p)
 	}
-	if !e.Env.Hold(e.StateFile(p), oneline.Line(strings.TrimSpace(strings.Join(args, " ")))) {
-		return errors.New("cannot write its record")
+	panes, ok := e.Panes()
+	if !ok {
+		return errors.New("could not list the panes: Rex did not answer")
 	}
-	if err := e.Close([]string{"--hold", string(p)}); err != nil {
-		e.Unhold(e.StateFile(p))
-		return err
-	}
-	return nil
+	c := e.closingOf(p, panes)
+	c.Keep, c.Note = store.KeepHeld, oneline.Line(strings.TrimSpace(strings.Join(args, " ")))
+	return e.closeEach([]closing{c}, panes)
 }
 
 // Fold is `wvr _fold ID [PANE [jump]]`: the rows the board's fold row ID

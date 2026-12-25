@@ -118,31 +118,33 @@ func TestQuitWaitsForRecoveryRecords(t *testing.T) {
 	}) {
 		t.Fatal("could not prepare exited thread")
 	}
-	// Another thread's state becomes unreadable after the card was shown.
-	other := e.StateFile("99")
-	if err := os.WriteFile(other, []byte("{"), 0o644); err != nil {
+	// Another thread's record becomes unreadable after the card was shown.
+	_, q, _, err := e.Mux().OpenSession("demo/u", mux.NewWindow{Spawn: mux.Spawn{Argv: []string{"/bin/sleep", "600"}, Dir: "/"}, Label: "main", Background: true})
+	if err != nil {
 		t.Fatal(err)
 	}
-	rows := []session.Row{{Tnum: 1, Sfile: sf, Exited: true}, {Tnum: 2, Sfile: other, Exited: true}}
-	if err := e.quitNow(rows); err == nil {
+	if err := os.WriteFile(e.ThreadFile(q), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.quitNow(); err == nil {
 		t.Error("quit went ahead without preserving all exited threads")
 	}
 	ps, err := e.Mux().Panes()
 	if _, live := session.PaneIn(ps, p); err != nil || !live {
 		t.Errorf("quit closed a session before preparation succeeded: %v", err)
 	}
-	if st, err := store.ReadState(sf); err != nil || st.EndReason != "prompt_input_exit" {
-		t.Errorf("original exit reason %q, %v", st.EndReason, err)
+	if th, err := store.ReadThread(e.ThreadFile(p)); err != nil || th.Keep != "" {
+		t.Errorf("the quit failed, and it is still marked %q, %v", th.Keep, err)
 	}
 }
 
 func TestFailedCloseKeepsTheLiveThread(t *testing.T) {
 	for _, held := range []bool{false, true} {
 		e, p, sid, _ := threadToClose(t)
-		if held && !e.Env.Hold(e.StateFile(p), "next") {
-			t.Fatal("could not hold the thread")
-		}
 		c := closing{Agent: p, Session: sid}
+		if held {
+			c.Keep, c.Note = store.KeepHeld, "next"
+		}
 		t.Run("offline", func(t *testing.T) {
 			rex.Close()
 			rextest.NoRex(t)
@@ -159,9 +161,6 @@ func TestFailedCloseKeepsTheLiveThread(t *testing.T) {
 		}
 		if len(e.LostRows()) != 0 || len(lostRecords(t, e)) != 0 {
 			t.Error("a second copy while the pane is live")
-		}
-		if held && !e.Env.Hold(e.StateFile(p), "next") {
-			t.Fatal("could not hold the thread again")
 		}
 		if err := e.end(c); err != nil {
 			t.Fatal(err)
@@ -182,8 +181,8 @@ func holdBeforeFirstHook(t *testing.T) (*Env, mux.PaneID, string) {
 	err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
 		th.Agent, th.ID, th.SessionID = agent.Codex, store.NewThreadID(), ""
 	})
-	if err != nil || !e.Env.Hold(sf, "next") {
-		t.Fatal("hold failed")
+	if err != nil {
+		t.Fatal(err)
 	}
 	return e, p, sid
 }
@@ -191,7 +190,7 @@ func holdBeforeFirstHook(t *testing.T) (*Env, mux.PaneID, string) {
 func TestHoldKeepsConversationReportedDuringClose(t *testing.T) {
 	e, p, _ := holdBeforeFirstHook(t)
 	sf := e.StateFile(p)
-	err := e.CloseAgent(sf, func() error { return nil }, func() bool {
+	err := e.CloseAgent(sf, store.KeepHeld, "next", func() error { return nil }, func() bool {
 		e.ThreadLearns(p, "first")
 		if err := store.Write(sf, agent.Record{Agent: agent.Codex, SessionID: "first"}); err != nil {
 			t.Error(err)
@@ -203,6 +202,37 @@ func TestHoldKeepsConversationReportedDuringClose(t *testing.T) {
 	}
 	if rows := e.LostRows(); len(rows) != 1 || rows[0].Sid != "first" || rows[0].Note != "next" {
 		t.Errorf("hold lost the reported conversation: %+v", rows)
+	}
+}
+
+// A hold cut off before it ended the thread's session is no hold: closed later,
+// the thread is closed. One cut off after is held.
+func TestHoldCutOff(t *testing.T) {
+	for _, ended := range []bool{false, true} {
+		e, p, sid, c := threadToClose(t)
+		func() {
+			defer func() { _ = recover() }()
+			_ = e.CloseAgent(e.StateFile(p), store.KeepHeld, "next", func() error {
+				if ended {
+					return e.Mux().CloseSession(p)
+				}
+				panic("killed")
+			}, func() bool { panic("killed") })
+		}()
+		if rows := e.LostRows(); len(rows) != 0 {
+			t.Errorf("listed as held before it has closed: %+v", rows)
+		}
+		endsAgent(t, e, p, c)
+		if !ended {
+			if err := e.end(closing{Agent: p, Session: sid}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		e.AgentRows()
+		rows := e.LostRows()
+		if held := len(rows) == 1 && rows[0].Note == "next" && rows[0].Held != ""; held != ended || files.Exists(e.ThreadFile(p)) {
+			t.Errorf("its session ended %v: %+v, thread open %v", ended, rows, files.Exists(e.ThreadFile(p)))
+		}
 	}
 }
 
@@ -233,7 +263,7 @@ func TestFailedHoldIsNoHold(t *testing.T) {
 func TestHoldRetryAfterFirstHook(t *testing.T) {
 	e, p, sid := holdBeforeFirstHook(t)
 	sf := e.StateFile(p)
-	err := e.CloseAgent(sf, func() error {
+	err := e.CloseAgent(sf, store.KeepHeld, "before", func() error {
 		if e.threadNum(0, "") == 1 {
 			t.Error("another thread can take the closing thread's number")
 		}
@@ -248,10 +278,7 @@ func TestHoldRetryAfterFirstHook(t *testing.T) {
 	if err := store.Write(sf, agent.Record{Agent: agent.Codex, SessionID: "first"}); err != nil {
 		t.Fatal(err)
 	}
-	if !e.Env.Hold(sf, "after") {
-		t.Fatal("hold retry failed")
-	}
-	if err := e.end(closing{Agent: p, Session: sid}); err != nil {
+	if err := e.end(closing{Agent: p, Session: sid, Keep: store.KeepHeld, Note: "after"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Write(e.ThreadFile(p), store.Thread{ID: store.NewThreadID(), Num: 2}); err != nil {
@@ -282,13 +309,12 @@ func TestCloseBeforeTheFirstHook(t *testing.T) {
 func TestCloseRacesARefresh(t *testing.T) {
 	for _, held := range []bool{false, true} {
 		e, p, sid, c := threadToClose(t)
-		if held && !e.Env.Hold(e.StateFile(p), "next: the docs") {
-			t.Fatal("not held")
+		closes := closing{Agent: p, Session: sid, Pid: strconv.Itoa(c.Process.Pid)}
+		if held {
+			closes.Keep, closes.Note = store.KeepHeld, "next: the docs"
 		}
 		done := make(chan error, 1)
-		go func() {
-			done <- e.end(closing{Agent: p, Session: sid, Pid: strconv.Itoa(c.Process.Pid)})
-		}()
+		go func() { done <- e.end(closes) }()
 		// The session ended, the tail waiting for its agent: the hangup's
 		// SessionEnd, and a board's refresh.
 		for i := 0; ; i++ {
@@ -354,10 +380,10 @@ func closeCase(t *testing.T) (e *Env, p mux.PaneID, wt string) {
 func TestResumeWaitsForTheAgentToExit(t *testing.T) {
 	e, p, _, c := threadToClose(t)
 	sf := e.StateFile(p)
-	if err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Worktree = t.TempDir() }); err != nil || !e.Env.Hold(sf, "next") {
-		t.Fatal("hold failed")
+	if err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Worktree = t.TempDir() }); err != nil {
+		t.Fatal(err)
 	}
-	if err := e.CloseAgent(sf, func() error { return e.Mux().CloseSession(p) }, func() bool { return false }); err != nil {
+	if err := e.CloseAgent(sf, store.KeepHeld, "next", func() error { return e.Mux().CloseSession(p) }, func() bool { return false }); err != nil {
 		t.Fatal(err)
 	}
 	rows := e.LostRows()
@@ -378,7 +404,7 @@ func TestCloseKilledAsItWaits(t *testing.T) {
 	e, p, _, c := threadToClose(t)
 	func() {
 		defer func() { _ = recover() }()
-		_ = e.CloseAgent(e.StateFile(p), func() error { return e.Mux().CloseSession(p) }, func() bool { panic("killed") })
+		_ = e.CloseAgent(e.StateFile(p), "", "", func() error { return e.Mux().CloseSession(p) }, func() bool { panic("killed") })
 	}()
 	endsAgent(t, e, p, c)
 	e.AgentRows()

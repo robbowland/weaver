@@ -1089,15 +1089,12 @@ func plural(n int) string {
 // keep it there (k); --yes leaves it to the sweep, unless
 // --remove-worktree.
 func (e *Env) Close(args []string) error {
-	yes, rmwt, hold := false, false, false
+	yes, rmwt := false, false
 	var targets []mux.PaneID
 	for _, a := range args {
 		switch {
 		case a == "--yes" || a == "-y":
 			yes = true
-		case a == "--hold":
-			// wvr hold's: unasked and unsaid, its worktree left as it is.
-			yes, hold = true, true
 		case a == "--remove-worktree":
 			rmwt = true
 		case strings.HasPrefix(a, "-"):
@@ -1138,9 +1135,10 @@ func (e *Env) Close(args []string) error {
 		}
 	}
 	offer := worktrees > 0 && !yes && !rmwt
-	takes := worktrees > 0 && !hold && (rmwt || offer)
-	switch card := closeCard(cardPad, cs, takes); {
-	case !yes:
+	takes := worktrees > 0 && (rmwt || offer)
+	if card := closeCard(cardPad, cs, takes); yes {
+		fmt.Print(card)
+	} else {
 		ch := []choice{{"y", "close"}, {"n", "keep"}}
 		if offer {
 			ch = []choice{{"y", "close"}, {"k", "close, keep the worktree" + plural(worktrees)}, {"n", "cancel"}}
@@ -1159,8 +1157,6 @@ func (e *Env) Close(args []string) error {
 				}
 			}
 		}
-	case !hold:
-		fmt.Print(card)
 	}
 	ends := make([]closing, len(cs))
 	for i, c := range cs {
@@ -1181,6 +1177,9 @@ type closing struct {
 	// panes in it (its helpers'); "" for another agent, which goes with its
 	// review panel. Decided once: a snapshot can fail as it closes.
 	Session string
+	// Keep has the thread kept, with Note (store.Thread.Keep), not closed.
+	Keep store.Keep
+	Note string
 	// Pending is the token of the thread's record while it is being opened,
 	// which goes too.
 	Pending string
@@ -1501,7 +1500,7 @@ func (e *Env) CloseTail(args []string) error {
 // still, or that its worktree stays.
 func (e *Env) end(c closing) error {
 	exited := false
-	err := e.CloseAgent(e.StateFile(c.Agent), func() error {
+	err := e.CloseAgent(e.StateFile(c.Agent), c.Keep, c.Note, func() error {
 		if err := e.endAgentPane(c.Agent, c.Session); err != nil {
 			return err
 		}
@@ -1580,17 +1579,15 @@ func (e *Env) Quit(args []string) error {
 		return err
 	}
 	rows, now, known := e.QuitRows()
-	if known && !yes {
+	if !known {
+		return errors.New("could not check what quitting stops: Rex did not answer")
+	}
+	if !yes {
 		if err := e.askQuit(e.Session, rows, now); err != nil {
 			return err
 		}
-		// An agent may have exited while the card was open.
-		rows, _, known = e.QuitRows()
 	}
-	if !known {
-		return errors.New("could not check the threads to keep before quitting")
-	}
-	return e.quitNow(rows)
+	return e.quitNow()
 }
 
 // askQuit asks on the terminal whether to quit session name, showing what
@@ -1650,11 +1647,11 @@ func (e *Env) quitLoses(rows []session.Row, now int64) (work, bg, editing int) {
 	return work, bg, editing
 }
 
-// quitNow needs the session's current rows to keep exited threads.
-func (e *Env) quitNow(rows []session.Row) error {
+// quitNow ends the session, its threads kept.
+func (e *Env) quitNow() error {
 	// Quitting is not closing: a thread whose agent you exited comes back
 	// with the rest, as the card says (unless the quit fails).
-	undo, err := e.KeepExited(rows)
+	undo, err := e.KeepThreads()
 	if err != nil {
 		return err
 	}

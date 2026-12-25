@@ -232,6 +232,7 @@ the agent's other files. Readers ignore fields they don't know.
 | `title` | string | its name (the form's `name` row or `wvr new --name`; for one from an item, by default the item's, `#45 Add a flag`, read-only `review :: #45 Add a flag`; later `wvr rename`, the board's `r`), which rows, cards, window labels and lost rows show in place of its agent's `title`; absent for none |
 | `agent_title` | string | the name its agent gave it last (`wvr title`), shown when it has no `title`; `wvr title --new-topic` sets it and clears `title`; absent for none |
 | `group` | string | the group it is filed in on the board (`wvr move`, the board's `m`), `reviews` for REVIEWS, its `mode` as it is; absent for its project. A record from before groups has `in_reviews` instead, which `store.ReadThread` makes `reviews` |
+| `keep` | string | what the thread is kept as once its pane goes, written just before weaver ends that pane: `held` (`wvr hold`, with `note`, what you said is next) or `lost` (`wvr quit`); absent for one to close, or that runs |
 | `conv_name` | string | the name weaver started its conversation with (`claude -n`, its `name` then), which Claude Code reports as the conversation's `title`: not a name of its agent's, so never shown; absent in a record from before it was kept |
 
 A thread is a Rex session of its own, labelled `NN name`
@@ -559,8 +560,9 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   | The pane | The thread |
   | --- | --- |
   | there, in whichever session you moved its window to, its program running or exited | stays; its row says exited once its agent has gone |
+  | gone, its record saying what to keep it as (`keep`) | weaver ended it to hold it, or in a quit: kept as that, its session ended too if it runs on |
   | gone, its session running on (its helpers' windows) | you closed it: closed as `x` closes it, its session ended too |
-  | gone with its session, on the server weaver made it on | kept as lost, unless you had ended its agent (`end_reason` `prompt_input_exit`, `logout` or `clear`): then forgotten. `wvr quit` first clears that reason from its threads' states, quitting being no close |
+  | gone with its session, on the server weaver made it on | kept as lost, unless you had ended its agent (`end_reason` `prompt_input_exit`, `logout` or `clear`): then forgotten |
   | gone with its server or the machine, though Rex may have brought its session back with fresh shells (`Restored`), or weaver has no record of the pane or of its session | kept as lost |
   | Rex does not answer, weaver cannot read its records, or the session is another Rex server's that runs (two can share weaver's files) | stays as it is, for a later look |
 
@@ -585,18 +587,18 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   an empty field counts as none.
 - **Held:** a thread you put on hold (`wvr hold [PANE] [NOTE]`, the
   board's `h`) is a lost record of the same name with `held` (epoch s) and
-  `note` (what is next, one line), written under its state file's lock
-  before its agent and panel are closed as `wvr close --hold` closes them:
-  unasked, its worktree never offered for removal. Close saves any conversation
-  ID reported while the agent was ending. The board lists it under
+  `note` (what is next, one line). Holding closes it as `x` does, but unasked,
+  its worktree left as it is, and its own record marked first (`keep`): the
+  held record is written once its agent has ended, with any conversation ID it
+  reported by then, by the weaver that closes it or, that one cut off, the next
+  to look. The board lists it under
   HELD, last, newest first, its note as its fact, its cell `[=]`, and its age
   a shade brighter after a week. Past three, two or more, HELD shows the
   three newest (`heldFold`) and one row (id `mheld`) for the rest, `… N more
   held`, whose `enter` (`wvr _fold mheld`, the board's `<base>.unfolded`) shows
   them all and then folds them again (four show as they are: a fold row for
   one would save no line, as a repository's);
-  the board as text (`wvr ls | cat`) lists every one. A held thread is hidden until its
-  own pane has closed. Neither the session starting (its
+  the board as text (`wvr ls | cat`) lists every one. Neither the session starting (its
   lost threads brought back) nor `wvr resume --all` takes a held thread;
   `wvr resume WHICH` and the board's `enter` do, as a lost one's, and `x`
   forgets it.

@@ -623,11 +623,8 @@ func TestHoldBeforeFirstPrompt(t *testing.T) {
 	e := &Env{&session.Env{StateDir: t.TempDir(), LostDir: t.TempDir(), SKey: "rex-test"}}
 	for _, name := range []string{"one", "two"} {
 		th := store.Thread{ID: store.NewThreadID(), Num: 1, Name: name, Task: name, Agent: agent.Codex, Worktree: e.StateDir}
-		if err := store.Write(e.ThreadFile("1"), th); err != nil {
-			t.Fatal(err)
-		}
-		if !e.Env.Hold(e.StateFile("1"), name) {
-			t.Fatal("not held")
+		if _, ok := e.KeepLost(store.Lost{SKey: e.SKey, Thread: th}); !ok {
+			t.Fatal("not kept")
 		}
 	}
 	checkListedTargets(t, e)

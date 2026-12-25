@@ -86,12 +86,11 @@ func (e *Env) AgentRows() ([]Row, int64) {
 	return rows, now
 }
 
-// QuitRows is AgentRows for a quit, which must know every thread before it
-// ends their sessions: the last result says whether Rex and the records
-// gave a complete list.
+// QuitRows is AgentRows for a quit, which must know what it stops: the last
+// result is whether Rex said which panes the session has.
 func (e *Env) QuitRows() ([]Row, int64, bool) { return e.agentRows() }
 
-func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
+func (e *Env) agentRows() (rows []Row, now int64, known bool) {
 	now = time.Now().Unix()
 	entries, err := os.ReadDir(e.StateDir)
 	if err != nil {
@@ -121,7 +120,6 @@ func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
 	}
 	var gones []gone
 	var pids []int
-	complete = true
 	for _, f := range jsons {
 		s, err := store.ReadState(f)
 		if errors.Is(err, os.ErrNotExist) {
@@ -129,9 +127,6 @@ func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
 			continue
 		}
 		if err != nil {
-			if byID[PaneOfFile(f)] != nil {
-				complete = false
-			}
 			continue
 		}
 		t, terr := store.ReadThread(strings.TrimSuffix(f, ".json") + ".thread")
@@ -143,9 +138,6 @@ func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
 				pids = append(pids, n)
 			}
 			continue
-		}
-		if terr != nil && !errors.Is(terr, os.ErrNotExist) {
-			complete = false
 		}
 		if s.State == agent.StateEnded && !p.Exited && errors.Is(terr, os.ErrNotExist) {
 			continue // its pane is your shell again; a thread's is its agent's
@@ -229,9 +221,6 @@ func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
 		}
 		t, err := store.ReadThread(f)
 		if err != nil || t.Pane == nil {
-			if byID[PaneOfFile(f)] != nil {
-				complete = false
-			}
 			continue
 		}
 		pane := paneOfNum(*t.Pane)
@@ -276,7 +265,7 @@ func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
 		out = append(out, r)
 	}
 	rollUp(out)
-	return out, now, complete
+	return out, now, true
 }
 
 // dropGoneForks takes out of state s, file f's, the conversations in the
@@ -461,14 +450,6 @@ func (e *Env) LostRows() []LostRow {
 		if err != nil {
 			continue
 		}
-		// Hold saves the note before closing. Offer it only once the original is gone.
-		if lo.Held > 0 && lo.Thread.Pane != nil {
-			base := e.StateDir + "/" + lo.Key() + "_" + string(paneOfNum(*lo.Thread.Pane))
-			live, err := store.ReadThread(base + ".thread")
-			if !errors.Is(err, os.ErrNotExist) && (err != nil || live.ID == lo.Thread.ID) {
-				continue
-			}
-		}
 		st := lo.State
 		num := ""
 		if lo.Thread.Num > 0 {
@@ -498,10 +479,22 @@ func (e *Env) LostRows() []LostRow {
 	return rs
 }
 
-// keepLost saves the thread with its last known state. Without a
-// conversation ID it starts afresh in its directory on resume.
+// keepLost saves the thread with its last known state, held when you put it on
+// hold (Thread.Keep). Without a conversation ID it starts afresh in its
+// directory on resume.
 func (e *Env) keepLost(skey string, st agent.Record, th store.Thread) bool {
-	return e.writeLost(skey, st, th, 0, "")
+	st.SessionID = cmp.Or(st.SessionID, th.SessionID)
+	st.Agent = agent.Recorded(st.Agent, th.Agent)
+	f := e.lostFile(skey, th, st.SessionID)
+	if th.Keep == "" && files.Exists(f) {
+		return true // resumed, but its pane went before it took the thread
+	}
+	rec := store.Lost{Lost: jsonx.Int(time.Now().Unix()), SKey: skey, State: st, Thread: th, Note: th.Note}
+	if th.Keep == store.KeepHeld {
+		rec.Held = rec.Lost
+	}
+	rec.Thread.Keep, rec.Thread.Note = "", ""
+	return store.Write(f, rec) == nil
 }
 
 // KeepLost saves lo, a conversation to resume as a thread, as a lost
@@ -514,50 +507,10 @@ func (e *Env) lostFile(skey string, th store.Thread, sid string) string {
 	return e.LostDir + "/" + skey + "_" + lostID(th, sid) + ".json"
 }
 
-// writeLost writes the lost record of a thread (held when you put it on
-// hold, with your note).
-func (e *Env) writeLost(skey string, st agent.Record, th store.Thread, held int64, note string) bool {
-	st.SessionID = cmp.Or(st.SessionID, th.SessionID)
-	st.Agent = agent.Recorded(st.Agent, th.Agent)
-	f := e.lostFile(skey, th, st.SessionID)
-	// A thread you held stays held, with your note: kept as lost later
-	// (its session going as it closed) it is never merely lost.
-	old, err := store.ReadLost(f)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return false
-	}
-	if old.Held > 0 && held == 0 {
-		held, note = int64(old.Held), old.Note
-	}
-	rec := store.Lost{Lost: jsonx.Int(time.Now().Unix()), SKey: skey, State: st, Thread: th, Held: jsonx.Int(held), Note: note}
-	return store.Write(f, rec) == nil
-}
-
-// Hold keeps the thread of the agent whose state file is f as held: a lost
-// record you made, with note (what is next), which nothing brings back on
-// its own. Its files stay, for closing it to forget. False when its agent
-// is no thread, or the record could not be written.
-func (e *Env) Hold(f, note string) bool {
-	defer store.Lock(f)()
-	b := strings.TrimSuffix(f, ".json")
-	th, err := store.ReadThread(b + ".thread")
-	if err != nil {
-		return false
-	}
-	// One whose agent never reported has no state: its record says enough.
-	st, _ := store.ReadState(f)
-	return e.writeLost(KeyOfFile(f), st, th, time.Now().Unix(), note)
-}
-
-// Unhold drops the record Hold made of the agent's thread if it is open
-// still, its closing having failed: closed or quit later, it is not held.
-func (e *Env) Unhold(f string) {
-	if fate := e.fate(f); fate != rex.FateShown && fate != rex.FateUnknown {
-		return
-	}
-	if th, held, _ := e.held(f); held {
-		os.Remove(e.lostFile(KeyOfFile(f), th, th.SessionID))
-	}
+// keepAs has the thread whose record is in file f kept as keep, with note,
+// once its pane goes.
+func keepAs(f string, keep store.Keep, note string) error {
+	return store.UpdateThread(f, func(th *store.Thread) { th.Keep, th.Note = keep, note })
 }
 
 // Forget removes the files of the agent whose state file is f; only if
@@ -606,14 +559,14 @@ func ending(b string, wait time.Duration) (release func(), err error) {
 	return store.TryLock(b+".ending", wait)
 }
 
-// CloseAgent ends the thread of the agent whose state file is f with end,
-// waits for the agent with exits, then removes the thread's files. If end
-// fails the thread stays open. Once end succeeds the thread is closed, even
-// if this process is killed as it waits. A held thread keeps its record
-// through the wait, since its agent can still report its conversation. An
-// agent that runs on keeps its state file, which says where it works, until
-// a later look finds it gone (agentRows, GC).
-func (e *Env) CloseAgent(f string, end func() error, exits func() bool) error {
+// CloseAgent ends the agent whose state file is f with end, waits for it with
+// exits, then removes its files: its thread is closed, or kept as keep, with
+// note (keepAs). If end fails the thread stays open. Once end succeeds a
+// thread to close is closed, even if this process is killed as it waits; one
+// to keep has its record through the wait, since its agent can still report
+// its conversation. An agent that runs on keeps its state file, which says
+// where it works, until a later look finds it gone (agentRows, GC).
+func (e *Env) CloseAgent(f string, keep store.Keep, note string, end func() error, exits func() bool) error {
 	b := strings.TrimSuffix(f, ".json")
 	release, err := ending(b, time.Second)
 	if errors.Is(err, store.ErrLocked) {
@@ -623,57 +576,27 @@ func (e *Env) CloseAgent(f string, end func() error, exits func() bool) error {
 		return err
 	}
 	defer release()
-	_, held, err := e.held(f)
-	if err != nil {
+	// To close, its record goes too: only one to keep must be written.
+	if err := keepAs(b+".thread", keep, note); err != nil && keep != "" {
 		return err
 	}
 	if err := end(); err != nil {
-		e.Unhold(f)
+		_ = keepAs(b+".thread", "", "")
 		return err
 	}
-	if !held {
+	if keep == "" {
 		os.Remove(b + ".thread")
 	}
 	exited := exits()
 	defer store.Lock(f)()
-	if err := e.finishHold(f); err != nil {
-		return err
+	if keep != "" && !e.endThread(b, rex.FateEnded) {
+		return errors.New("could not save it as " + string(keep))
 	}
 	if !exited {
 		os.Remove(b + ".thread")
 		return nil
 	}
 	removePaneFiles(b)
-	return nil
-}
-
-// held is the thread of the agent whose state file is f, and whether Hold
-// saved a record of it.
-func (e *Env) held(f string) (th store.Thread, held bool, err error) {
-	th, err = store.ReadThread(strings.TrimSuffix(f, ".json") + ".thread")
-	if err == nil {
-		_, err = os.Stat(e.lostFile(KeyOfFile(f), th, th.SessionID))
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		return th, false, nil
-	}
-	return th, err == nil, err
-}
-
-// The first hook can arrive between Hold and the end of the agent.
-// Save its conversation before removing the only files that know it.
-func (e *Env) finishHold(f string) error {
-	th, held, err := e.held(f)
-	if err != nil || !held {
-		return err
-	}
-	st, err := store.ReadState(f)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if !e.keepLost(KeyOfFile(f), st, th) {
-		return errors.New("could not update the held thread")
-	}
 	return nil
 }
 

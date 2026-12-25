@@ -84,11 +84,7 @@ func TestHoldKeepsTheThreadDir(t *testing.T) {
 	if err := os.WriteFile(td+"/review-comments", []byte("c1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// wvr hold: its held record, then the close (wvr close --hold).
-	if !e.Hold(b+".json", "next: the docs") {
-		t.Fatal("hold: no record written")
-	}
-	if err := e.CloseAgent(b+".json", func() error { return nil }, func() bool { return true }); err != nil {
+	if err := e.CloseAgent(b+".json", store.KeepHeld, "next: the docs", func() error { return nil }, func() bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	e.gcThreadDirs(0)

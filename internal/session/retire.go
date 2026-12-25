@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/rex"
 	"github.com/robbowland/weaver/internal/store"
@@ -74,9 +73,10 @@ func (e *Env) endThread(b string, fate rex.Fate) bool {
 	}
 	skey := KeyOfFile(b + ".thread")
 	switch {
-	case fate == rex.FateClosed:
-		return rex.Keyed(e.RexDir(), skey).CloseSession(PaneOfFile(b+".thread")) == nil
-	case fate == rex.FateEnded && endedOnPurpose(st.EndReason):
+	case fate == rex.FateClosed && rex.Keyed(e.RexDir(), skey).CloseSession(PaneOfFile(b+".thread")) != nil:
+		return false
+	case th.Keep != "": // weaver ended its pane to keep it
+	case fate == rex.FateClosed, fate == rex.FateEnded && endedOnPurpose(st.EndReason):
 		return true
 	}
 	return e.keepLost(skey, st, th)
@@ -91,40 +91,28 @@ func endedOnPurpose(reason string) bool {
 	return false
 }
 
-// KeepExited has threads whose agent you had ended kept as lost, as Rex
-// ends their sessions in a quit, like the rest. If any state cannot be
-// saved, leave the fleet running.
-// On a partial quit, undo restores only threads Rex still has.
-func (e *Env) KeepExited(rows []Row) (undo func(), err error) {
-	was := map[string]string{}
+// KeepThreads has the session's threads kept as lost once Rex ends their panes
+// in a quit, one whose agent you had ended with the rest; one being put on hold
+// is held. If any cannot be, leave the fleet running. On a partial quit, undo is
+// for the threads Rex still has.
+func (e *Env) KeepThreads() (undo func(), err error) {
+	var marked []string
 	undo = func() {
-		for f, reason := range was {
-			if e.fate(f) != rex.FateShown {
-				continue
+		for _, f := range marked {
+			if e.fate(f) == rex.FateShown {
+				_ = keepAs(f, "", "")
 			}
-			store.UpdateState(f, func(st *agent.Record) {
-				if st.EndReason == "" {
-					st.EndReason = reason
-				}
-			})
 		}
 	}
-	for _, r := range rows {
-		if r.Tnum == 0 || !strings.HasSuffix(r.Sfile, ".json") {
-			continue
+	for _, f := range e.SessionFiles("thread") {
+		th, err := store.ReadThread(f)
+		if err == nil && th.Keep == "" {
+			marked = append(marked, f)
+			err = keepAs(f, store.KeepLost, "")
 		}
-		var reason string
-		saved := store.UpdateState(r.Sfile, func(st *agent.Record) {
-			if endedOnPurpose(st.EndReason) {
-				reason, st.EndReason = st.EndReason, ""
-			}
-		})
-		if !saved {
+		if err != nil && e.fate(f) == rex.FateShown {
 			undo()
-			return nil, fmt.Errorf("could not save thread %d for recovery", r.Tnum)
-		}
-		if reason != "" {
-			was[r.Sfile] = reason
+			return nil, fmt.Errorf("could not save the thread in pane %s for recovery: %w", PaneOfFile(f), err)
 		}
 	}
 	return undo, nil

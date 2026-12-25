@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"strconv"
@@ -199,6 +200,16 @@ func TestThreadLastsUntilYouCloseIt(t *testing.T) {
 			}
 			r.awaitEnd(t)
 		}, "forgotten", false},
+		{"you closed its window as it was put on hold, a helper's there", func(t *testing.T, r *running) {
+			helper := mux.NewWindow{Spawn: mux.Spawn{Argv: []string{"/bin/sleep", "600"}, Dir: "/"}, Label: "helper", At: 5, Background: true}
+			if _, _, _, err := r.session.OpenWindow(helper); err != nil {
+				t.Fatal(err)
+			}
+			if err := errors.Join(keepAs(e.ThreadFile(r.pane), store.KeepHeld, "next"), e.Mux().Close(r.pane)); err != nil {
+				t.Fatal(err)
+			}
+			r.awaitEnd(t)
+		}, "lost", false},
 		{"its session gone", func(t *testing.T, r *running) {
 			if err := e.Mux().CloseSession(r.pane); err != nil {
 				t.Fatal(err)
@@ -345,7 +356,7 @@ func TestThreadsWhenRexRestarts(t *testing.T) {
 }
 
 // Quitting is no close of yours: a thread whose agent you had ended comes
-// back too (KeepExited). When the quit fails, closing that thread by hand
+// back too (KeepThreads). When the quit fails, closing that thread by hand
 // is again what it was; not for one the quit had ended already.
 func TestExitedThreadOnQuit(t *testing.T) {
 	e, _ := demo(t)
@@ -370,11 +381,7 @@ func TestExitedThreadOnQuit(t *testing.T) {
 			_ = syscall.Kill(r.pid, syscall.SIGTERM)
 			r.awaitEnd(t)
 		}
-		rows, _, complete := e.QuitRows()
-		if !complete {
-			t.Fatal("the rows are not complete")
-		}
-		undo, err := e.KeepExited(rows)
+		undo, err := e.KeepThreads()
 		if err != nil {
 			t.Fatal(err)
 		}

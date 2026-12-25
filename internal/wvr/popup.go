@@ -109,7 +109,7 @@ func (e *Env) Popup(args []string) error {
 		if work, bg, editing := e.quitLoses(rows, now); !known || work+bg+editing > 0 {
 			return e.cardPopup("quit")
 		}
-		if err := e.quitNow(rows); err != nil {
+		if err := e.quitNow(); err != nil {
 			e.Mux().Say(2500, "weaver: "+err.Error())
 			return cli.ErrSaid
 		}

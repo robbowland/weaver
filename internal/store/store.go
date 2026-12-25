@@ -60,7 +60,21 @@ type Thread struct {
 	// InReviews is Group's REVIEWS as weaver kept it before groups:
 	// ReadThread makes it one.
 	InReviews bool `json:"in_reviews,omitempty"`
+	// Keep has the thread kept once its pane goes, Note being what you said is
+	// next as you held it: written just before weaver ends the pane, for
+	// whichever weaver settles the thread after (session.endThread).
+	Keep Keep   `json:"keep,omitempty"`
+	Note string `json:"note,omitempty"`
 }
+
+// Keep is what a thread is kept as when weaver ends its pane to keep it; empty
+// when it is closed, or its pane goes by itself.
+type Keep string
+
+const (
+	KeepLost Keep = "lost" // wvr quit: it comes back with the rest
+	KeepHeld Keep = "held" // wvr hold: it waits for you
+)
 
 // GroupReviews is the group of threads that review someone else's work,
 // the board's REVIEWS.
