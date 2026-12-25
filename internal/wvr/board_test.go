@@ -199,6 +199,18 @@ func TestRefreshKeepsItsRows(t *testing.T) {
 	if act := e.Refresh(); strings.Contains(act, "reload") {
 		t.Errorf("refresh with rows unchanged: %q", act)
 	}
+	// Rows that change while the input line shows wait for it to close.
+	if err := os.WriteFile(d+"/b.rows", []byte("OLD\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FZF_INPUT_STATE", "enabled")
+	if act := e.Refresh(); act != "" || files.Exists(d+"/b.next") {
+		t.Errorf("refresh while you type: %q, want nothing done", act)
+	}
+	t.Setenv("FZF_INPUT_STATE", "hidden")
+	if act := e.Refresh(); !strings.HasPrefix(act, "reload-sync(") {
+		t.Errorf("refresh once the line has closed: %q, want a reload", act)
+	}
 }
 
 // checkout is a work tree of repository repo on branch, under d: the

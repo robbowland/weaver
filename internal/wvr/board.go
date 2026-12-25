@@ -625,9 +625,11 @@ func (e *Env) Rows(token string) string {
 
 // Refresh is what the board does as threads change (`_refresh`, which
 // session.pushStatus posts): nothing while you read a card you scrolled
-// (cardHeld); else its rows again if they changed, else its chrome alone.
+// (cardHeld) or type in the input line (fzf drops what you type while it
+// loads rows; browseActs catches up); else its rows again if they changed,
+// else its chrome alone.
 func (e *Env) Refresh() string {
-	if cardHeld() {
+	if cardHeld() || searching() {
 		return ""
 	}
 	base := sockBase()

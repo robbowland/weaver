@@ -84,12 +84,12 @@ func (e *Env) successor(born string) (string, bool) {
 // watchInstalls ends the fzf listening on sock once a board marked
 // in born has a successor. Chrome ends it on a reload, but cannot once the
 // file its keys run by has gone (that install removed): this asks from the
-// board's own process.
+// board's own process, once nothing is being typed in its input line.
 func (e *Env) watchInstalls(born, sock string) {
 	go func() {
 		for range time.Tick(5 * time.Second) {
 			if _, ok := e.successor(born); ok {
-				session.FzfPost(sock, "abort")
+				session.FzfPost(sock, `transform([ "$FZF_INPUT_STATE" = hidden ] && echo abort)`)
 			}
 		}
 	}()

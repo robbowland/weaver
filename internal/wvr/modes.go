@@ -46,11 +46,12 @@ func editing() (kind, which string) {
 }
 
 // browseActs are fzf's actions from an edit (or a search) back to browsing
-// the board. The search for the cleared query is fzf's, after: without
-// waiting for it, hiding the input leaves the list filtered by what was
-// typed.
+// the board, with the changes to it that waited meanwhile (Refresh). The
+// search for the cleared query is fzf's, after: without waiting for it,
+// hiding the input leaves the list filtered by what was typed.
 func browseActs(q string) string {
-	return "clear-query+enable-search+wait+hide-input+change-prompt(/ )+change-ghost(search threads)+rebind(" + lsKeys + ")+transform(" + q + " _hf)"
+	return "clear-query+enable-search+wait+hide-input+change-prompt(/ )+change-ghost(search threads)+rebind(" + lsKeys + ")+" +
+		cardUnscrolled + "+transform(COLOR=1 " + q + " _refresh)"
 }
 
 // EditMode is `wvr _mode KIND PANE...`: fzf's actions that open the edit
@@ -110,12 +111,13 @@ func (e *Env) EditDone(args []string) error {
 			}
 		}
 		e.PushStatus()
-		fmt.Println("clear-multi+reload-sync(" + q + " _rows)+" + back)
+		fmt.Println("clear-multi+" + back)
 		return nil
 	}
 	p, ok := e.paneOfThread(m[2])
 	if !ok {
-		fmt.Println(back + "+change-footer(" + CGrey + "that thread has gone" + COff + ")")
+		e.Mux().Say(4000, "weaver: that thread has gone")
+		fmt.Println(back)
 		return nil
 	}
 	switch m[1] {
@@ -139,7 +141,7 @@ func (e *Env) EditDone(args []string) error {
 		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		bestEffort(c.Start())
 	}
-	fmt.Println(back + "+reload-sync(" + q + " _rows)")
+	fmt.Println(back)
 	return nil
 }
 
