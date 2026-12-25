@@ -7,6 +7,10 @@ description: Use when running, writing or judging weaver's tests: which suite co
 
 ## The suites
 
+Changing one file: run `go test ./cmd/wvr` first, a thread's whole life by
+weaver's own commands on a Rex server (~12 s), and conformance; then the file's
+own tests by name, and everything once at the end.
+
 `test/run.sh` runs them all (~3 min): `go vet` + `go test ./...` (with the
 Go/design.md state contract), `test/conformance/run.py` (~1 s, no Rex: the
 hook engine's events in and state file out, as JSON cases any build of
@@ -26,6 +30,8 @@ own sockets and sessions (a real weaver session on the machine made a
 
 - `05-latency`'s idle async hook is measured against `wvr version` started
   in the same run (process start is most of it: ~2 ms idle, 10+ ms loaded).
+- `test/rex.sh`'s "Alt 1 twice at once" fails now and then on a busy machine,
+  and passes alone.
 - A check that reads the screen after a restart must wait for what it
   reads, not only for the process (a view captured before its new fzf drew,
   on a busy machine).

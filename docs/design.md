@@ -829,7 +829,8 @@ adopt (`wvr _popup adopt <pane>`: an agent row that is no thread is adopted from
 its pane into a thread's session, said in a message; anything else, the empty
 board included, opens the picker of conversations in the form's popup), `e`
 (`ctrl-e`) jump and open its review, `m` file it, or those marked, in a group (`wvr _mode move PANE...`, an edit in
-place as `r` is; why a read-only thread stays, as a message), `s` card or screen, `?` keys, `ctrl-r` reload, `q` and
+place as `r` is; why a read-only thread stays, as a message), `s` card or screen, `R` restart its agent, `t` tidy
+(`wvr _popup tidy`), `?` keys, `ctrl-r` reload, `q` and
 `esc` close. `space` marks an agent's row and moves down (`toggle+down`;
 `right-click` and fzf's shift-clicks mark the row clicked), fzf's `--multi`,
 whose marks `--id-nth 1` keeps across `reload-sync`; on any other row they do

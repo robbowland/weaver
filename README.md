@@ -199,8 +199,8 @@ together, following the agent's edits as it makes them.
 - `(` and `)` step through the branch commit by commit.
 - `e` on a line opens Neovim there, with your own config; quitting it brings
   the review back where you were.
-- `c` comments a line and `v` a range. When you're done, tell the agent to
-  read your review: it reads the comments with `tuicr review comments`.
+- `c` comments a line and `v` a range. Your next message to the agent carries
+  the comments it has not had yet.
 - `q` starts the review again, with any commits made since it opened.
 
 The [guide](docs/guide.md#review) says what it is compared against.

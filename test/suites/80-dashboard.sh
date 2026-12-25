@@ -1,8 +1,6 @@
 #!/bin/bash
 # The dashboard (wvr ls): rows and the resume card rendered at fixed widths
-# (golden), then the real thing in a floating pane, driven with its keys and
-# watched through fzf's own socket: the cursor never rests on a heading or a
-# gap, 1-9 jump, / searches, s shows the screen, reloads keep the selection.
+# (golden). Its keys are pressed in cmd/wvr's TestBoardKeys.
 . "$(dirname "$0")/../lib.sh"
 fresh
 

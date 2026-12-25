@@ -1,5 +1,6 @@
-// Package rex is weaver's sessions on Rex (Fleet), through Rex's own
-// command, rex: its API (rex api call) and its Lua (rex do).
+// Package rex is weaver's sessions on Rex (Fleet), over the control connection
+// of Rex's server (wire.go), else through its command, rex: its API (rex api
+// call) and its Lua (rex do).
 package rex
 
 import (
