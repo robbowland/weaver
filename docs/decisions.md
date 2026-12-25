@@ -124,6 +124,11 @@ can supersede an earlier one, and says so.
   `CLAUDE_JOB_DIR`, which Claude Code sets in its background sessions, looks
   past its own pane, so a nested `claude -p` costs what it did. One that no
   transcript names is still ignored.
+- 2026-12-25: A resumed thread stands as it did: its state, since when, and
+  whether you had looked. It used to come back idle and seen, so one restart
+  left the board with nothing to say of any thread, not which had finished
+  unread nor which it had cut off. A turn cut short is `interrupted`, a state
+  there already was, not `needs-you`: a restart you chose rings for nothing.
 
 ## Snapshots and reviews
 

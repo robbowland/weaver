@@ -3,7 +3,6 @@ package agent
 import (
 	"encoding/json"
 	"slices"
-	"strconv"
 
 	"github.com/robbowland/weaver/internal/jsonx"
 )
@@ -41,6 +40,7 @@ type Record struct {
 	DoingID         string      `json:"doing_id,omitempty"`
 	DoneIDs         string      `json:"done_ids,omitempty"`
 	EndReason       string      `json:"end_reason,omitempty"`
+	Stood           *Rest       `json:"stood,omitempty"` // once it has ended
 	Subagents       []Subagent  `json:"subagents"`
 	Tasks           []Task      `json:"tasks"`
 	Files           []string    `json:"files"`
@@ -74,12 +74,38 @@ func (r Record) For(sid string) Record {
 	return Record{Pane: r.Pane, Agent: r.Agent, Pid: r.Pid, ProcStart: r.ProcStart, Marker: r.Marker, MarkedRoot: r.MarkedRoot, Forks: r.Forks}
 }
 
+// Rest is how a session stood as it ended: its state, since when, and
+// whether you had seen it.
+type Rest struct {
+	State State       `json:"state"`
+	Since json.Number `json:"since"`
+	Seen  bool        `json:"seen"`
+}
+
+// atRest is how r stands with its process gone, for its conversation to come
+// back to: as it did, a turn under way interrupted then.
+func (r Record) atRest(now int64) Rest {
+	switch r.State {
+	case StateDone, StateIdle, StateInterrupted:
+		return Rest{r.State, r.Since, r.Seen}
+	case StateWorking, StateNeedsYou:
+		return Rest{StateInterrupted, numberOf(r.TS), true}
+	case StateEnded:
+		if r.Stood != nil {
+			return *r.Stood
+		}
+	case StateStarting:
+	}
+	return Rest{StateIdle, numberOf(now), true}
+}
+
 // Resumed is r as its conversation carries on in another process, from now:
 // what is the conversation's (its session, turns, title, where it works,
 // its tasks and files, those it goes on in in the background) kept, what was
-// its process's and pane's gone; idle, and seen.
+// its process's and pane's gone; standing as it did (atRest).
 func (r Record) Resumed(now int64) Record {
-	return Record{Agent: r.Agent, State: StateIdle, TS: now, Since: json.Number(strconv.FormatInt(now, 10)), Seen: true,
+	rest := r.atRest(now)
+	return Record{Agent: r.Agent, State: rest.State, TS: now, Since: rest.Since, Seen: rest.Seen,
 		SessionID: r.SessionID, Title: r.Title, Turn: r.Turn, PromptID: r.PromptID,
 		Transcript: r.Transcript, Cwd: r.Cwd, Root: r.Root, StartCwd: r.StartCwd, ProjectRoot: r.ProjectRoot,
 		File: r.File, Prompt: r.Prompt, LastMessage: r.LastMessage,

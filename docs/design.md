@@ -52,6 +52,7 @@ Readers must ignore fields they don't know and tolerate missing ones.
 | `doing`, `doing_id` | string | the command it runs now, from the async PreToolUse on Bash until that tool's PostToolUse (its `tool_use_id`), the turn's end or the agent stopping work; absent when none |
 | `done_ids` | string | the `tool_use_id`s of the last 8 tools that finished this turn, space-separated: an async PreToolUse landing after its PostToolUse sets nothing |
 | `end_reason` | string | after SessionEnd, its `reason` (`prompt_input_exit`, `clear`, `logout`, `other`, ...); absent before |
+| `stood` | {state, since, seen} | after SessionEnd, how it stood till then, which a resume comes back to: a turn under way as `interrupted`, since its last event; absent before |
 | `forks` | [record] | the sessions its conversation goes on in after you moved it to the background: Claude Code's daemon runs each, and this agent's transcript names it (`continued-in`) as its SessionStart (`source` `fork`) comes. That finds its agent, among the state files of every weaver session: its hooks have the environment of the pane that started the daemon, which may be another thread's or have gone. Each is a record of these fields, with a state and a bell of its own, but for what is its thread's: its `pane`, `files`, `marker` and `marked_root` are empty. It starts as the conversation stood, with the turn under way, which Claude Code goes on with there; that leaves the agent idle. Its SessionEnd removes it; resumed (`source` `resume`, with the `CLAUDE_JOB_DIR` Claude Code sets in its background sessions), it is there again, idle. Its later events change only the agent's `root` and `files`; absent when none |
 
 ## Threads
@@ -361,7 +362,7 @@ own pane, resuming its conversation, for an updated harness to take over
 weaver's session, the weaver session). A thread whose state is `working` or `needs-you`,
 or that has background work, is left unless `--force`, as is one weaver finds no row for (Rex not
 answering), and one whose agent has not said its session id cannot be. For each: its record (`pane` cleared), its state as a restored
-thread's carries on (`writeResume`: idle, seen, without its process's
+thread's carries on (`writeResume`: standing as it did, without its process's
 fields) and `resume` (its session id) go to `new/<skey>_<token>/`, then
 `Respawn` starts `wvr _agent TOKEN` in DIR in the pane's place, ending
 the agent, which takes them as a restored thread's pane
@@ -614,13 +615,13 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   the worktree tools, so an agent that entered a worktree resumes there.) `thread.json` (its record with
   `cmd` for now's agent command and its number when free, else the lowest
   free), `state.json` (its state as a resumed agent starts it,
-  `agent.Record.Resumed`: the conversation's fields, idle and seen) and `resume` (the session id) in place of `task`. The
+  `agent.Record.Resumed`: the conversation's fields, its `state`, `since` and `seen` as they were (`stood`, once it has ended), a turn cut short `interrupted`) and `resume` (the session id) in place of `task`. The
   agent's pane takes the record and the state for its pane id (one
   restarted in its pane keeps its panel bound), then resumes the saved conversation by ID (no conversation known: the agent
   afresh, never `--continue`, which would guess another's); the panel binds as for a new thread. A
   conversation Claude Code runs elsewhere is refused, not resumed beside it. The state
-  carries on: the first hook (SessionStart, source `resume`) keeps its turns,
-  title and last reply.
+  carries on: the first hook (SessionStart, source `resume`) keeps those, its
+  turns, title and last reply.
   A record whose directory is gone stays lost.
 - **The weaver session:** as it starts, its home (`wvr home`, behind the
   board as `wvr _boot`) runs `GC`, then resumes every thread lost by a

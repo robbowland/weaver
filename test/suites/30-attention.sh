@@ -112,7 +112,7 @@ ok "compaction mid-turn: still working" "$(st 1 state)|$(st 1 prompt)" "working|
 hookj 1 "$(j PostToolUse "$read_input")" --async
 ok "...and the next tool call changes nothing" "$(st 1 state)" "working"
 hookj 1 "$(j SessionStart ',"source":"resume"')" >/dev/null
-ok "resume: idle" "$(st 1 state)" "idle"
+ok "resume, its turn cut short: interrupted" "$(st 1 state)" "interrupted"
 turn=$(st 1 turn)
 hookj 1 '{"hook_event_name":"SessionStart","source":"clear","cwd":"'"$T/repo-wt-b"'","session_id":"sid-1b"}' >/dev/null
 ok "clear (a new session): idle, turns start over" "$(st 1 state)|$(st 1 turn)|$([ "$turn" -gt 0 ] && echo had)" "idle|0|had"

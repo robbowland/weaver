@@ -61,6 +61,11 @@ const lateWindow = 10
 // why it ended, since and seen, its last reply, prompt, file, title, turn's
 // prompt_id and transcript.
 func Transition(old Record, ev Event) Change {
+	if ev.Name == "SessionStart" && ev.Source == "resume" {
+		// It comes back standing as it did, with no bell and no new age.
+		rest := old.atRest(ev.Now)
+		old.State, old.Since, old.Seen = rest.State, rest.Since, rest.Seen
+	}
 	n := old
 	if n.State == "" {
 		n.State = StateWorking
@@ -71,12 +76,12 @@ func Transition(old Record, ev Event) Change {
 		// the background (a copy of one has no state yet): the turn under
 		// way carries on as it was.
 		if ev.Source == "compact" || ev.Source == "fork" {
-			n.State = old.State
-			if n.State == "" {
-				n.State = StateIdle
-			}
-		} else {
-			n.State, n.Background, n.BackgroundTasks = StateIdle, 0, ""
+			n.State = cmp.Or(old.State, StateIdle)
+			break
+		}
+		n.Background, n.BackgroundTasks = 0, ""
+		if ev.Source != "resume" {
+			n.State = StateIdle
 		}
 	case "UserPromptSubmit":
 		n.State, n.Background, n.BackgroundTasks = StateWorking, 0, ""
@@ -201,7 +206,11 @@ func Transition(old Record, ev Event) Change {
 			n.State = StateWorking
 		}
 	case "SessionEnd":
-		n.State, n.Background, n.BackgroundTasks = StateEnded, 0, ""
+		rest := old.atRest(ev.Now)
+		n.State, n.Stood, n.Background, n.BackgroundTasks = StateEnded, &rest, 0, ""
+	}
+	if n.State != StateEnded {
+		n.Stood = nil
 	}
 	// A turn's commands end with it, or with the agent's work.
 	if ev.Name == "UserPromptSubmit" || ev.Name == "SessionStart" && ev.Source != "compact" {

@@ -1,5 +1,5 @@
 {
- "about": "a compaction carries on as it was; a resume is idle; a clear is a new session, its turns from 0; a task notification is no prompt of yours; your prompt is a turn, with the session's title",
+ "about": "a compaction carries on as it was; a resume stands as it did, its turn interrupted; a clear is a new session, its turns from 0; a task notification is no prompt of yours; your prompt is a turn, with the session's title",
  "steps": [
   {
    "event": {
@@ -37,7 +37,7 @@
     "source": "resume"
    },
    "expect": {
-    "state": "idle",
+    "state": "interrupted",
     "turn": 1
    }
   },

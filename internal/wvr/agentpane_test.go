@@ -176,8 +176,8 @@ func TestEnterResumesTheExitedAgent(t *testing.T) {
 		t.Fatalf("did not reach its agent: %v", err)
 	}
 	st, err := store.ReadState(e.StateFile("5"))
-	if err != nil || st.Pid != "" || st.State != agent.StateIdle || st.SessionID != "conv" || st.Turn != 3 || st.Pane != 5 || len(st.Forks) != 1 {
-		t.Errorf("its state as it starts: %+v %v; want no pid, idle, its conversation's and the one it has in the background, in pane 5", st, err)
+	if err != nil || st.Pid != "" || st.State != agent.StateInterrupted || st.SessionID != "conv" || st.Turn != 3 || st.Pane != 5 || len(st.Forks) != 1 {
+		t.Errorf("its state as it starts: %+v %v; want no pid, its turn interrupted, its conversation's and the one it has in the background, in pane 5", st, err)
 	}
 }
 

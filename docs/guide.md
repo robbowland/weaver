@@ -517,7 +517,8 @@ Each agent is in one of these states:
 - **needs you**: a permission dialog, a question, an MCP prompt or an API
   error. It stays until you answer;
 - **done**: finished. It counts as unread until you look at the agent;
-- **interrupted**: you pressed Esc, or rejected a dialog;
+- **interrupted**: you pressed Esc, rejected a dialog, or restarted it (or Rex)
+  mid-turn;
 - **idle**: waiting for your next prompt.
 
 In Claude Code, compaction, `/clear` and resuming keep the right state. A conversation you

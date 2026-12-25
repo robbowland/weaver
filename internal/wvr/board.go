@@ -1212,8 +1212,6 @@ func rowFact(a session.Row, now int64) string {
 		}
 		// Nothing it runs or edits yet: the model at work.
 		return "thinking"
-	case a.State == agent.StateDone:
-		return a.Last
 	case a.State == agent.StateInterrupted:
 		return string(agent.StateInterrupted)
 	case a.NotReporting(now):
@@ -1227,8 +1225,7 @@ func rowFact(a session.Row, now int64) string {
 	case a.Turn == 0:
 		return "no prompt yet"
 	}
-	// Idle, or ended: quiet, the idle cell.
-	return ""
+	return a.Last
 }
 
 // rowSignals is a live row's fact (rowFact) with what matters beyond its
