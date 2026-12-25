@@ -77,8 +77,7 @@ func (e *Env) EditMode(args []string) error {
 	open += " › )"
 	switch kind {
 	case editRename:
-		name, _ := e.shownName(p)
-		fmt.Println(open + "+change-ghost(empty: its agent's title)+transform(" + q + " _hf)+change-query:" + oneline.Line(name))
+		fmt.Println(open + "+change-ghost(empty: its agent's title)+transform(" + q + " _hf)+change-query:" + e.shownName(p))
 	case editHold:
 		// Its footer says, while you type, if holding stops a turn.
 		fmt.Println(open + "+clear-query+change-ghost(what's next, for when you come back)+transform(" + q + " _hf)")
@@ -128,7 +127,7 @@ func (e *Env) EditDone(args []string) error {
 	case editRename:
 		// The name it shows already (its agent's title, say) stays its
 		// agent's: only a new one is yours.
-		if cur, _ := e.shownName(p); text != cur {
+		if text != e.shownName(p) {
 			bestEffort(e.retitle(p, text))
 		}
 	case editHold:
@@ -164,21 +163,9 @@ func (e *Env) Hold(args []string) error {
 }
 
 func (e *Env) hold(args []string) error {
-	if err := e.toWeaverSession(); err != nil {
-		return err
-	}
-	p, args, err := e.leadingPane(args)
+	p, _, args, err := e.threadArg("hold [pane-id] [note]", args)
 	if err != nil {
 		return err
-	}
-	if p == "" && e.MyPane != "" {
-		p = e.agentOf(e.MyPane)
-	}
-	if p == "" {
-		return errors.New("usage: wvr hold [pane-id] [note]")
-	}
-	if !files.Exists(e.ThreadFile(p)) {
-		return e.notThread(p)
 	}
 	panes, ok := e.Panes()
 	if !ok {

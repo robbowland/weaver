@@ -115,6 +115,31 @@ func (e *Env) leadingPane(args []string) (mux.PaneID, []string, error) {
 	return "", args, nil
 }
 
+// threadArg reads the arguments of a command on one thread, `[PANE]
+// [WORDS...]` as usage says: its agent's pane, PANE's or else the one this
+// pane belongs to (the agent's, or its review panel's), in weaver's session;
+// its record; and the words.
+func (e *Env) threadArg(usage string, args []string) (mux.PaneID, store.Thread, []string, error) {
+	if err := e.toWeaverSession(); err != nil {
+		return "", store.Thread{}, nil, err
+	}
+	p, words, err := e.leadingPane(args)
+	if err != nil {
+		return "", store.Thread{}, nil, err
+	}
+	if p == "" && e.MyPane != "" {
+		p = e.agentOf(e.MyPane)
+	}
+	if p == "" {
+		return "", store.Thread{}, nil, errors.New("no agent runs here: wvr " + usage)
+	}
+	th, err := store.ReadThread(e.ThreadFile(p))
+	if err != nil {
+		return "", store.Thread{}, nil, e.notThread(p)
+	}
+	return p, th, words, nil
+}
+
 // sidPrefix is the fewest characters of a session id that name it.
 const sidPrefix = 4
 

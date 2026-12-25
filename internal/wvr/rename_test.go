@@ -53,7 +53,7 @@ func TestRenameBranch(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, err := e.renameBranch("5", "fix-login-redirect")
+			_, err := e.renameBranch("5", th, "fix-login-redirect")
 
 			got := ""
 			if err != nil {

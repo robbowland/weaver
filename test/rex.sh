@@ -339,8 +339,8 @@ R send -s "$SID" -b "$PK" $'\033[<0;'"$at"$'M\033[<0;'"$at"m
 waitfor '[ "$(windows "$T")" = "01 Greeting · repo/main/2" ]' 50
 ok "rename window: a click on its RENAME takes the name" "$(windows "$T")" "01 Greeting · repo/main/2"
 k=$(REX_SESSION=$SID wvr move reviews 2>&1)
-ok "move where no agent runs: says to run it in one, not its usage" \
-	"$k" "weaver: wvr move files the thread of the agent it runs in, or pane-id's: run it there"
+ok "move where no agent runs: says so, not only its usage" \
+	"$k" "weaver: no agent runs here: wvr move [pane-id] group|reviews|project"
 # Rex's labels are anyone's (Claude Code's agents rename their sessions:
 # Rex's SessionStart hook asks every agent to, a helper in a window of the
 # thread's session included): weaver finds the thread by id, and names its

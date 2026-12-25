@@ -19,26 +19,13 @@ import (
 // title its agent gives it; asked for when not given. An empty name gives
 // the agent's title back.
 func (e *Env) Rename(args []string) error {
-	if err := e.toWeaverSession(); err != nil {
-		return err
-	}
-	p, args, err := e.leadingPane(args)
+	p, _, args, err := e.threadArg("rename [pane-id] [name]", args)
 	if err != nil {
 		return err
 	}
-	if p == "" && e.MyPane != "" {
-		p = e.agentOf(e.MyPane)
-	}
-	if p == "" {
-		return errors.New("usage: wvr rename [pane-id] [name]")
-	}
-	cur, ok := e.shownName(p)
-	if !ok {
-		return e.notThread(p)
-	}
 	name := strings.Join(args, " ")
 	if len(args) == 0 {
-		n, ok := e.ask(formLabel("RENAME"), "name", cur, "its agent's title", nameAbout+"its agent's title", "RENAME", "CANCEL")
+		n, ok := e.ask(formLabel("RENAME"), "name", e.shownName(p), "its agent's title", nameAbout+"its agent's title", "RENAME", "CANCEL")
 		if !ok {
 			return cli.ErrCancelled
 		}
@@ -54,29 +41,21 @@ func (e *Env) Rename(args []string) error {
 // (store.Thread.NewTopic). No pane argument: a title may start with a
 // number.
 func (e *Env) AgentTitle(args []string) error {
-	if err := e.toWeaverSession(); err != nil {
-		return err
-	}
-	var p mux.PaneID
-	if e.MyPane != "" {
-		p = e.agentOf(e.MyPane)
-	}
+	const usage = "title [--new-topic] title (in a thread's agent)"
 	newTopic := len(args) > 0 && args[0] == "--new-topic"
 	if newTopic {
 		args = args[1:]
 	}
 	title := oneline.Line(strings.TrimSpace(strings.Join(args, " ")))
 	if title == "" {
-		return errors.New("usage: wvr title [--new-topic] title (in a thread's agent)")
+		return errors.New("usage: wvr " + usage)
 	}
-	if p == "" {
-		return errors.New("wvr title names the thread of the agent it runs in: run it there")
-	}
-	if _, err := store.ReadThread(e.ThreadFile(p)); err != nil {
-		return e.notThread(p)
+	p, _, _, err := e.threadArg(usage, nil)
+	if err != nil {
+		return err
 	}
 	yours := ""
-	err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
+	err = store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
 		switch {
 		case newTopic:
 			th.NewTopic(title)
@@ -100,25 +79,16 @@ func (e *Env) AgentTitle(args []string) error {
 // the agent in PANE (else the one this pane belongs to) renamed NAME
 // (renameBranch), then the windows relabelled and the boards reloaded.
 func (e *Env) RenameBranch(args []string) error {
-	if err := e.toWeaverSession(); err != nil {
+	const usage = "branch [pane-id] name"
+	p, th, words, err := e.threadArg(usage, args)
+	if err != nil {
 		return err
 	}
-	var p mux.PaneID
-	switch {
-	case len(args) == 2:
-		q, ok := e.paneArg(args[0])
-		if !ok {
-			return errNoPane(args[0])
-		}
-		p = q
-	case len(args) == 1 && e.MyPane != "":
-		p = e.agentOf(e.MyPane)
+	if len(words) != 1 {
+		return errors.New("usage: wvr " + usage)
 	}
-	if p == "" {
-		return errors.New("usage: wvr branch [pane-id] name")
-	}
-	name := args[len(args)-1]
-	old, err := e.renameBranch(p, name)
+	name := words[0]
+	old, err := e.renameBranch(p, th, name)
 	if err != nil {
 		return err
 	}
@@ -127,16 +97,12 @@ func (e *Env) RenameBranch(args []string) error {
 	return nil
 }
 
-// renameBranch renames the branch the thread whose agent is pane p is on to
-// name, in git and in its record, which the board and its close card go by:
-// the name it had. Its worktree keeps its directory, which
-// its agent works in. Refused once the remote has the branch: a pull
-// request on it keeps the old name.
-func (e *Env) renameBranch(p mux.PaneID, name string) (string, error) {
-	th, err := store.ReadThread(e.ThreadFile(p))
-	if err != nil {
-		return "", e.notThread(p)
-	}
+// renameBranch renames the branch that th, the thread whose agent is pane p, is
+// on to name, in git and in its record, which the board and its close card go
+// by: the name it had. Its worktree keeps its directory, which its agent works
+// in. Refused once the remote has the branch: a pull request on it keeps the old
+// name.
+func (e *Env) renameBranch(p mux.PaneID, th store.Thread, name string) (string, error) {
 	old := branchOf(th)
 	if rm := git.PreferredRemote(th.Repo); rm != "" && git.HasRemoteBranch(th.Repo, rm, old) {
 		return "", fmt.Errorf("%s is on %s already: a pull request on it would keep the old name", old, rm)
@@ -144,7 +110,7 @@ func (e *Env) renameBranch(p mux.PaneID, name string) (string, error) {
 	if out, err := exec.Command("git", "-C", th.Worktree, "branch", "-m", old, name).CombinedOutput(); err != nil {
 		return "", errors.New(strings.TrimSpace(string(out)))
 	}
-	err = store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
+	err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
 		if th.Name == th.Branch {
 			th.Name = name
 		}
@@ -176,14 +142,11 @@ func (e *Env) notThread(p mux.PaneID) error {
 }
 
 // shownName is what the board calls the thread of the agent in pane p now
-// (store.Thread.Shown); false when the agent is no thread.
-func (e *Env) shownName(p mux.PaneID) (string, bool) {
-	th, err := store.ReadThread(e.ThreadFile(p))
-	if err != nil {
-		return "", false
-	}
+// (store.Thread.Shown).
+func (e *Env) shownName(p mux.PaneID) string {
+	th, _ := store.ReadThread(e.ThreadFile(p))
 	st, _ := store.ReadState(e.StateFile(p))
-	return oneline.Line(th.Shown(st.Title)), true
+	return oneline.Line(th.Shown(st.Title))
 }
 
 // retitle sets the title of the thread whose agent is pane p ("" for none:

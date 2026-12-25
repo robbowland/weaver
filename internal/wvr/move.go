@@ -21,22 +21,14 @@ const toProject = "project"
 // heading of that name, REVIEWS, or its project. Only where it is listed
 // changes: it works as before.
 func (e *Env) Move(args []string) error {
-	if err := e.toWeaverSession(); err != nil {
-		return err
-	}
-	p, args, err := e.leadingPane(args)
+	const usage = "move [pane-id] group|reviews|project"
+	p, _, args, err := e.threadArg(usage, args)
 	if err != nil {
 		return err
 	}
-	if p == "" && e.MyPane != "" {
-		p = e.agentOf(e.MyPane)
-	}
 	to := strings.Join(args, " ")
 	if strings.TrimSpace(to) == "" {
-		return errors.New("usage: wvr move [pane-id] group|reviews|project")
-	}
-	if p == "" {
-		return errors.New("wvr move files the thread of the agent it runs in, or pane-id's: run it there")
+		return errors.New("usage: wvr " + usage)
 	}
 	group, err := e.moveThread(p, to)
 	if err != nil {
@@ -52,9 +44,6 @@ func (e *Env) Move(args []string) error {
 // read-only thread in no other group stays under REVIEWS
 // (store.Thread.Filed).
 func (e *Env) moveThread(p mux.PaneID, to string) (string, error) {
-	if _, err := store.ReadThread(e.ThreadFile(p)); err != nil {
-		return "", e.notThread(p)
-	}
 	group := oneline.Line(strings.TrimSpace(to))
 	switch strings.ToLower(group) {
 	case toProject:
