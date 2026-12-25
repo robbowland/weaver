@@ -559,7 +559,7 @@ func (e *Env) Forget(f, pid string) {
 		return
 	}
 	defer release()
-	if Peek(f).Pid != pid {
+	if st, _ := store.ReadState(f); string(st.Pid) != pid {
 		return
 	}
 	removePaneFiles(b)

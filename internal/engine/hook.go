@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -86,11 +85,11 @@ func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane
 		return 0, Notes{}
 	}
 	h.sf = e.StateFile(pane)
-	pk := session.Peek(h.sf)
+	was, _ := store.ReadState(h.sf)
 	// Another process than this pane's agent: its conversation going on in
 	// the background (a fork) is its thread's, whatever became of the agent,
 	// and while it is started again (its state naming none yet).
-	if h.Agent == agent.Claude && me != "" && me != pk.Pid {
+	if h.Agent == agent.Claude && me != "" && me != string(was.Pid) {
 		if sf, ok := forkedFrom(e, h.sf, ev); ok {
 			return h.fork(e, sf, ev, me)
 		}
@@ -98,14 +97,15 @@ func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane
 	if pane == "" || e.Session == "" {
 		return 0, Notes{}
 	}
-	runs := func(pid, start string) bool {
-		return pid != "" && (me == pid || process.StillRuns(pid, start, nil))
+	runs := func(r agent.Record) bool {
+		pid := string(r.Pid)
+		return pid != "" && (me == pid || process.StillRuns(pid, r.ProcStart, nil))
 	}
-	if !runs(pk.Pid, pk.Start) { // the pane's agent has gone, or none has reported yet
+	if !runs(was) { // the pane's agent has gone, or none has reported yet
 		loseHusk(e, pane)
-		pk = session.Peek(h.sf)
+		was, _ = store.ReadState(h.sf)
 	}
-	if mode == "async" && !hooks.AsyncGate(ev, pk.State) {
+	if mode == "async" && !hooks.AsyncGate(ev, was.State) {
 		return 0, Notes{}
 	}
 	release := store.Lock(h.sf)
@@ -119,7 +119,7 @@ func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane
 	}
 	// A session nested in the agent (claude -p, an SDK script) inherits its
 	// pane: while the pane's own agent runs, its events are not ours.
-	if me != "" && me != string(old.Pid) && old.State != agent.StateEnded && runs(string(old.Pid), old.ProcStart) {
+	if me != "" && me != string(old.Pid) && old.State != agent.StateEnded && runs(old) {
 		release()
 		return 0, Notes{}
 	}
@@ -236,8 +236,6 @@ func knownPid(pid string) string {
 	return ""
 }
 
-var reProcStart = regexp.MustCompile(`"procStart":"([^"]*)"`)
-
 // run is the state machine, from the parse on.
 func (h *hk) run(e *session.Env, me string) {
 	// A new agent session in this pane (not a resume or compaction) starts
@@ -251,22 +249,8 @@ func (h *hk) run(e *session.Env, me string) {
 		h.Pid = knownPid(h.oPid())
 	}
 	h.ProcStart = h.Old.ProcStart
-	if h.Pid != "" && (h.Pid != h.oPid() || h.ProcStart == "") {
-		h.ProcStart = ""
-		if h.Agent == agent.Claude {
-			if l, err := files.FirstLine(e.ClaudeDir + "/sessions/" + h.Pid + ".json"); err == nil {
-				if m := reProcStart.FindStringSubmatch(l); m != nil {
-					h.ProcStart = m[1]
-				}
-			}
-		}
-		// Not Claude Code (or before it writes its session file): the
-		// kernel's, once.
-		if h.ProcStart == "" && h.Pid != h.oPid() {
-			if n, ok := cli.Atoi(h.Pid); ok {
-				h.ProcStart = strings.TrimRight(process.Starts([]int{n})[n], " ")
-			}
-		}
+	if n, ok := cli.Atoi(h.Pid); ok && (h.Pid != h.oPid() || h.ProcStart == "") {
+		h.ProcStart = process.Starts([]int{n})[n]
 	}
 	// A subagent reports its own cwd: only the main agent's is tracked.
 	// Every event's cwd is where the agent is now: CwdChanged's new_cwd is

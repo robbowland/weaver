@@ -3,6 +3,7 @@ package wvr
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -151,9 +152,6 @@ func mouseHelp() string {
 		helpRow("wheel", "scroll (a pane: back through it)", "")
 }
 
-var reRoot = regexp.MustCompile(`"root":"([^"]*)"`)
-var reWorktree = regexp.MustCompile(`"worktree":"([^"]*)"`)
-
 // Preview is `wvr _preview PANE TITLE ID`.
 func (e *Env) Preview(args []string) string {
 	for len(args) < 3 {
@@ -210,63 +208,30 @@ func (e *Env) Preview(args []string) string {
 	if pane == "" {
 		return ""
 	}
-	sf := e.StateFile(p)
-	re := reRoot
-	if !files.Exists(sf) {
-		// A thread whose agent has not reported yet: its record.
-		sf, re = e.ThreadFile(p), reWorktree
-		if !files.Exists(sf) {
-			return ""
-		}
+	t, terr := store.ReadThread(e.ThreadFile(p))
+	s, err := store.ReadState(e.StateFile(p))
+	if errors.Is(err, os.ErrNotExist) && terr == nil {
+		// Its agent has not reported: the thread as it starts.
+		s, err = agent.Record{State: agent.StateStarting, Since: json.Number(strconv.FormatInt(t.Created, 10)), Prompt: t.Task, Root: t.Worktree}, nil
+	}
+	if err != nil {
+		return ""
 	}
 	out := ""
 	if title != "" {
 		out = titleLine(title)
 	}
 	// The work item its thread started from.
-	from := ""
-	t, terr := store.ReadThread(e.ThreadFile(p))
-	if terr == nil {
-		from = itemLine(t)
-	}
-	s, err := store.ReadState(sf)
-	if sf == e.ThreadFile(p) {
-		// Its agent has not reported: the thread as it starts.
-		if terr != nil {
-			return out
-		}
-		s = agent.Record{State: agent.StateStarting, Since: json.Number(strconv.FormatInt(t.Created, 10)), Prompt: t.Task}
-	} else if err != nil {
-		return out
-	}
+	from := itemLine(t)
 	// Its state as its row on the board says it (refined, starting or not
 	// reporting, exited), else as its record does: a look at the fleet,
 	// taken while git reads its worktree.
-	type rowOf struct {
-		r  session.Row
-		ok bool
-	}
-	row := make(chan rowOf, 1)
+	rows := make(chan []session.Row, 1)
 	go func() {
-		r, _, ok := e.RowOf(p)
-		row <- rowOf{r, ok}
+		rs, _ := e.AgentRows()
+		rows <- rs
 	}()
-	l, _ := files.FirstLine(sf)
-	root := ""
-	if m := re.FindStringSubmatch(l); m != nil {
-		root = m[1]
-	}
-	// Other agents in the same worktree.
-	shared := 0
-	for _, f := range e.SessionFiles("json") {
-		if f == sf {
-			continue
-		}
-		l, _ := files.FirstLine(f)
-		if m := reRoot.FindStringSubmatch(l); m != nil && m[1] == root {
-			shared++
-		}
-	}
+	root := s.Root
 	// The worktree in one line: branch, ahead/behind, changes.
 	head, ab, changed, nw := "", "", 0, 0
 	if st, err := os.Stat(root); root != "" && err == nil && st.IsDir() {
@@ -294,10 +259,13 @@ func (e *Env) Preview(args []string) string {
 	if terr == nil {
 		notes = len(tuicr.ThreadUnread(e.StateDir, t, root))
 	}
-	got := <-row
-	r := got.r
-	if !got.ok {
-		r = rowOfRecord(s)
+	r, shared := rowOfRecord(s), 0
+	for _, a := range <-rows {
+		if a.Pane == p {
+			r = a
+		} else if a.Root == root { // another agent in the same worktree
+			shared++
+		}
 	}
 	// Its pull request, as the home board's tender last read it (notePRs).
 	pr := e.readPRs()[string(p)]

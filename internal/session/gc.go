@@ -30,15 +30,15 @@ func (e *Env) GC() {
 func (e *Env) gcAgents() {
 	now := time.Now().Unix()
 	for _, f := range paneFiles(e.StateDir, "json") {
-		pk := Peek(f)
-		if pk.Pid == "" || !process.StillRuns(pk.Pid, pk.Start, nil) {
+		st, _ := store.ReadState(f)
+		if st.Pid == "" || !process.StillRuns(string(st.Pid), st.ProcStart, nil) {
 			e.Retire(f)
 			continue
 		}
 		// It said it ended and runs on: a closed thread's agent, or one
 		// between two conversations.
-		if pk.State == agent.StateEnded && now-pk.TS > 3600 && !hasThread(f) {
-			e.Forget(f, pk.Pid)
+		if st.State == agent.StateEnded && now-st.TS > 3600 && !hasThread(f) {
+			e.Forget(f, string(st.Pid))
 		}
 	}
 	for _, f := range paneFiles(e.StateDir, "panel") {
