@@ -211,7 +211,8 @@ func (m *formBox) typeText(s string) {
 }
 
 // The form's text box: enter starts the thread, shift+enter starts it in
-// the background, and alt+enter is a new line, as an agent's prompt has it. A form with nothing to do says so and stays.
+// the background, and alt+enter is a new line, as an agent's prompt has it, or
+// a click on its hint. A form with nothing to do says so and stays.
 func TestFormTask(t *testing.T) {
 	fm := &form{Agent: agent.Claude, Where: WhereHere, Here: t.TempDir()}
 	t.Setenv("WEAVER_CLAUDE", "/usr/bin/true")
@@ -224,8 +225,15 @@ func TestFormTask(t *testing.T) {
 	m.typeText("one")
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m.typeText("two")
-	if m.end != formOpen || m.errs != "" || m.text() != "one\ntwo" {
-		t.Fatalf("after alt+enter: ended %v, says %q, task %q; want it open with two lines", m.end, m.errs, m.text())
+	for x, screen := 0, m.layout(); x < m.w; x++ {
+		if h, ok := hintAt(m.hints(), formGap, x-screen.left+1); ok && h.what == "NEW LINE" {
+			m.Update(tea.MouseClickMsg{X: x, Y: screen.footer, Button: tea.MouseLeft})
+			break
+		}
+	}
+	m.typeText("three")
+	if m.end != formOpen || m.errs != "" || m.text() != "one\ntwo\nthree" {
+		t.Fatalf("after alt+enter, then its hint clicked: ended %v, says %q, task %q; want it open with three lines", m.end, m.errs, m.text())
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift})
 	if m.end != formStartedBehind {

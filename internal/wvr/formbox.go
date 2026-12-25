@@ -324,8 +324,13 @@ func (m *formBox) click(x, y int) tea.Cmd {
 	switch id := screen.rowAt[y]; {
 	case y == screen.footer:
 		if h, ok := hintAt(m.hints(), formGap, x-screen.left+1); ok {
-			cmd, _ := m.press(h.key)
-			return cmd
+			if cmd, ok := m.press(h.key); ok {
+				return cmd
+			}
+			// The one hint that types: a new line.
+			m.focus(inTask)
+			m.task.InsertString("\n")
+			return m.typed()
 		}
 	case id > 0:
 		m.focus(id - 1)
