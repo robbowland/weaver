@@ -18,25 +18,20 @@ import (
 	"github.com/robbowland/weaver/internal/store"
 )
 
-// A thread closed before its review panel is recorded as bound: its panel
-// is the pane in the agent's window started for that agent.
-func TestThreadPanelByToken(t *testing.T) {
+// An agent's review panel is the pane weaver started as its panel, while
+// that runs.
+func TestPanelOf(t *testing.T) {
 	panes := []mux.Pane{
-		{ID: "4", Window: "2", Cmd: "/bin/weaver _panel 6"},
-		{ID: "5", Window: "3", Cmd: "/bin/weaver _panel 6"},
-		{ID: "6", Window: "3", Cmd: "/bin/weaver _agent 456 claude"},
-		{ID: "7", Window: "3", Cmd: "fish"},
+		{ID: "3", Cmd: "/bin/weaver _panel 6", Exited: true},
+		{ID: "4", Cmd: "/bin/weaver _panel 60"},
+		{ID: "5", Cmd: "/bin/weaver _panel 6"},
+		{ID: "6", Cmd: "/bin/weaver _agent 456"},
+		{ID: "7", Cmd: "fish"},
 	}
-	if rp, tok := threadPanel(panes, panes[2]); rp != "5" || tok != "456" {
-		t.Errorf("got %q %q, want 5 456", rp, tok)
-	}
-	// Another agent's panel is not its own, nor is any pane of an agent
-	// weaver did not start.
-	if rp, _ := threadPanel(panes, mux.Pane{ID: "8", Window: "3", Cmd: "/bin/weaver _agent 123 claude"}); rp != "" {
-		t.Errorf("another agent's panel: got %q", rp)
-	}
-	if rp, _ := threadPanel(panes, mux.Pane{ID: "9", Window: "3", Cmd: "claude"}); rp != "" {
-		t.Errorf("not a thread's agent: got %q", rp)
+	for agent, want := range map[mux.PaneID]mux.PaneID{"6": "5", "60": "4", "7": ""} {
+		if got := panelOf(panes, agent).ID; got != want {
+			t.Errorf("pane %s: panel %q, want %q", agent, got, want)
+		}
 	}
 }
 
@@ -105,45 +100,6 @@ func TestThreadNum(t *testing.T) {
 	}
 	if p, ok := e.paneOfThread("1"); !ok || p != "1" {
 		t.Errorf("this session's thread 1: pane %q, %v", p, ok)
-	}
-}
-
-// A thread's review panel bound with a pid Rex did not say (0) is recorded
-// by its pane alone, and never over the record that the panel made of
-// itself as it started (it may start first); a known pid is recorded.
-func TestBindPanelUnknownPid(t *testing.T) {
-	e := &Env{&session.Env{StateDir: t.TempDir(), SKey: "rex-w"}}
-	nf := e.PaneFile("5", "panel")
-	read := func() string {
-		t.Helper()
-		b, err := os.ReadFile(nf)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
-	e.bindPanel("5", "6", 0)
-	if got := read(); got != "6\n\n" {
-		t.Errorf("unknown pid, no record: %q, want the pane alone", got)
-	}
-	own := "6\n" + strconv.Itoa(os.Getpid()) + "\n"
-	if err := os.WriteFile(nf, []byte(own), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	e.bindPanel("5", "6", 0)
-	if got := read(); got != own {
-		t.Errorf("unknown pid over the panel's own record: %q, want %q", got, own)
-	}
-	if err := os.WriteFile(nf, []byte("3\n4242\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	e.bindPanel("5", "6", 1)
-	if got := read(); got != "6\n\n" {
-		t.Errorf("unknown pid over another pane's record: %q, want the pane alone", got)
-	}
-	e.bindPanel("5", "6", 4321)
-	if got := read(); got != "6\n4321\n" {
-		t.Errorf("known pid: %q", got)
 	}
 }
 
@@ -270,14 +226,18 @@ func TestShownFirstLine(t *testing.T) {
 	if err := e.New([]string{"--here", "--no-focus", "Say hello to the team\nthen write down what each of them said"}); err != nil {
 		t.Fatal(err)
 	}
-	// Its agent's pane, the one its review panel is bound to, takes its
-	// record as the agent's start would.
-	panels, _ := filepath.Glob(e.StateDir + "/" + e.SKey + "_*.panel")
+	// Its agent's pane takes its record as the agent's start would.
 	recs := e.openingRecords()
-	if len(panels) != 1 || len(recs) != 1 {
-		t.Fatalf("panels %v, records %v: want one each", panels, recs)
+	var agentPane mux.PaneID
+	panes, _ := e.Panes()
+	for _, p := range panes {
+		if what, _ := startedAs(p.Cmd); what == "_agent" {
+			agentPane = p.ID
+		}
 	}
-	agentPane := mux.PaneID(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(panels[0]), e.SKey+"_"), ".panel"))
+	if panelOf(panes, agentPane).ID == "" || len(recs) != 1 {
+		t.Fatalf("panes %v, records %v: want its agent's with a review panel, and one", panes, recs)
+	}
 	th, err := store.ReadThread(recs[0])
 	if err != nil {
 		t.Fatal(err)

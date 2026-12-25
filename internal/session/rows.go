@@ -665,8 +665,8 @@ func (e *Env) finishHold(f string) error {
 
 // removePaneFiles removes the files weaver keeps for the agent in a pane,
 // b their path without extension (<skey>_<pane>): its state, thread record,
-// review panel binding, and the locks of the state, the record, the
-// panel's opening and the agent's ending.
+// and the locks of the state, the record, the panel's opening and the
+// agent's ending; and .panel, an older weaver's.
 func removePaneFiles(b string) {
 	for _, x := range []string{".json", ".panel", ".thread", ".json.lock", ".thread.lock", ".opening.lock", ".ending.lock"} {
 		os.Remove(b + x)

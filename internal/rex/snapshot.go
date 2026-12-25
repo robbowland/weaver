@@ -387,6 +387,9 @@ func (s Session) panesOf(sn snapshot) []mux.Pane {
 				SessionName: sn.View.Label, Cmd: s.ids().noted("cmd", n), Title: b.Label, Cwd: cwdOf(i)}
 			if pr := i.Process; pr != nil {
 				p.Exited = pr.Child == nil && len(pr.LastExit) > 0 && string(pr.LastExit) != "null"
+				if pr.Child != nil {
+					p.Pid = pr.Child.Pid
+				}
 			}
 			ps = append(ps, p)
 		}

@@ -11,7 +11,6 @@ Change one only with what reads it, and record why in
 | --- | --- |
 | `$STATE_DIR` | `${XDG_STATE_HOME:-~/.local/state}/weaver` |
 | `$STATE_DIR/<skey>_<pane>.json` | state of the agent in pane `<pane>` of session `<skey>` (`rex-` and the session name with `/` as `_`); one JSON object on one line |
-| `$STATE_DIR/<skey>_<pane>.panel` | line 1: the pane of the agent's review panel; line 2: the panel's pid (`wvr _panel`'s), empty while not known (the panel writes its own as it starts); a pid of 1 or less is no process, never a live panel |
 | `$STATE_DIR/<skey>_<pane>.thread` | the thread record of the agent in pane `<pane>`, when `wvr new` started it (below). The process that closes, loses or forgets it holds a lock on `.ending.lock`, which the kernel releases if that process is killed |
 | `$STATE_DIR/new/<skey>_<token>/` | a thread being opened: `task` (or `resume`), `context` when it has one, `lost` (the path of the lost record it resumes) and `thread.json` until the agent's pane takes them |
 | `$STATE_DIR/threads/<created>-<id>/` | a thread's own files, for its life (`store.Thread.Dir`: named for its record's `created` and its random `id`, which nothing changes, so they follow it through a new pane, lost and resumed; a record from before threads had ids keeps `<created>-<hash>`, its `worktree`'s FNV-32a hash): `review-comments`, the ids of the tuicr comments its agent has been given, one a line (see [Review panel](#review-panel)); `context`, what its agent is told each time it starts (see [Work items](#work-items)). `GC` alone removes it, once no record of its thread names it (`.thread`, `new/`, `lost/`: open, opening, lost or held) and it has stood an hour unchanged |
@@ -62,8 +61,8 @@ Readers must ignore fields they don't know and tolerate missing ones.
 made), then
 one window: its agent's pane, `wvr _agent <token> <agent>` in `<dir>`,
 labelled `<label>`, then a split on its left running `wvr _panel <agent
-pane>` (argv, no shell): its review panel, recorded as bound to it
-(`.panel`) before `wvr new` returns, the agent on the right at
+pane>` (argv, no shell): its review panel, by that command, which weaver
+notes in Rex's records (`cmd/`), the agent on the right at
 `$WEAVER_AGENT_WIDTH` (default `20%`, at least 44 columns while the panel
 keeps 60) with the focus. Its window is named with its label from the
 start.
@@ -111,8 +110,8 @@ panel alone in it.
 
 ### Review panel
 
-A thread's left pane is its review: `wvr _panel AGENT` records itself as
-the agent's (`.panel`: its pane and pid), then runs tuicr
+A thread's left pane is its review: `wvr _panel AGENT`, the agent's by
+that command (`panelOf`), runs tuicr
 (`$WEAVER_TUICR`, else `tuicr`) in the worktree the agent works in
 (`panelDir`: `agentWhere`, where it last edited or moved to, with its
 thread's worktree in place of a main checkout, one whose `.git` is a

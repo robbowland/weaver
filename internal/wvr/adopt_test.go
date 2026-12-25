@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,8 +21,9 @@ import (
 func TestPaneArg(t *testing.T) {
 	dir := t.TempDir()
 	e := &Env{&session.Env{StateDir: dir, SKey: "rex-w"}}
-	for _, f := range []string{"rex-w_1234.json", "rex-w_20250.thread", "rex-w_31337.panel"} {
-		if err := os.WriteFile(filepath.Join(dir, f), []byte("{}\n"), 0o644); err != nil {
+	// The last's thread is still on its way to it.
+	for f, text := range map[string]string{"rex-w_1234.json": "{}", "rex-w_20250.thread": "{}", "rex/cmd/31337": "/bin/weaver _agent 456", "new/rex-w_456/task": ""} {
+		if err := files.WriteAtomic(filepath.Join(dir, f), []byte(text+"\n")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -170,14 +170,15 @@ func TestHeldThreadSelectors(t *testing.T) {
 	if left := e.LostRows(); len(left) != 2 || left[1].Held == "" {
 		t.Fatalf("an interrupted resume lost the hold: %+v", left)
 	}
-	before := e.SessionFiles("panel")
+	before, _ := e.Panes()
 	if err := e.Adopt([]string{rows[1].Target}); err != nil {
 		t.Fatalf("a resume that died cannot be repeated: %v", err)
 	}
 	// A pane that never took the thread closes without it.
-	for _, f := range e.SessionFiles("panel") {
-		if !slices.Contains(before, f) {
-			if err := e.Close([]string{"--yes", string(session.PaneOfFile(f))}); err != nil {
+	panes, _ := e.Panes()
+	for _, p := range panes {
+		if _, had := session.PaneIn(before, p.ID); !had && panelOf(panes, p.ID).ID != "" {
+			if err := e.Close([]string{"--yes", string(p.ID)}); err != nil {
 				t.Fatal(err)
 			}
 		}

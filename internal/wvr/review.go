@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -171,13 +170,12 @@ func (e *Env) Review(args []string) error {
 	defer unlock()
 	// Fresh, now that no other press is opening a panel for this agent.
 	panes, _ = e.Panes()
-	rp := e.PanelPane(agentPane)
-	if p, ok := session.PaneIn(panes, rp); rp == "" || !ok || p.Exited {
+	rp := panelOf(panes, agentPane).ID
+	if rp == "" {
 		var err error
 		if rp, err = e.openLeftOf(agentPane, root, panelTitle(root), e.Self, "_panel", string(agentPane)); err != nil {
 			return err
 		}
-		e.bindPanel(agentPane, rp, 0)
 		// A thread's window gets its split back.
 		if files.Exists(e.ThreadFile(agentPane)) {
 			e.threadWidth(agentPane)
@@ -207,18 +205,15 @@ func (e *Env) onList(panes []mux.Pane, p mux.PaneID) bool {
 // panelTitle is the title of a review panel in dir.
 func panelTitle(dir string) string { return "review: " + filepath.Base(dir) }
 
-// Panel is `wvr _panel [AGENT]`, what runs in a review panel: bound to the
-// agent (its pane and pid, as it starts), then tuicr ($WEAVER_TUICR, else
+// Panel is `wvr _panel [AGENT]`, what runs in a review panel, which its
+// command binds to the agent (panelOf): tuicr ($WEAVER_TUICR, else
 // tuicr) on the branch of the worktree the agent works in (panelDir),
 // started again whenever it ends (q), so it reads the branch afresh: tuicr
 // takes its range once, as it starts, and a commit made while it is open
 // joins its commit list only then. When the agent goes to work in another
 // worktree, tuicr is started again there. It ends with its pane.
 func (e *Env) Panel(args []string) error {
-	a, ok := mux.ParsePane(arg(args, 0))
-	if ok && e.MyPane != "" {
-		e.bindPanel(a, e.MyPane, os.Getpid())
-	}
+	a, _ := mux.ParsePane(arg(args, 0))
 	tuicr, err := exec.LookPath(cmp.Or(os.Getenv("WEAVER_TUICR"), "tuicr"))
 	if err != nil {
 		fmt.Println("weaver: tuicr is not installed (wvr doctor --fix installs it)")
@@ -415,18 +410,4 @@ func (e *Env) reviewBase(agent mux.PaneID, dir string) string {
 func dirty(dir string) bool {
 	out, err := git.Output(dir, nil, "", "status", "--porcelain")
 	return err == nil && out != ""
-}
-
-// bindPanel records review panel rp (its process pid) as agent's:
-// <skey>_<agent>.panel. A pid of 1 or less is Rex not saying: the pane
-// alone, never over the record the panel made of itself in that pane.
-func (e *Env) bindPanel(agent, rp mux.PaneID, pid int) {
-	f := e.PaneFile(agent, "panel")
-	n := ""
-	if pid > 1 {
-		n = strconv.Itoa(pid)
-	} else if l, err := files.FirstLine(f); err == nil && l == string(rp) {
-		return
-	}
-	bestEffort(files.WriteAtomic(f, []byte(string(rp)+"\n"+n+"\n")))
 }

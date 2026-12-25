@@ -189,9 +189,8 @@ ok "new: a session of its own, labelled with its name; its window, its review pa
 PB=$(block_at "$T" 1 0) AGB=$(block_at "$T" 1 1)
 waitfor '[ -f "$AT/args.${AGB#block:}" ]' 100
 AG=$(num "$AGB") PN=$(num "$PB")
-waitfor '[ -f "$SD/rex-${S}_$AG.panel" ]' 100
 ok "new: the agent took the task, asked to name its thread, and its review panel is bound to it" \
-	"$(grep -cx 'say hello' "$AT/args.${AGB#block:}")|$(grep -c 'wvr title <name>' "$AT/args.${AGB#block:}")|$(head -n 1 "$SD/rex-${S}_$AG.panel" 2>/dev/null)" "1|1|$PN"
+	"$(grep -cx 'say hello' "$AT/args.${AGB#block:}")|$(grep -c 'wvr title <name>' "$AT/args.${AGB#block:}")|$(sed 's/.* //' "$SD/rex/cmd/$PN")" "1|1|$AG"
 # --- the panel: tuicr on the branch, again each time it ends, as the
 # branch is then (what it is run on round by round: TestReviewArgs):
 # nothing while the branch has nothing of its own, then, once there is a
@@ -228,7 +227,7 @@ k=$(R api call client.key "{\"session_id\":\"$T\",\"key\":{\"action\":\"press\",
 waitfor '[ "$(windows "$T")" = "01 say hello · repo/main/2" ]' 50
 PB=$(block_at "$T" 1 0) PN=$(num "$PB")
 ok "alt+v: a closed review panel opens again on the agent's left, bound to it" \
-	"$k|$(windows "$T")|$(block_at "$T" 1 1)|$(head -n 1 "$SD/rex-${S}_$AG.panel" 2>/dev/null)" "true|01 say hello · repo/main/2|$AGB|$PN"
+	"$k|$(windows "$T")|$(block_at "$T" 1 1)|$(sed 's/.* //' "$SD/rex/cmd/$PN")" "true|01 say hello · repo/main/2|$AGB|$AG"
 # The width passes after a change (settleWidths' `wvr _width`) put back a
 # split the Rex app evened out, and leave one you moved since.
 ratio() { view "$T" | jq -r '.windows[0].layers[] | select(.kind == "tiled") | .layout.split.ratio'; }

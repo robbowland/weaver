@@ -94,9 +94,9 @@ func (e *Env) threadNum() (int, map[int]bool) {
 // threadTab opens a thread's session, labelled name (session.SessionLabel,
 // which follows the thread's name as it changes): its first window,
 // labelled label, in dir, its agent first (`wvr _agent
-// tok`), then its review panel on the agent's left, bound to it
-// before this returns; the agent at its width, with the focus (not gone
-// to when nofocus). Its window id. The window is made whole behind you,
+// tok`), then its review panel on the agent's left; the agent at its
+// width, with the focus (not gone to when nofocus). Its window id. The
+// window is made whole behind you,
 // then shown: the Rex app evens out a split made in the window it shows
 // (its balancing on creation), not one it is shown made. A thread that was
 // in pane was opens in that one's session, if Rex brought it back.
@@ -134,19 +134,14 @@ func (e *Env) threadTab(tok, dir, name, label string, nofocus bool, was mux.Pane
 
 // splitPanel opens the agent's review panel (`wvr _panel AGENT`) on the
 // left of agentPane, in dir, the agent keeping its width of the total
-// columns; bound to the agent before this returns. of is agentPane's
-// columns as its window was opened (0: not known).
+// columns. of is agentPane's columns as its window was opened (0: not
+// known).
 func (e *Env) splitPanel(agentPane mux.PaneID, dir string, total, of int) bool {
-	rp, err := e.Mux().SplitLeft(agentPane, mux.NewSplit{
+	_, err := e.Mux().SplitLeft(agentPane, mux.NewSplit{
 		Spawn: mux.Spawn{Argv: []string{e.Self, "_panel", string(agentPane)}, Dir: dir},
 		Cols:  max(total-agentCols(total)-1, 1), Of: of, Title: panelTitle(dir), Background: true,
 	})
-	if err != nil {
-		return false
-	}
-	// Its pid it records itself as it starts (`wvr _panel`).
-	e.bindPanel(agentPane, rp, 0)
-	return true
+	return err == nil
 }
 
 // rememberRepo keeps the repositories used for threads, most recent first,
@@ -1075,45 +1070,6 @@ func plural(n int) string {
 	return "s"
 }
 
-// editing: does nvim run in agent's review panel (tuicr's e opened a file
-// there), whose unsaved edits closing it would lose? Its process, under
-// the panel's: no nvim weaver could ask has a socket.
-func (e *Env) editing(agent mux.PaneID) bool {
-	l, _ := os.ReadFile(e.PaneFile(agent, "panel"))
-	f := strings.Fields(string(l))
-	if len(f) < 2 {
-		return false
-	}
-	pid, _ := strconv.Atoi(f[1])
-	return process.Runs(pid, "nvim")
-}
-
-// threadPanel is the review panel of a thread's agent before it is
-// recorded as bound: the pane in the agent's window started as `wvr _panel
-// AGENT`; and TOK, from the
-// agent's own start command (`wvr _agent TOK`), whose record of the
-// thread being opened goes with it. "" when there is none.
-func threadPanel(panes []mux.Pane, agent mux.Pane) (mux.PaneID, string) {
-	f := strings.Fields(agent.Cmd)
-	tok := ""
-	for i := 0; i+1 < len(f); i++ {
-		if f[i] == "_agent" {
-			tok = f[i+1]
-			break
-		}
-	}
-	if !cli.Digits(tok) {
-		return "", ""
-	}
-	for _, p := range panes {
-		if p.Window == agent.Window && p.ID != agent.ID &&
-			strings.HasSuffix(p.Cmd, " _panel "+string(agent.ID)) {
-			return p.ID, tok
-		}
-	}
-	return "", ""
-}
-
 // Close is `wvr close [--yes] [--remove-worktree] [PANE...]`: close agents
 // (the focused one) with their review panels, and a thread's session with
 // every pane in it (its helpers'), after one card for them all. A worktree
@@ -1269,8 +1225,8 @@ func (e *Env) closeTargetHere(panes []mux.Pane) mux.PaneID {
 // closePlan is what closing an agent takes, as its card says it.
 type closePlan struct {
 	agent, panel mux.PaneID
-	// pending: the thread was still being opened (its panel had not been
-	// bound), the token of its record of that, which goes too.
+	// pending: the token of the thread's record while it is being opened,
+	// which goes too.
 	pending    string
 	thread     store.Thread
 	pid, start string
@@ -1298,11 +1254,9 @@ func (e *Env) planClose(target mux.PaneID, panes []mux.Pane) (closePlan, error) 
 		return closePlan{}, errors.New("no agent in pane " + cmp.Or(string(target), "?"))
 	}
 	ap, _ := session.PaneIn(panes, agentPane)
-	c := closePlan{agent: agentPane, window: ap.Window}
-	c.panel = e.PanelPane(agentPane)
-	if c.panel == "" {
-		c.panel, c.pending = threadPanel(panes, ap)
-	}
+	panel := panelOf(panes, agentPane)
+	c := closePlan{agent: agentPane, panel: panel.ID, window: ap.Window, editing: process.Runs(panel.Pid, "nvim")}
+	_, c.pending = startedAs(ap.Cmd)
 	c.thread, _ = store.ReadThread(e.ThreadFile(agentPane))
 	var st agent.State
 	var title string
@@ -1332,7 +1286,6 @@ func (e *Env) planClose(target mux.PaneID, panes []mux.Pane) (closePlan, error) 
 	if r, now, ok := e.RowOf(agentPane); ok {
 		c.called, c.state = r.Called(), stateWord(r, now)
 	}
-	c.editing = c.panel != "" && e.editing(agentPane)
 	// Its worktree may go only if weaver made it, for this thread or another,
 	// and nothing would be lost.
 	th := c.thread
@@ -1533,8 +1486,7 @@ func waitForAgentExit(pid, start string) bool {
 // Close decided: never worked out again here, where a snapshot can fail),
 // or close another agent's pane and its review panel's, wait for the agent
 // to exit, forget it, and remove its worktree if asked, checking again
-// first. TOK: the thread was still being opened (its panel had not been
-// bound), and its record of that goes too.
+// first. TOK: the thread's record while it is being opened, which goes too.
 func (e *Env) CloseTail(a []string) error {
 	for len(a) < 9 {
 		a = append(a, "")
@@ -1684,6 +1636,7 @@ func (e *Env) askQuit(name string, rows []session.Row, now int64) error {
 // agents whose background tasks or subagents run on after their turn, and
 // the reviews with nvim open in them, whose unsaved edits go.
 func (e *Env) quitLoses(rows []session.Row, now int64) (work, bg, editing int) {
+	panes, _ := e.Panes()
 	for _, r := range rows {
 		switch {
 		case r.MidTurn(now):
@@ -1691,7 +1644,7 @@ func (e *Env) quitLoses(rows []session.Row, now int64) (work, bg, editing int) {
 		case r.BackgroundWork():
 			bg++
 		}
-		if e.editing(r.Pane) {
+		if process.Runs(panelOf(panes, r.Pane).Pid, "nvim") {
 			editing++
 		}
 	}

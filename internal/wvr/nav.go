@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/oneline"
+	"github.com/robbowland/weaver/internal/rex"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
 	"golang.org/x/term"
@@ -502,23 +504,43 @@ func placeName(w mux.Window, rows []session.Row) string {
 }
 
 // agentOf is the agent of pane p: the pane itself when it is an agent (it
-// has state, a thread record or a review panel), or the agent whose review
-// panel it is.
+// has state, a thread record or a thread on its way to it), or the agent
+// whose review panel it is.
 func (e *Env) agentOf(p mux.PaneID) mux.PaneID {
 	if !cli.Digits(string(p)) {
 		return ""
 	}
-	for _, x := range []string{"json", "thread", "panel"} {
-		if files.Exists(e.PaneFile(p, x)) {
-			return p
-		}
+	if files.Exists(e.StateFile(p)) || files.Exists(e.ThreadFile(p)) {
+		return p
 	}
-	for _, f := range e.SessionFiles("panel") {
-		if q, _ := files.FirstLine(f); q == string(p) {
-			return session.PaneOfFile(f)
-		}
+	switch what, arg := startedAs(rex.Started(e.RexDir(), p)); {
+	case what == "_agent" && files.IsDir(e.opening(arg)):
+		return p
+	case what == "_panel":
+		return e.agentOf(mux.PaneID(arg))
 	}
 	return ""
+}
+
+// startedAs reads cmd, what weaver started in a pane: an agent (`wvr _agent
+// TOK`) or a review panel (`wvr _panel [AGENT]`), and what it was given.
+func startedAs(cmd string) (what, arg string) {
+	f := append(strings.Fields(cmd), "")
+	if i := slices.IndexFunc(f, func(x string) bool { return x == "_agent" || x == "_panel" }); i >= 0 {
+		return f[i], f[i+1]
+	}
+	return "", ""
+}
+
+// panelOf is the review panel that runs, among ps, of the agent in pane p;
+// a zero pane when it has none.
+func panelOf(ps []mux.Pane, p mux.PaneID) mux.Pane {
+	for _, q := range ps {
+		if what, of := startedAs(q.Cmd); what == "_panel" && of == string(p) && !q.Exited {
+			return q
+		}
+	}
+	return mux.Pane{}
 }
 
 // agentCols is the agent's columns in a thread window total columns wide:

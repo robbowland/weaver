@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/robbowland/weaver/internal/files"
+	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/process"
 )
 
@@ -174,6 +175,10 @@ func (r ids) note(kind, n, v string) error {
 	}
 	return r.write(kind, n, v)
 }
+
+// Started is what weaver started in pane p, numbered in dir: mux.Pane's Cmd
+// with no snapshot.
+func Started(dir string, p mux.PaneID) string { return ids{dir}.noted("cmd", string(p)) }
 
 func (r ids) noted(kind, n string) string {
 	v, _ := os.ReadFile(r.path(kind, n))

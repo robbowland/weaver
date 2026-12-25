@@ -42,7 +42,8 @@ type Pane struct {
 	// sidebar shows.
 	SessionName string
 	Exited      bool
-	Cmd         string
+	Pid         int    // its program's process; 0 once that has exited
+	Cmd         string // what weaver started in it; "" when it did not
 	Title       string
 	Cwd         string
 }

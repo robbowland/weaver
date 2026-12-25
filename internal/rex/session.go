@@ -410,8 +410,7 @@ func (sn snapshot) colsOf(b string, cols int) int {
 
 // SplitLeft opens a pane on the left of pane of. Rex starts the program
 // through the user's login shell, which becomes it only once its startup
-// is done, so no process is the program's yet as the block is made: the
-// program says its pid itself (`wvr _panel` binds itself).
+// is done, so no process is the program's yet as the block is made.
 func (s Session) SplitLeft(of mux.PaneID, n mux.NewSplit) (mux.PaneID, error) {
 	anchor, err := s.block(of)
 	if err != nil {

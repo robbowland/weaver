@@ -20,6 +20,16 @@ import (
 	"github.com/robbowland/weaver/internal/store"
 )
 
+// deadPid is the pid of a process that has exited.
+func deadPid(t *testing.T) int {
+	t.Helper()
+	c := exec.Command("/usr/bin/true")
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	return c.Process.Pid
+}
+
 // demo is a weaver session on a Rex server of the test's own, which
 // restart stops and starts again.
 func demo(t *testing.T) (e *Env, restart func()) {

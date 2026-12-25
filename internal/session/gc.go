@@ -25,7 +25,7 @@ func (e *Env) GC() {
 	rex.Prune(e.RexDir())
 }
 
-// gcAgents is GC's agents, their panels' bindings and their threads, of
+// gcAgents is GC's agents and their threads, of
 // every session.
 func (e *Env) gcAgents() {
 	now := time.Now().Unix()
@@ -39,22 +39,6 @@ func (e *Env) gcAgents() {
 		// between two conversations.
 		if st.State == agent.StateEnded && now-st.TS > 3600 && !hasThread(f) {
 			e.Forget(f, string(st.Pid))
-		}
-	}
-	for _, f := range paneFiles(e.StateDir, "panel") {
-		if files.Exists(strings.TrimSuffix(f, ".panel") + ".json") {
-			continue
-		}
-		b, _ := os.ReadFile(f)
-		ls := strings.SplitN(string(b), "\n", 3)
-		alive := false
-		if len(ls) > 1 {
-			if n, ok := cli.Atoi(ls[1]); ok {
-				alive = process.Alive(n)
-			}
-		}
-		if !alive {
-			os.Remove(f)
 		}
 	}
 	for _, f := range paneFiles(e.StateDir, "thread") {
