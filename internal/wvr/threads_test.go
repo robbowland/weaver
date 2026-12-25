@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,34 +34,6 @@ func TestPanelOf(t *testing.T) {
 	}
 }
 
-// A thread still being opened holds its number; one left behind (older
-// than its agent ever waits) does not.
-func TestThreadNumSkipsLeftovers(t *testing.T) {
-	e := &Env{&session.Env{StateDir: t.TempDir(), SKey: "rex-s"}}
-	put := func(tok, rec string, age time.Duration) {
-		d := filepath.Join(e.threadsNew(), e.SKey+"_"+tok)
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		f := filepath.Join(d, "thread.json")
-		if err := os.WriteFile(f, []byte(rec), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		at := time.Now().Add(-age)
-		if err := os.Chtimes(f, at, at); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(e.StateDir, e.SKey+"_3.thread"), []byte(`{"num":1}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	put("1", `{"num":2}`, time.Second)
-	put("2", `{"num":3}`, time.Minute)
-	if n := e.threadNum(0, ""); n != 3 {
-		t.Errorf("got %d, want 3 with 1 and 2 taken", n)
-	}
-}
-
 // Weaver's per-agent files are named by their pane.
 func TestPaneOfFile(t *testing.T) {
 	if p := session.PaneOfFile("/s/rex-w_1_42.thread"); p != "42" {
@@ -78,12 +49,11 @@ func TestThreadNum(t *testing.T) {
 	e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost", SKey: "rex-a"}}
 	held := e.LostDir + "/rex-a_thread-4.json"
 	for f, n := range map[string]string{
-		"lost/rex-a_thread-4.json":    `{"skey":"rex-a","held":1,"thread":{"num":4}}`,
-		"lost/rex-a_b_thread-5.json":  `{"skey":"rex-a_b","lost":1,"thread":{"num":5}}`,
-		"rex-a_1.thread":              `{"num":1}`,
-		"rex-a_b_7.thread":            `{"num":2}`,
-		"new/rex-a_123/thread.json":   `{"num":3}`,
-		"new/rex-a_b_456/thread.json": `{"num":4}`,
+		"lost/rex-a_thread-4.json":   `{"skey":"rex-a","held":1,"thread":{"num":4}}`,
+		"lost/rex-a_b_thread-5.json": `{"skey":"rex-a_b","lost":1,"thread":{"num":5}}`,
+		"rex-a_1.thread":             `{"num":1}`,
+		"rex-a_9.thread":             `{"num":3}`,
+		"rex-a_b_7.thread":           `{"num":2}`,
 	} {
 		p := filepath.Join(dir, f)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -240,26 +210,16 @@ func TestShownFirstLine(t *testing.T) {
 	if err := e.New([]string{"--here", "--no-focus", "Say hello to the team\nthen write down what each of them said"}); err != nil {
 		t.Fatal(err)
 	}
-	// Its agent's pane takes its record as the agent's start would.
-	recs := e.openingRecords()
-	var agentPane mux.PaneID
-	panes, _ := e.Panes()
-	for _, p := range panes {
-		if what, _ := startedAs(p.Cmd); what == "_agent" {
-			agentPane = p.ID
-		}
+	recs := e.SessionFiles("thread")
+	if len(recs) != 1 {
+		t.Fatalf("records %v: want one", recs)
 	}
-	if panelOf(panes, agentPane).ID == "" || len(recs) != 1 {
-		t.Fatalf("panes %v, records %v: want its agent's with a review panel, and one", panes, recs)
+	agentPane := session.PaneOfFile(recs[0])
+	if panes, _ := e.Panes(); panelOf(panes, agentPane).ID == "" {
+		t.Fatalf("panes %v: want its agent's with a review panel", panes)
 	}
 	th, err := store.ReadThread(recs[0])
 	if err != nil {
-		t.Fatal(err)
-	}
-	n, _ := strconv.Atoi(string(agentPane))
-	pane := jsonx.Int(n)
-	th.Pane = &pane
-	if err := store.Write(e.ThreadFile(agentPane), th); err != nil {
 		t.Fatal(err)
 	}
 	labels := func() (window, sess string) {
@@ -324,7 +284,7 @@ func TestThreadsAtOnceOwnDirs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	recs := e.openingRecords()
+	recs := e.SessionFiles("thread")
 	if len(recs) != 2 {
 		t.Fatalf("records %v: want two", recs)
 	}

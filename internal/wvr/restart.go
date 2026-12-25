@@ -144,7 +144,7 @@ func (e *Env) restartAgent(p mux.PaneID, force bool) (string, error) {
 		return label, fmt.Errorf("its directory %s is gone", tildify(dir))
 	}
 	undo := e.Restarting(e.StateFile(p))
-	if err := e.Mux().Respawn(p, e.agentSpawn("", dir)); err != nil {
+	if err := e.Mux().Respawn(p, e.agentSpawn(dir)); err != nil {
 		// Its agent runs on as it was: behind an update, its row still
 		// says so, and the tender tries again.
 		undo()

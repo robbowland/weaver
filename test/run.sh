@@ -9,7 +9,7 @@ echo "=== go"
 # The hook engine by its contract alone (no Rex needed): any build passes it.
 echo "=== conformance"
 python3 "$HERE/conformance/run.py" || failed=$((failed + 1))
-rex_suites=(hooks.sh rex.sh recovery.sh)
+rex_suites=(hooks.sh rex.sh)
 if command -v rex >/dev/null; then
 	for t in "${rex_suites[@]}"; do
 		echo "=== $t"

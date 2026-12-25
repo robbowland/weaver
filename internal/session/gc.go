@@ -48,10 +48,9 @@ func (e *Env) gcAgents() {
 	}
 }
 
-// gcOpening is GC's threads whose pane never came to take them from their
-// meeting place, everything having stopped as they opened: lost, each to
-// start with its first prompt. One that was being resumed or restarted has
-// its record still.
+// gcOpening is GC's threads that a weaver before 0.24 was opening as everything
+// stopped, in new/ for a pane that never came: lost, each to start with its
+// first prompt. One that was being resumed or restarted has its record still.
 func (e *Env) gcOpening() {
 	tasks, _ := filepath.Glob(e.StateDir + "/new/*_*/task")
 	for _, task := range tasks {

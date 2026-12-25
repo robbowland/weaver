@@ -11,9 +11,9 @@ Change one only with what reads it, and record why in
 | --- | --- |
 | `$STATE_DIR` | `${XDG_STATE_HOME:-~/.local/state}/weaver` |
 | `$STATE_DIR/<skey>_<pane>.json` | state of the agent in pane `<pane>` of session `<skey>` (`rex-` and the session name with `/` as `_`); one JSON object on one line |
-| `$STATE_DIR/<skey>_<pane>.thread` | the thread record of the agent in pane `<pane>`, when `wvr new` started it (below). The process that closes, loses or forgets it holds a lock on `.ending.lock`, which the kernel releases if that process is killed |
-| `$STATE_DIR/new/<skey>_<token>/` | a thread being opened: `task` (or `resume`), `context` when it has one, `lost` (the path of the lost record it resumes) and `thread.json` until the agent's pane takes them |
-| `$STATE_DIR/threads/<created>-<id>/` | a thread's own files, for its life (`store.Thread.Dir`: named for its record's `created` and its random `id`, which nothing changes, so they follow it through a new pane, lost and resumed; a record from before threads had ids keeps `<created>-<hash>`, its `worktree`'s FNV-32a hash): `review-comments`, the ids of the tuicr comments its agent has been given, one a line (see [Review panel](#review-panel)); `context`, what its agent is told each time it starts (see [Work items](#work-items)). `GC` alone removes it, once no record of its thread names it (`.thread`, `new/`, `lost/`: open, opening, lost or held) and it has stood an hour unchanged |
+| `$STATE_DIR/<skey>_<pane>.thread` | the thread record of the agent in pane `<pane>`, written before that pane is there (see [Threads](#threads)). The process that opens, closes, loses or forgets it holds a lock on `.ending.lock`, which the kernel releases if that process is killed |
+| `$STATE_DIR/new/<skey>_<token>/` | a thread a weaver before 0.24 was opening: `GC` makes one no pane took a lost one |
+| `$STATE_DIR/threads/<created>-<id>/` | a thread's own files, for its life (`store.Thread.Dir`: named for its record's `created` and its random `id`, which nothing changes, so they follow it through a new pane, lost and resumed; a record from before threads had ids keeps `<created>-<hash>`, its `worktree`'s FNV-32a hash): `review-comments`, the ids of the tuicr comments its agent has been given, one a line (see [Review panel](#review-panel)); `prompt`, its agent's first prompt, empty for none; `context`, what its agent is told each time it starts (see [Work items](#work-items)). `GC` alone removes it, once no record of its thread names it (`.thread`, `new/`, `lost/`) and it has stood an hour unchanged |
 | `$STATE_DIR/path` | the PATH your login shell gave home, noted as home starts (`ShellPath`): for a key's wvr, which Rex runs with an app's, and alt+y's popover, which `/bin/sh` starts |
 | `$STATE_DIR/repos` | repositories threads were started in, most recent first |
 | `$STATE_DIR/fetch/<repo path, / as %>.{pid,rc,err}` | a repository's background fetch for a new branch's base: its pid while it runs, then git's status (or `none`: no remote) and its errors |
@@ -60,7 +60,7 @@ Readers must ignore fields they don't know and tolerate missing ones.
 `wvr new` makes the worktree (Worktrunk's `wt switch [--create] <branch>
 --no-cd --format json`, whose `path` and `action` say where and whether it was
 made), then
-one window: its agent's pane, `wvr _agent <token> <agent>` in `<dir>`,
+one window: its agent's pane, `wvr _agent` in `<dir>`,
 labelled `<label>`, then a split on its left running `wvr _panel <agent
 pane>` (argv, no shell): its review panel, by that command, which weaver
 notes in Rex's records (`cmd/`), the agent on the right at
@@ -90,16 +90,27 @@ parent process. Only a Weaver thread for that agent can accept its events.
 A late event for another Codex conversation cannot change the active ID.
 A new SessionStart can.
 
-The agent's pane takes the thread from `$STATE_DIR/new/<skey>_<token>/`:
-it moves `thread.json` to `<skey>_<its pane>.thread`, deletes `task` (read
-first, which claims it), removes the directory, then execs the agent with the
-task as its prompt. One no pane took within two minutes, everything having
-stopped, becomes a lost thread that starts with that prompt. A thread restored
-after its session went leaves `resume` (the session id) there instead of
-`task`. Its pane uses `claude --resume <session_id>` or `codex resume <session_id>`
-and starts afresh when the ID is unknown. A thread closed
-before its panel is recorded as bound is closed whole all the same: `close`
-finds that panel as the pane started for its agent. The pane is made to
+A thread is its pane's from before that pane is there (`session.Open`), so it is
+open or lost, never both and never neither. Weaver has the pane's number first
+(`PaneFor`; see [Rex](#rex)). It writes the thread's `prompt` and `context`,
+then, under the lock threads are numbered with, `<skey>_<pane>.json` for one with a
+conversation to go on with and `<skey>_<pane>.thread`, and removes the lost record the
+thread is resumed from, which only one of two that resume it can. Then it has Rex
+make the pane. It holds `.ending.lock` from the first of those until Rex has
+answered, so no one else settles the thread meanwhile. Cut off anywhere in
+between, it leaves a pane that never came, whose thread the next to look keeps as
+lost, or held as it was ([Lost threads](#lost-threads)): there is no time limit
+in it. One resumed that Rex could not open ends the same way; a new one is
+dropped, since the form, or `behind.log`, has its task. In a session Rex brought
+back the pane is there already, so a second to open it is refused, and one cut off
+is shown as open until `wvr restart`.
+
+`wvr _agent` starts from those files, the first time and every time it is run again
+(`launch`): on the thread's `prompt` when no agent of it has started (its
+record has no `pane` yet, which `_agent` writes just before the agent), else on its
+conversation, `claude --resume <session_id>` or `codex resume
+<session_id>`, afresh when the ID is unknown. One of Claude Code's that had no
+turn and was not saved starts as it first did, under the same ID. The pane is made to
 stay when its program exits (`Spawn.Keep`; Rex says how it exited),
 so an agent that
 exits, cleanly or not (a broken install, a bad flag in `WEAVER_CLAUDE`), or
@@ -440,8 +451,7 @@ prompt, so no turn starts until you speak, but it knows the item from its
 start. weaver writes what the prompt would have carried after the task
 (`items.Context`: that your first message says what to do, the item's
 heading, what to do with it in this worktree, a review's read-only rule,
-and its fenced text) to the meeting place's `context`; the agent's first
-start moves it to the thread's own `context` (`$STATE_DIR/threads/`,
+and its fenced text) to the thread's own `context` (`$STATE_DIR/threads/`,
 `store.Thread.Dir`), and every start of its agent (new, resumed,
 restarted, a lost thread brought back) passes it as Claude Code's
 `--append-system-prompt` or in the reply to Codex's SessionStart. Claude Code records the system
@@ -607,19 +617,16 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   `thread-` followed by 16 hexadecimal digits for IDs. Repeating an action
   on a missing ID leaves any namesake alone. An ambiguous selection
   leaves the records untouched. A thread whose last agent still runs after
-  5 s is refused, and so is one that another resume is opening. Each selected
-  thread's record stays listed until the agent's pane has saved the thread as
-  its own and removes it, so a resume that dies or is closed before that
-  loses nothing. Of two panes that resume one thread, the one that removes the record has it,
-  and the other starts no agent. The thread opens like a new thread's tab in `lost_dir`: `start_cwd`,
-  else the thread's worktree, else `root`, else `cwd`. (`start_cwd` moves with
-  the worktree tools, so an agent that entered a worktree resumes there.) `thread.json` (its record with
-  `cmd` for now's agent command and its number, which no new thread takes
-  meanwhile), `state.json` (its state as a resumed agent starts it,
-  `agent.Record.Resumed`: the conversation's fields, its `state`, `since` and `seen` as they were (`stood`, once it has ended), a turn cut short `interrupted`) and `resume` (the session id) in place of `task`. The
-  agent's pane takes the record and the state for its pane id (one
-  restarted in its pane keeps its panel bound), then resumes the saved conversation by ID (no conversation known: the agent
-  afresh, never `--continue`, which would guess another's); the panel binds as for a new thread. A
+  5 s is refused, and so is one that is open already, or that another resume is
+  opening. The thread opens as a new one's does ([Threads](#threads)), in its
+  directory (`Lost.Dir`): `start_cwd`, else the thread's worktree, else `root`,
+  else `cwd`. (`start_cwd` moves with the worktree tools, so an agent that
+  entered a worktree resumes there.) Its record has now's agent command (`cmd`)
+  and its number, which no new thread takes meanwhile; its state is what a
+  resumed agent starts from (`agent.Record.Resumed`): the conversation's fields, its
+  `state`, `since` and `seen` as they were (`stood`, once it has ended), a turn cut
+  short `interrupted`. Its agent resumes the saved conversation by ID (none
+  known: afresh, never `--continue`, which would guess another's). A
   conversation Claude Code runs elsewhere is refused, not resumed beside it. The state
   carries on: the first hook (SessionStart, source `resume`) keeps those, its
   turns, title and last reply.
@@ -978,7 +985,7 @@ that one (home's).
   made again if it was closed. Home is the window weaver placed at 0, by its
   registry, whatever its label.
 - **Threads:** a session labelled `NN name` (SessionLabel), its first
-  window labelled LABEL in DIR running `wvr _agent TOK`, then a split on its left running `wvr _panel AGENT` (argv, no
+  window labelled LABEL in DIR running `wvr _agent`, then a split on its left running `wvr _panel AGENT` (argv, no
   shell), titled `review: <dir>`, then the agent focused: whole before it
   is shown, as Rex needs. alt+v's panel, opened again, is a split on the
   agent's left.
@@ -1091,8 +1098,8 @@ best-effort and says nothing of failing.
   weaver made it on is such a husk (`Restored`), and `wvr` in one starts again.
   `rex.Ensure` makes home again, and the new home ends the old one
   (`EndRestoredHomes`), unless that has another window. A thread's becomes the
-  thread's again as it resumes (`ReopenSession`): its agent starts in the pane it
-  had, its review panel beside it, and the session's other windows, its helpers'
+  thread's again as it resumes (`PaneFor`, `OpenSession`): its agent starts in the
+  pane it had, its review panel beside it, and the session's other windows, its helpers'
   agents among them, are left as Rex brought them back. One whose thread does not
   resume stays as it is, for a later `wvr resume`. A home made while threads'
   sessions of its name run on, their home closed alone or a husk, takes them over

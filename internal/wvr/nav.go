@@ -467,7 +467,7 @@ func placeName(w mux.Window, rows []session.Row) string {
 }
 
 // agentOf is the agent of pane p: the pane itself when it is an agent (it
-// has state, a thread record or a thread on its way to it), or the agent
+// has state or a thread record), or the agent
 // whose review panel it is.
 func (e *Env) agentOf(p mux.PaneID) mux.PaneID {
 	if !cli.Digits(string(p)) {
@@ -476,30 +476,24 @@ func (e *Env) agentOf(p mux.PaneID) mux.PaneID {
 	if files.Exists(e.StateFile(p)) || files.Exists(e.ThreadFile(p)) {
 		return p
 	}
-	switch what, arg := startedAs(rex.Started(e.RexDir(), p)); {
-	case what == "_agent" && files.IsDir(e.opening(arg)):
-		return p
-	case what == "_panel":
-		return e.agentOf(mux.PaneID(arg))
-	}
-	return ""
+	return e.agentOf(panelFor(rex.Started(e.RexDir(), p)))
 }
 
-// startedAs reads cmd, what weaver started in a pane: an agent (`wvr _agent
-// TOK`) or a review panel (`wvr _panel [AGENT]`), and what it was given.
-func startedAs(cmd string) (what, arg string) {
+// panelFor is the agent whose review panel cmd, what weaver started in a pane,
+// is (`wvr _panel AGENT`); "" for any other.
+func panelFor(cmd string) mux.PaneID {
 	f := append(strings.Fields(cmd), "")
-	if i := slices.IndexFunc(f, func(x string) bool { return x == "_agent" || x == "_panel" }); i >= 0 {
-		return f[i], f[i+1]
+	if i := slices.Index(f, "_panel"); i >= 0 {
+		return mux.PaneID(f[i+1])
 	}
-	return "", ""
+	return ""
 }
 
 // panelOf is the review panel that runs, among ps, of the agent in pane p;
 // a zero pane when it has none.
 func panelOf(ps []mux.Pane, p mux.PaneID) mux.Pane {
 	for _, q := range ps {
-		if what, of := startedAs(q.Cmd); what == "_panel" && of == string(p) && !q.Exited {
+		if panelFor(q.Cmd) == p && !q.Exited {
 			return q
 		}
 	}

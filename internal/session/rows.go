@@ -220,10 +220,10 @@ func (e *Env) agentRows() (rows []Row, now int64, known bool) {
 			continue
 		}
 		t, err := store.ReadThread(f)
-		if err != nil || t.Pane == nil {
+		if err != nil {
 			continue
 		}
-		pane := paneOfNum(*t.Pane)
+		pane := PaneOfFile(f)
 		p := byID[pane]
 		if p == nil {
 			gones = append(gones, gone{f: f})
@@ -487,7 +487,7 @@ func (e *Env) keepLost(skey string, st agent.Record, th store.Thread) bool {
 	st.Agent = agent.Recorded(st.Agent, th.Agent)
 	f := e.lostFile(skey, th, st.SessionID)
 	if th.Keep == "" && files.Exists(f) {
-		return true // resumed, but its pane went before it took the thread
+		return true // cut off before Open removed it
 	}
 	rec := store.Lost{Lost: jsonx.Int(time.Now().Unix()), SKey: skey, State: st, Thread: th, Note: th.Note}
 	if th.Keep == store.KeepHeld {
@@ -552,9 +552,9 @@ func (e *Env) Restarting(f string) (undo func()) {
 	}
 }
 
-// ending takes the lock a process holds while it closes, loses or forgets
-// the agent of pane files b. The kernel releases the lock of a process that
-// is killed, which leaves the thread for the next one to end.
+// ending takes the lock a process holds while it opens the thread of pane files
+// b, or closes, loses or forgets their agent. The kernel releases the lock of a
+// process that is killed, which leaves the thread for the next one to end.
 func ending(b string, wait time.Duration) (release func(), err error) {
 	return store.TryLock(b+".ending", wait)
 }
@@ -570,7 +570,7 @@ func (e *Env) CloseAgent(f string, keep store.Keep, note string, end func() erro
 	b := strings.TrimSuffix(f, ".json")
 	release, err := ending(b, time.Second)
 	if errors.Is(err, store.ErrLocked) {
-		return errors.New("thread is already closing")
+		return errors.New("the thread is opening, or closing already")
 	}
 	if err != nil {
 		return err

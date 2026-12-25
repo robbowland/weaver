@@ -23,8 +23,7 @@ import (
 func TestPaneArg(t *testing.T) {
 	dir := t.TempDir()
 	e := &Env{&session.Env{StateDir: dir, SKey: "rex-w"}}
-	// The last's thread is still on its way to it.
-	for f, text := range map[string]string{"rex-w_1234.json": "{}", "rex-w_20250.thread": "{}", "rex/cmd/31337": "/bin/weaver _agent 456", "new/rex-w_456/task": ""} {
+	for f, text := range map[string]string{"rex-w_1234.json": "{}", "rex-w_20250.thread": "{}"} {
 		if err := files.WriteAtomic(filepath.Join(dir, f), []byte(text+"\n")); err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +35,6 @@ func TestPaneArg(t *testing.T) {
 	}{
 		{"1234", "1234", true},
 		{"20250", "20250", true},
-		{"31337", "31337", true},
 		{"12", "12", true},
 		{"999", "999", true},
 		{"4567", "", false},     // no agent there: a session id's start
@@ -151,42 +149,43 @@ func TestHeldThreadSelectors(t *testing.T) {
 	if err := e.Adopt([]string{rows[1].Target}); err != nil {
 		t.Fatal(err)
 	}
-	// Rex opened the pane, but its sleeping command never takes the hold.
-	pending := e.openingRecords()
-	if len(pending) != 1 {
-		t.Fatalf("expected one pending resume, got %v", pending)
+	// Rex opened its pane, whose sleeping command starts no agent.
+	open := func() (panes []mux.PaneID) {
+		for p, th := range e.liveThreads() {
+			if th.SessionID == rows[1].Sid {
+				panes = append(panes, p)
+			}
+		}
+		return panes
 	}
-	if th, err := store.ReadThread(pending[0]); err != nil || th.SessionID != rows[1].Sid {
-		t.Fatalf("adopted the wrong thread: %+v, %v", th, err)
+	first := open()
+	if len(first) != 1 || len(e.LostRows()) != 1 {
+		t.Fatalf("open in %v, with %+v lost", first, e.LostRows())
 	}
 	if err := e.Adopt([]string{rows[1].Target}); err == nil {
 		t.Error("resumed one thread twice at once")
 	}
-	old := time.Now().Add(-48 * time.Hour)
-	for _, f := range []string{pending[0], filepath.Dir(pending[0])} {
-		if err := os.Chtimes(f, old, old); err != nil {
-			t.Fatal(err)
-		}
+	// The machine stops there: it is lost, and opens again.
+	if err := e.Mux().CloseSession(first[0]); err != nil {
+		t.Fatal(err)
 	}
 	e.GC()
-	if left := e.LostRows(); len(left) != 2 || left[1].Held == "" {
-		t.Fatalf("an interrupted resume lost the hold: %+v", left)
+	if left := e.LostRows(); len(left) != 2 {
+		t.Fatalf("an interrupted resume lost the thread: %+v", left)
 	}
-	before, _ := e.Panes()
 	if err := e.Adopt([]string{rows[1].Target}); err != nil {
 		t.Fatalf("a resume that died cannot be repeated: %v", err)
 	}
-	// A pane that never took the thread closes without it.
-	panes, _ := e.Panes()
-	for _, p := range panes {
-		if _, had := session.PaneIn(before, p.ID); !had && panelOf(panes, p.ID).ID != "" {
-			if err := e.Close([]string{"--yes", string(p.ID)}); err != nil {
-				t.Fatal(err)
-			}
-		}
+	// Closed before its agent has started, it is closed.
+	again := open()
+	if len(again) != 1 {
+		t.Fatalf("open in %v", again)
 	}
-	if left := e.LostRows(); len(left) != 2 || left[1].Held == "" {
-		t.Errorf("closing the pane lost the hold: %+v", left)
+	if err := e.Close([]string{"--yes", string(again[0])}); err != nil {
+		t.Fatal(err)
+	}
+	if left := e.LostRows(); len(left) != 1 || left[0].Sid != rows[0].Sid || len(open()) != 0 {
+		t.Errorf("closed: %+v lost, open in %v", left, open())
 	}
 }
 

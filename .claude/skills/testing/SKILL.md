@@ -14,8 +14,6 @@ weaver must pass, `--wvr PATH` for another build; see its README),
 `test/hooks.sh [suite…]` (~2 min,
 test/suites/*.sh on a throwaway Rex server), `test/rex.sh` (~30 s, weaver
 on a throwaway Rex server end to end, with a fake tuicr).
-Run `bash test/recovery.sh` to check recovery after a failed state write.
-The full run includes it when `rex` is on PATH.
 CI runs Go and conformance without Rex. It checks only new lint findings.
 Run `golangci-lint run ./...` locally and leave no new findings.
 

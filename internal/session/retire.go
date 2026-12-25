@@ -25,17 +25,20 @@ import (
 // kept as lost, to resume. An agent that is no thread goes with its pane.
 func (e *Env) Retire(f string) {
 	thread := hasThread(f)
+	b := strings.TrimSuffix(f, filepath.Ext(f))
+	// Waits for another weaver settling it: as weaver starts, its board and what
+	// brings lost threads back both do, and the second must find it lost.
+	defer store.Lock(b + ".json")()
+	release, err := ending(b, 0)
+	if err != nil {
+		return // opening, or closing already
+	}
+	defer release()
+	// Asked with the lock held: whoever opens the pane has it until that is there.
 	fate := e.fate(f)
 	if fate == rex.FateUnknown || fate == rex.FateShown {
 		return
 	}
-	b := strings.TrimSuffix(f, filepath.Ext(f))
-	defer store.Lock(b + ".json")()
-	release, err := ending(b, 0)
-	if err != nil {
-		return // closing already
-	}
-	defer release()
 	if thread && !e.endThread(b, fate) {
 		return
 	}

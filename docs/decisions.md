@@ -1234,6 +1234,19 @@ can supersede an earlier one, and says so.
   their own places, and closes nothing else: what another window holds is not
   its to judge. Moving the helpers' windows to a new session was the other
   way, and needs the same care twice, for the windows moved and the ones not.
+- 2026-12-25: A thread is its pane's from before the pane is there. It used to
+  wait in a meeting place (`new/`) or in `lost/` for its pane to take it, which
+  supersedes the 30 s a thread being opened held its number for (2026-10-15) and
+  the restart through that place (2026-10-20). The handover had to be guarded at
+  both ends: a thread whose pane took over 30 s lost its number to the next, one
+  cut off as it opened was on no board until weaver next started, and a pane
+  killed as it took a lost one left it both open and lost. Moving the file by a rename was
+  no answer: a thread resumed has two files to move. Weaver gives a pane its
+  number, so it can write the pane's files first; what became of the pane then
+  says what became of the opening, as it does for a closing. So `x` on a thread
+  still being resumed closes it, where it used to go back to LOST or HELD. A new
+  thread Rex refuses is still dropped: the form offers to start it again, and one
+  kept as well ran its task twice.
 
 ## The weaver session
 

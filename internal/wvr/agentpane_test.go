@@ -1,6 +1,7 @@
 package wvr
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -11,24 +12,18 @@ import (
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/items"
 	"github.com/robbowland/weaver/internal/jsonx"
-	"github.com/robbowland/weaver/internal/rex"
-	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
 )
 
-// What a new thread on an item with no task is told (its context in the
-// meeting place) moves to the thread's own directory at its first start,
-// and every later start finds it there: resumed in another pane, renamed.
+// What a thread on an item is told stays the thread's own at every start: resumed
+// in another pane, renamed.
 func TestThreadContextFollowsTheThread(t *testing.T) {
-	state, d := t.TempDir(), t.TempDir()
+	state := t.TempDir()
 	about := items.Context(items.PullRequest{Repo: "o/r", Num: 45, Head: "h", Base: "main", Text: items.Text{Title: "T"}}, agent.ModeReview, "origin/main")
-	if err := os.WriteFile(d+"/context", []byte(about), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	th := store.Thread{Item: &store.ThreadItem{Ref: "o/r#45"}, Name: "pr-45", Worktree: "/w/pr-45", Created: 1700000000, Mode: agent.ModeReview}
-	if got, err := takeContext(d, state, th); err != nil || got != about {
-		t.Fatalf("first start told %q", got)
+	if err := files.WriteAtomic(th.ContextFile(state), []byte(about)); err != nil {
+		t.Fatal(err)
 	}
 	later := th
 	p := jsonx.Int(9)
@@ -39,25 +34,32 @@ func TestThreadContextFollowsTheThread(t *testing.T) {
 	if got := (store.Thread{Worktree: "/w/other", Created: 1700000000}).Context(state); got != "" {
 		t.Errorf("another thread told %q", got)
 	}
-	if got, err := takeContext(t.TempDir(), state, th); err != nil || got != "" {
-		t.Errorf("no context: %q (%v)", got, err)
-	}
 }
 
 func TestStandaloneReviewOnStartAndResume(t *testing.T) {
-	state := t.TempDir()
-	th := store.Thread{ID: store.NewThreadID(), Mode: agent.ModeReview, Agent: agent.Claude, Cmd: "claude"}
-	first, err := takeContext(t.TempDir(), state, th)
-	if err != nil {
+	e := &Env{&session.Env{StateDir: t.TempDir()}}
+	profile := t.TempDir()
+	th := store.Thread{ID: store.NewThreadID(), Mode: agent.ModeReview, Agent: agent.Claude, Cmd: "claude", Profile: &profile}
+	if err := files.WriteAtomic(th.PromptFile(e.StateDir), []byte("inspect changes")); err != nil {
 		t.Fatal(err)
 	}
-	for _, in := range []adapter.Launch{
-		{Task: "inspect changes", Context: first},
-		{Resume: "conversation", Context: th.Context(state)},
+	resumed := th
+	resumed.Pane = new(jsonx.Int(5))
+	for _, c := range []struct {
+		th   store.Thread
+		st   agent.Record
+		want string
+	}{
+		{th, agent.Record{}, " inspect changes"},
+		{resumed, agent.Record{SessionID: "conversation", Turn: 1}, "--resume conversation"},
 	} {
-		start, err := agentLaunch(th, in)
+		in, err := e.launch(c.th, c.st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start, err := agentLaunch(c.th, in)
 		args := strings.Join(start.Args, " ")
-		if err != nil || !strings.Contains(args, "change no files and make no commits") || strings.Contains(args, "posting") {
+		if err != nil || !strings.Contains(args, c.want) || !strings.Contains(args, "change no files and make no commits") || strings.Contains(args, "posting") {
 			t.Errorf("standalone review: %s (%v)", args, err)
 		}
 	}
@@ -98,67 +100,6 @@ func TestAgentRunsUnderItsThreadsProfile(t *testing.T) {
 	}
 }
 
-// heldResume is an Env with a held thread of conversation conv that the
-// panes of openings toks are to resume, and the thread's record.
-func heldResume(t *testing.T, toks ...string) (e *Env, lost string) {
-	t.Helper()
-	rextest.Server(t, rex.Bin())
-	e = &Env{&session.Env{StateDir: t.TempDir(), LostDir: t.TempDir(), SockDir: t.TempDir(), MyPane: "5", SKey: "rex-test"}}
-	th := store.Thread{ID: store.NewThreadID(), Num: 1, Agent: agent.Claude, Cmd: e.StateDir + "/absent", SessionID: "conv"}
-	lost = e.LostDir + "/rex-before_thread-" + th.ID + ".json"
-	if err := store.Write(lost, store.Lost{SKey: "rex-before", Thread: th, Held: 1, Note: "next"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, tok := range toks {
-		d := e.opening(tok)
-		if err := files.WriteAtomic(d+"/lost", []byte(lost+"\n")); err != nil {
-			t.Fatal(err)
-		}
-		if err := e.writeResume(d, th, agent.Record{SessionID: "conv"}, "conv"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return e, lost
-}
-
-func TestResumeKeepsTheHandoffUntilStateIsSaved(t *testing.T) {
-	e, lost := heldResume(t, "9")
-	// A directory in the way prevents installing the state file.
-	if err := os.Mkdir(e.StateFile(e.MyPane), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.AgentPane("9"); err == nil || !files.Exists(lost) {
-		t.Errorf("failed state write consumed the hold: %v", err)
-	}
-	// Storage recovers after the session ends.
-	if err := os.Remove(e.StateFile(e.MyPane)); err != nil {
-		t.Fatal(err)
-	}
-	e.GC()
-	if ls := lostRecords(t, e); len(ls) != 1 || ls[0].Note != "next" {
-		t.Fatalf("GC recovered the failed resume a second time: %+v", ls)
-	}
-}
-
-// Two resumes of one thread can both open a pane, when the first is slow to
-// start. The first pane to save the thread has it. The other starts no agent.
-func TestOnlyOnePaneResumesAThread(t *testing.T) {
-	e, lost := heldResume(t, "8", "9")
-	if err := e.AgentPane("8"); err == nil || !strings.Contains(err.Error(), "/absent") {
-		t.Fatalf("the first pane did not reach its agent: %v", err)
-	}
-	if files.Exists(lost) || !files.Exists(e.ThreadFile("5")) || !files.Exists(e.StateFile("5")) {
-		t.Error("the first pane did not take the thread")
-	}
-	e.MyPane = "6"
-	if err := e.AgentPane("9"); err == nil || !strings.Contains(err.Error(), "already resumed") {
-		t.Errorf("the second pane: %v", err)
-	}
-	if files.Exists(e.ThreadFile("6")) || files.Exists(e.StateFile("6")) || files.Exists(e.opening("9")) {
-		t.Error("the second pane is a thread too")
-	}
-}
-
 // Enter in the pane of an agent that has gone starts it again on its
 // conversation. Its state is the new one's from before that starts: naming
 // the old one it would read as killed, and as mid-turn.
@@ -172,7 +113,7 @@ func TestEnterResumesTheExitedAgent(t *testing.T) {
 	if err := store.Write(e.StateFile("5"), killed); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.AgentPane(""); err == nil || !strings.Contains(err.Error(), "/absent") {
+	if err := e.AgentPane(); err == nil || !strings.Contains(err.Error(), "/absent") {
 		t.Fatalf("did not reach its agent: %v", err)
 	}
 	st, err := store.ReadState(e.StateFile("5"))
@@ -188,16 +129,26 @@ func TestAgentWithNoTurnStartsAsItFirstDid(t *testing.T) {
 	profile := t.TempDir()
 	e := &Env{&session.Env{StateDir: t.TempDir(), MyPane: "5", SKey: "rex-test"}}
 	th := store.Thread{ID: store.NewThreadID(), Num: 1, Agent: agent.Claude, Cmd: e.StateDir + "/absent", Profile: &profile, Name: "12-fix-it"}
-	d := e.opening("new")
-	for f, s := range map[string]string{"/task": "Fix it", "/context": "o/r#12"} {
-		if err := files.WriteAtomic(d+f, []byte(s)); err != nil {
+	for f, s := range map[string]string{th.PromptFile(e.StateDir): "Fix it", th.ContextFile(e.StateDir): "o/r#12"} {
+		if err := files.WriteAtomic(f, []byte(s)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := store.Write(d+"/thread.json", th); err != nil {
+	if err := store.Write(e.ThreadFile("5"), th); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.AgentPane("new"); err == nil || !strings.Contains(err.Error(), "/absent") {
+	launch := func(th store.Thread, st agent.Record) adapter.Launch {
+		t.Helper()
+		in, err := e.launch(th, st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return in
+	}
+	if got, want := launch(th, agent.Record{}), (adapter.Launch{Name: "12-fix-it", Task: "Fix it", Context: "o/r#12"}); got != want {
+		t.Errorf("as it first starts: %+v, want %+v", got, want)
+	}
+	if err := e.AgentPane(); err == nil || !strings.Contains(err.Error(), "/absent") {
 		t.Fatalf("did not reach its agent: %v", err)
 	}
 	th, err := store.ReadThread(e.ThreadFile("5"))
@@ -207,42 +158,64 @@ func TestAgentWithNoTurnStartsAsItFirstDid(t *testing.T) {
 	st := agent.Record{Agent: agent.Claude, SessionID: th.SessionID}
 	again := adapter.Launch{SessionID: th.SessionID, Name: "12-fix-it", Task: "Fix it", Context: "o/r#12"}
 	resumed := adapter.Launch{Resume: th.SessionID, Context: "o/r#12"}
-	if got := e.launchAgain(th, st, th.SessionID); got != again {
+	if got := launch(th, st); got != again {
 		t.Errorf("before its first turn: %+v, want %+v", got, again)
 	}
 	if err := files.WriteAtomic(profile+"/projects/-demo/another.jsonl", nil); err != nil {
 		t.Fatal(err)
 	}
 	other := adapter.Launch{Resume: "another", Context: "o/r#12"}
-	if got := e.launchAgain(th, st, "another"); got != other {
+	if got := launch(th, agent.Record{Agent: agent.Claude, SessionID: "another"}); got != other {
 		t.Errorf("moved by /clear or /resume to another: %+v, want %+v", got, other)
 	}
 	had := st
 	had.Turn = 1
-	if got := e.launchAgain(th, had, th.SessionID); got != resumed {
+	if got := launch(th, had); got != resumed {
 		t.Errorf("after a turn: %+v, want %+v", got, resumed)
 	}
 	if err := files.WriteAtomic(profile+"/projects/-demo/"+th.SessionID+".jsonl", nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.launchAgain(th, st, th.SessionID); got != resumed {
+	if got := launch(th, st); got != resumed {
 		t.Errorf("saved by Claude Code: %+v, want %+v", got, resumed)
 	}
 }
 
-// An unreadable handoff proves neither the agent nor its review mode.
-// Never consume it or substitute another CLI.
-func TestAgentPaneKeepsUnreadableHandoff(t *testing.T) {
+// Codex does not say it has a conversation until its first hook. Once it has
+// started, its prompt may have gone, and is not sent again.
+func TestCodexGetsItsPromptOnce(t *testing.T) {
 	e := &Env{&session.Env{StateDir: t.TempDir(), MyPane: "5", SKey: "rex-test"}}
-	t.Setenv("WEAVER_CLAUDE", e.StateDir+"/absent")
-	for _, op := range []string{"task", "resume"} {
-		f := e.opening(op) + "/" + op
-		if err := files.WriteAtomic(f, []byte("private")); err != nil {
+	th := store.Thread{ID: store.NewThreadID(), Num: 1, Agent: agent.Codex, Cmd: e.StateDir + "/absent"}
+	if err := errors.Join(files.WriteAtomic(th.PromptFile(e.StateDir), []byte("Fix it")), store.Write(e.ThreadFile("5"), th)); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Fix it", ""} {
+		th, err := store.ReadThread(e.ThreadFile("5"))
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err := e.AgentPane(op); err == nil || !files.Exists(f) {
-			t.Errorf("missing thread record consumed %s: %v", op, err)
+		if in, err := e.launch(th, agent.Record{}); err != nil || in.Task != want {
+			t.Errorf("starts on %q (%v), want %q", in.Task, err, want)
 		}
+		if err := e.AgentPane(); err == nil || !strings.Contains(err.Error(), "/absent") {
+			t.Fatalf("did not reach its agent: %v", err)
+		}
+	}
+}
+
+// A record that cannot be read proves neither the agent nor its review mode: no
+// CLI starts in its stead.
+func TestAgentPaneNeedsItsThread(t *testing.T) {
+	e := &Env{&session.Env{StateDir: t.TempDir(), MyPane: "5", SKey: "rex-test"}}
+	t.Setenv("WEAVER_CLAUDE", e.StateDir+"/absent")
+	if err := e.AgentPane(); err == nil || !strings.Contains(err.Error(), "no thread to start in pane 5") {
+		t.Errorf("no record: %v", err)
+	}
+	if err := files.WriteAtomic(e.ThreadFile("5"), []byte("{")); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.AgentPane(); err == nil || !strings.Contains(err.Error(), "no thread to start in pane 5") {
+		t.Errorf("an unreadable record: %v", err)
 	}
 }
 

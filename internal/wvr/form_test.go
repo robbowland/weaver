@@ -83,9 +83,9 @@ func TestNewOutsideTheSession(t *testing.T) {
 	if err := e.New([]string{"--here", "--no-focus", "say hello"}); err != nil {
 		t.Fatalf("wvr new outside: %v", err)
 	}
-	recs := e.openingRecords()
+	recs := e.SessionFiles("thread")
 	if e.Session != "demo" || e.RexID != home.ID || len(recs) != 1 {
-		t.Fatalf("wvr new outside: in %q (%s), %d threads opening; want demo (%s), one", e.Session, e.RexID, len(recs), home.ID)
+		t.Fatalf("wvr new outside: in %q (%s), %d threads; want demo (%s), one", e.Session, e.RexID, len(recs), home.ID)
 	}
 	if th, err := store.ReadThread(recs[0]); err != nil || th.Worktree != repo || th.Task != "say hello" {
 		t.Errorf("its thread: %+v (%v), want say hello in %s", th, err, repo)
@@ -161,7 +161,7 @@ func TestBehindKeepsAFailedTask(t *testing.T) {
 		t.Fatal("a thread made with no Rex")
 	}
 	b, _ := os.ReadFile(e.behindLog())
-	if !strings.Contains(string(b), task+"\n") || !strings.Contains(string(b), "in Rex") {
+	if !strings.Contains(string(b), task+"\n") || !strings.Contains(string(b), "could not open its session in Rex") {
 		t.Errorf("behind.log: %q, want the task whole and why", b)
 	}
 	if _, err := os.Stat(jobs[0]); !os.IsNotExist(err) {
@@ -448,7 +448,7 @@ func TestFormBranchInUse(t *testing.T) {
 		t.Errorf("the branch it switched to: %q", why)
 	}
 	held := store.Lost{Thread: store.Thread{Name: "feat", Repo: repo, Branch: "feat", Worktree: wt}}
-	if _, err := e.threadReopen("9", held, "", true); err == nil || !strings.Contains(err.Error(), "works in its worktree now") {
+	if _, err := e.threadReopen(held, "", true); err == nil || !strings.Contains(err.Error(), "works in its worktree now") {
 		t.Errorf("resumed in its worktree: %v", err)
 	}
 }

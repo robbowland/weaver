@@ -3,7 +3,6 @@ package wvr
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,35 +37,6 @@ import (
 // (`wvr new`); brought back when lost (`wvr resume`); closed (`wvr
 // close`); and the session quit (`wvr quit`).
 
-func (e *Env) threadsNew() string { return e.StateDir + "/new" }
-
-// opening is the meeting place of a thread being opened, token
-// tok's: new/<skey>_<tok>/, where its agent's pane finds what to start
-// (task, or resume) and its record (docs/design.md, Threads).
-func (e *Env) opening(tok string) string { return e.threadsNew() + "/" + e.SKey + "_" + tok }
-
-// openingRecords are the thread records waiting in this session's meeting
-// places: <skey>_<digits> only, so session "a" never counts "a_b"'s. One 30 s
-// old is left out: its pane closed before its agent took the record.
-func (e *Env) openingRecords() []string {
-	ms, _ := filepath.Glob(e.threadsNew() + "/" + e.SKey + "_*/thread.json")
-	var out []string
-	for _, m := range ms {
-		if tok := strings.TrimPrefix(filepath.Base(filepath.Dir(m)), e.SKey+"_"); cli.Digits(tok) {
-			if s, err := os.Stat(m); err == nil && time.Since(s.ModTime()) < 30*time.Second {
-				out = append(out, m)
-			}
-		}
-	}
-	return out
-}
-
-func token() string {
-	var b [2]byte
-	rand.Read(b[:])
-	return strconv.FormatInt(time.Now().Unix(), 10) + strconv.Itoa(os.Getpid()) + strconv.Itoa(int(b[0])<<8|int(b[1]))
-}
-
 // numLock serialises numbering threads (store.Lock: one whose holder has
 // gone is taken over).
 func (e *Env) numLock() func() {
@@ -80,7 +50,7 @@ func (e *Env) numLock() func() {
 // one.
 func (e *Env) threadNum(want int, from string) int {
 	used := map[int]bool{0: true}
-	for _, f := range append(e.SessionFiles("thread"), e.openingRecords()...) {
+	for _, f := range e.SessionFiles("thread") {
 		if t, err := store.ReadThread(f); err == nil {
 			used[t.Num] = true
 		}
@@ -101,61 +71,62 @@ func (e *Env) threadNum(want int, from string) int {
 	return n
 }
 
-// threadTab opens a thread's session, labelled name (session.SessionLabel,
-// which follows the thread's name as it changes): its first window,
-// labelled label, in dir, its agent first (`wvr _agent
-// tok`), then its review panel on the agent's left; the agent at its
-// width, with the focus (not gone to when nofocus). Its window id. The
-// window is made whole behind you,
-// then shown: the Rex app evens out a split made in the window it shows
-// (its balancing on creation), not one it is shown made. A thread that was
-// in pane was opens in that one's session, if Rex brought it back.
-func (e *Env) threadTab(tok, dir, name, label string, nofocus bool, was mux.PaneID) (mux.WindowID, bool) {
-	agentPane, err := e.Mux().PaneFor(was)
+// openThread opens thread lo, shown as title, in a Rex session of its own, in
+// dir: its agent, and its review panel on the agent's left. from is the lost
+// record it is resumed from, "" for none. The thread is its pane's before that is
+// there (session.Open), so its agent starts from its own files, and one resumed
+// that Rex does not open is lost again. One whose session Rex
+// brought back opens there again. nofocus leaves you where you are. Its window
+// and that one's label.
+func (e *Env) openThread(lo store.Lost, from, dir, title string, nofocus bool) (tab mux.WindowID, label string, err error) {
+	was := e.paneBefore(lo.Thread)
+	pane, err := e.Mux().PaneFor(was)
 	if err != nil {
-		return "", false
+		return "", "", err
 	}
-	tab, _, total, err := e.Mux().OpenSession(name, mux.NewWindow{
-		Spawn: e.agentSpawn(tok, dir), Pane: agentPane, Label: label, Background: true,
+	unlock := e.numLock()
+	lo.Thread.Num = e.threadNum(lo.Thread.Num, from)
+	opened, err := e.Open(pane, lo, from)
+	unlock()
+	if err != nil {
+		return "", "", err
+	}
+	// The boards show it as it opens, not at its agent's first hook.
+	defer e.PushStatus()
+	label = session.ThreadLabel(lo.Thread.Num, title, dir)
+	// Made whole behind you, then shown: the Rex app evens out a split made in
+	// the window it shows (its balancing on creation), not one it is shown made.
+	tab, _, total, err := e.Mux().OpenSession(session.SessionLabel(lo.Thread.Num, title), mux.NewWindow{
+		Spawn: e.agentSpawn(dir), Pane: pane, Label: label, Background: true,
 	})
+	opened(err == nil)
 	if err != nil {
-		return "", false
+		return "", "", fmt.Errorf("could not open its session in Rex: %w", err)
 	}
-	of := total
-	if total <= 0 {
-		total = 200
-	}
-	if !e.splitPanel(agentPane, dir, total, of) {
-		err := errors.New("its helpers may be in its session")
-		if was == "" {
-			err = e.Mux().CloseSession(agentPane)
-		}
-		if err == nil {
-			return "", false
-		}
-		fmt.Fprintf(os.Stderr, "weaver: failed to add the review panel or close the agent, keeping pane %s: %v\n", agentPane, err)
+	if err := e.splitPanel(pane, dir, cmp.Or(max(total, 0), 200), total); err != nil {
+		fmt.Fprintf(os.Stderr, "weaver: its review panel did not open (alt+v opens it): %v\n", err)
 	}
 	if !nofocus {
-		e.Mux().Focus(agentPane)
+		e.Mux().Focus(pane)
 	}
 	// Rex sizes a window no app has shown yet at 80 columns, and the app may
 	// be showing one Rex brought back: its widths once it has.
 	if !nofocus || was != "" {
-		e.settleWidths(agentPane)
+		e.settleWidths(pane)
 	}
-	return tab, true
+	return tab, label, nil
 }
 
 // splitPanel opens the agent's review panel (`wvr _panel AGENT`) on the
 // left of agentPane, in dir, the agent keeping its width of the total
 // columns. of is agentPane's columns as its window was opened (0: not
 // known).
-func (e *Env) splitPanel(agentPane mux.PaneID, dir string, total, of int) bool {
+func (e *Env) splitPanel(agentPane mux.PaneID, dir string, total, of int) error {
 	_, err := e.Mux().SplitLeft(agentPane, mux.NewSplit{
 		Spawn: mux.Spawn{Argv: []string{e.Self, "_panel", string(agentPane)}, Dir: dir},
 		Cols:  max(total-agentCols(total)-1, 1), Of: of, Title: panelTitle(dir), Background: true,
 	})
-	return err == nil
+	return err
 }
 
 // rememberRepo keeps the repositories used for threads, most recent first,
@@ -539,44 +510,26 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 			prompt += "\n\n" + strings.Join(notes, " ")
 		}
 	}
-	tok := token()
-	d := e.opening(tok)
-	if os.MkdirAll(d, 0o755) != nil {
-		return "", errors.New("cannot create " + d)
-	}
-	if os.WriteFile(d+"/task", []byte(prompt), 0o644) != nil ||
-		about != "" && os.WriteFile(d+"/context", []byte(about), 0o644) != nil {
-		os.RemoveAll(d)
-		return "", errors.New("cannot write the task for its agent in " + d)
-	}
-	// Its stable number: the lowest free one (two at once must not share).
-	unlock := e.numLock()
-	n := e.threadNum(0, "")
 	// The command its agent runs, from here (the pane will not have this
 	// environment). Each start applies its mode.
-	rec := store.Thread{ID: cmp.Or(fm.ID, store.NewThreadID()), Num: n, Agent: a.Kind, Cmd: a.Command, Profile: new(a.Profile()), Name: name, Task: task, Repo: fm.Repo, Branch: branch, Worktree: dir,
+	th := store.Thread{ID: cmp.Or(fm.ID, store.NewThreadID()), Agent: a.Kind, Cmd: a.Command, Profile: new(a.Profile()), Name: name, Task: task, Repo: fm.Repo, Branch: branch, Worktree: dir,
 		Here: fm.Where == WhereHere, Created: time.Now().Unix(), Base: cmp.Or(prBase, baseBranch(fm.Repo, fm.Here, base)), Title: title,
 		Item: ti, Mode: fm.Mode}
-	if store.Write(d+"/thread.json", rec) != nil {
-		unlock()
-		return "", errors.New("cannot write the thread record")
+	// What its agent starts with (launch).
+	if err := files.WriteAtomic(th.PromptFile(e.StateDir), []byte(prompt)); err != nil {
+		return "", fmt.Errorf("cannot write the task for its agent: %w", err)
 	}
-	unlock()
-	// Its window has its label from the start, not once its agent first
-	// reports.
-	wl := session.ThreadLabel(n, label, dir)
-	tab, ok := e.threadTab(tok, dir, session.SessionLabel(n, label), wl, nofocus, "")
-	if !ok {
-		os.RemoveAll(d)
-		if created {
-			return "", fmt.Errorf("could not open the session for %s in Rex (its new worktree stays: %s)", name, dir)
+	if about != "" {
+		if err := files.WriteAtomic(th.ContextFile(e.StateDir), []byte(about)); err != nil {
+			return "", fmt.Errorf("cannot write what its agent is told: %w", err)
 		}
-		return "", fmt.Errorf("could not open the session for %s in Rex", name)
+	}
+	tab, wl, err := e.openThread(store.Lost{Thread: th}, "", dir, label, nofocus)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", name, err)
 	}
 	e.rememberRepo(fm.Repo)
 	e.rememberTeamRepo(ti, fm.Repo)
-	// The boards show it now, not at its agent's first hook.
-	e.PushStatus()
 	fmt.Printf("weaver: thread %s in %s (window %s)\n", name, tildify(dir), tab)
 	return wl, nil
 }
@@ -619,132 +572,76 @@ func branchNote(branch string) string {
 		"rename it to a short name for the work that follows this repository's branch conventions: `wvr branch <name>`."
 }
 
-// agentSpawn is a thread's agent pane (`wvr _agent tok`, in dir),
+// agentSpawn is a thread's agent pane (`wvr _agent`, in dir),
 // kept when its agent exits, as its thread lasts until you close it: what
 // the agent said last (a broken install, a bad flag, a goodbye) stays to be
 // read, and the board shows it exited, R to start it again, x to close the
 // thread, rather than its pane going and leaving its review panel alone.
-func (e *Env) agentSpawn(tok, dir string) mux.Spawn {
-	return mux.Spawn{Argv: []string{e.Self, "_agent", tok}, Dir: dir, Keep: true}
+func (e *Env) agentSpawn(dir string) mux.Spawn {
+	return mux.Spawn{Argv: []string{e.Self, "_agent"}, Dir: dir, Keep: true}
 }
 
-// AgentPane is `wvr _agent TOKEN`, the agent's pane of a new
-// thread. First run: record the thread for this pane, and start the agent
-// with the task. A lost thread
-// brought back: its records for this pane, then its conversation, resumed.
-// Run again: resume the agent's conversation, never send the task twice.
-// Thread.Context supplies the work item on every start.
-func (e *Env) AgentPane(tok string) error {
-	pane := e.MyPane
-	d := e.opening(tok)
-	fresh := tok != "" && pane != "" && files.Exists(d+"/task")
-	resume := tok != "" && pane != "" && files.Exists(d+"/resume")
-	if !fresh && !resume {
-		// Enter on an exited pane resumes without repeating the original task.
-		th, err := store.ReadThread(e.ThreadFile(pane))
-		if err != nil {
-			return err
-		}
-		var st agent.Record // none when its agent never reported
-		store.UpdateState(e.StateFile(pane), func(r *agent.Record) {
-			in := r.Pane
-			*r = r.Resumed(time.Now().Unix())
-			r.Pane = in
-			st = *r
-		})
-		th.Agent = cmp.Or(th.Agent, st.Agent)
-		return e.startAgain(th, st, cmp.Or(st.SessionID, th.SessionID))
+// AgentPane is `wvr _agent`, the program of a thread's agent pane, which
+// becomes the agent (launch). It starts from the pane's own files, there
+// before the pane was (openThread): the first time, and each time it is run
+// again (enter in the pane of an agent that has exited, `wvr restart`).
+func (e *Env) AgentPane() error {
+	f := e.ThreadFile(e.MyPane)
+	th, err := store.ReadThread(f)
+	if err != nil {
+		return fmt.Errorf("no thread to start in pane %s: %w", e.MyPane, err)
 	}
-
-	// Only a readable record establishes which CLI may receive the task
-	// and what mode it must run in. Keep the handoff intact on failure.
-	th, err := store.ReadThread(d + "/thread.json")
+	var st agent.Record // none when its agent never reported
+	store.UpdateState(e.StateFile(e.MyPane), func(r *agent.Record) {
+		in := r.Pane
+		*r = r.Resumed(time.Now().Unix())
+		r.Pane = in
+		st = *r
+	})
+	th.Agent = agent.Recorded(th.Agent, st.Agent)
+	in, err := e.launch(th, st)
 	if err != nil {
 		return err
 	}
-	paneNum, _ := cli.Atoi(string(pane))
-	pn := jsonx.Int(paneNum)
-	th.Pane = &pn
-	if fresh {
-		task, err := os.ReadFile(d + "/task")
-		if err != nil {
-			return err
-		}
-		about, err := takeContext(d, e.StateDir, th)
-		if err != nil {
-			return err
-		}
-		start, err := agentLaunch(th, adapter.Launch{Name: th.Name, Task: string(task), Context: about})
-		if err != nil {
-			return err
-		}
-		th.SessionID, th.ConvName = start.SessionID, start.Name
-		if err := errors.Join(files.WriteAtomic(th.PromptFile(e.StateDir), task), store.Write(e.ThreadFile(pane), th)); err != nil {
-			return err
-		}
-		if os.Remove(d+"/task") != nil {
-			return errors.New("cannot take the task from " + d)
-		}
-		os.RemoveAll(d)
-		return runAgent(start)
-	}
-
-	sid, err := files.FirstLine(d + "/resume")
+	start, err := agentLaunch(th, in)
 	if err != nil {
 		return err
 	}
-	st, err := store.ReadState(d + "/state.json")
-	if err != nil {
-		return err
-	}
-	lost, err := files.FirstLine(d + "/lost")
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	st.Pane = pn
-	sf := e.StateFile(pane)
-	if err := store.Write(e.ThreadFile(pane), th); err != nil {
-		return err
-	}
-	if err := store.Write(sf, st); err != nil {
-		// GC would save the pane's record as a second copy, without the
-		// hold or note. A restart has no lost record and keeps its own.
-		if lost != "" {
-			return errors.Join(err, os.Remove(e.ThreadFile(pane)))
+	pane, _ := cli.Atoi(string(e.MyPane))
+	err = store.UpdateThread(f, func(th *store.Thread) {
+		th.Pane = new(jsonx.Int(pane))
+		if start.SessionID != "" {
+			th.SessionID, th.ConvName = start.SessionID, start.Name
 		}
-		return err
-	}
-	if lost != "" {
-		// Of two panes that resume one thread, only one removes its record.
-		if err := os.Remove(lost); err != nil {
-			return errors.Join(fmt.Errorf("already resumed: %w", err), os.Remove(e.ThreadFile(pane)), os.Remove(sf), os.RemoveAll(d))
-		}
-	}
-	os.RemoveAll(d)
-	e.PushStatus() // the boards still list it as lost
-	return e.startAgain(th, st, sid)
-}
-
-// startAgain starts thread th's agent, whose state is st, again.
-func (e *Env) startAgain(th store.Thread, st agent.Record, sid string) error {
-	start, err := agentLaunch(th, e.launchAgain(th, st, sid))
+	})
 	if err != nil {
 		return err
 	}
 	return runAgent(start)
 }
 
-// launchAgain resumes conversation sid of thread th. One that has had no
-// turn, and that its CLI has not saved, starts as it first did: with its
-// first prompt, under the same ID.
-func (e *Env) launchAgain(th store.Thread, st agent.Record, sid string) adapter.Launch {
+// launch is how thread th's agent starts, its state st: on its first prompt
+// when it never has (no pane is its yet), else on its conversation. One that
+// has had no turn, and that its CLI has not saved, starts as it first did, under
+// the same ID. A prompt that may have been sent is never sent again.
+func (e *Env) launch(th store.Thread, st agent.Record) (adapter.Launch, error) {
+	sid := cmp.Or(st.SessionID, th.SessionID)
 	resume := adapter.Launch{Resume: sid, Context: th.Context(e.StateDir)}
-	a, _ := adapter.Lookup(agent.Recorded(th.Agent))
 	first, err := os.ReadFile(th.PromptFile(e.StateDir))
-	if err != nil || st.Turn > 0 || a.Saved == nil || a.Saved(a.Dir(*cmp.Or(th.Profile, new(""))), sid) {
-		return resume
+	if errors.Is(err, os.ErrNotExist) {
+		return resume, nil // a conversation adopted
 	}
-	return adapter.Launch{SessionID: sid, Name: cmp.Or(th.ConvName, th.Name), Task: string(first), Context: resume.Context}
+	if err != nil {
+		return resume, err
+	}
+	a, _ := adapter.Lookup(agent.Recorded(th.Agent))
+	saved := func() bool {
+		return a.Saved == nil || a.Saved(a.Dir(*cmp.Or(th.Profile, new(""))), sid)
+	}
+	if th.Pane != nil && (st.Turn > 0 || saved()) {
+		return resume, nil
+	}
+	return adapter.Launch{SessionID: sid, Name: cmp.Or(th.ConvName, th.Name), Task: string(first), Context: resume.Context}, nil
 }
 
 func agentLaunch(th store.Thread, in adapter.Launch) (adapter.Invocation, error) {
@@ -773,71 +670,37 @@ func runAgent(start adapter.Invocation) error {
 	return fmt.Errorf("%s: %w", cmd.Args[0], syscall.Exec(cmd.Path, cmd.Args, start.Env))
 }
 
-// takeContext keeps the work item for later starts and for agents that
-// read it from the thread in their first hook.
-func takeContext(d, stateDir string, th store.Thread) (string, error) {
-	b, err := os.ReadFile(d + "/context")
-	if errors.Is(err, os.ErrNotExist) {
-		if th.Item != nil {
-			return "", nil // the work item and its rules are already in the task
-		}
-		return th.Context(stateDir), nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return string(b), files.WriteAtomic(th.ContextFile(stateDir), b)
-}
-
-// threadRestore brings lost thread lf back (threadReopen). Its pane removes
-// lf once it has saved the thread as its own (AgentPane), so a resume that
-// dies before then loses nothing.
+// threadRestore brings back the lost thread whose record is lf (threadReopen).
 func (e *Env) threadRestore(lf string, nofocus bool) (string, error) {
 	lo, err := store.ReadLost(lf)
-	if errors.Is(err, os.ErrNotExist) || e.beingResumed(lf) {
+	if errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("%s: already resumed", filepath.Base(lf))
 	}
 	if err != nil {
 		return "", fmt.Errorf("%s: unreadable: %w", filepath.Base(lf), err)
 	}
-	tok := token()
-	d := e.opening(tok)
-	if err := files.WriteAtomic(d+"/lost", []byte(lf+"\n")); err != nil {
-		return "", err
-	}
-	msg, err := e.threadReopen(tok, lo, lf, nofocus)
-	if err != nil {
-		os.RemoveAll(d)
-	}
-	return msg, err
+	return e.threadReopen(lo, lf, nofocus)
 }
 
-// beingResumed is whether a thread being opened is lost thread lf.
-func (e *Env) beingResumed(lf string) bool {
-	return slices.ContainsFunc(e.openingRecords(), func(f string) bool {
-		lost, _ := files.FirstLine(filepath.Dir(f) + "/lost")
-		return lost == lf
-	})
-}
-
-// threadReopen opens thread lo in a window like `wvr new` makes (its
-// records in the meeting place new/<skey>_<tok>, made by the caller), in
-// its directory (store.Lost.Dir), whose agent resumes its conversation.
-// It keeps its number, unless another thread has it; its state carries on.
-// from is its lost record's file.
-func (e *Env) threadReopen(tok string, lo store.Lost, from string, nofocus bool) (string, error) {
+// threadReopen opens thread lo in a window like `wvr new` makes, in its
+// directory (store.Lost.Dir), its agent resuming its conversation. It keeps its
+// number, unless another thread has it; its state carries on. from is its lost
+// record's file, "" when it has none.
+func (e *Env) threadReopen(lo store.Lost, from string, nofocus bool) (string, error) {
 	started, err := e.starting()
 	if err != nil {
 		return "", fmt.Errorf("a worktree is being removed: %w", err)
 	}
 	defer started()
-	d := e.opening(tok)
 	st, th := lo.State, lo.Thread
 	sid := oneline.Line(st.SessionID)
 	dir := oneline.Line(lo.Dir())
 	nm := oneline.Line(th.Name)
 	if nm == "" {
 		nm = "thread"
+	}
+	if p := e.SettleThread(th); p != "" {
+		return "", fmt.Errorf("%s: already open in pane %s", nm, p)
 	}
 	if !files.IsDir(dir) {
 		t := tildify(dir)
@@ -868,19 +731,11 @@ func (e *Env) threadReopen(tok string, lo store.Lost, from string, nofocus bool)
 			return "", fmt.Errorf("%s runs in Claude Code (pid %s) outside this session: /exit it there, then resume it", nm, pid)
 		}
 	}
-	unlock := e.numLock()
-	n := e.threadNum(th.Num, from)
-	t2 := th
-	t2.Cmd, t2.Num, t2.Pane = a.Command, n, nil
-	if err := e.writeResume(d, t2, st, sid); err != nil {
-		unlock()
-		return "", fmt.Errorf("%s: %v", nm, err)
-	}
-	unlock()
-	t := cmp.Or(oneline.Line(th.Shown(st.Title)), nm)
-	tab, ok := e.threadTab(tok, dir, session.SessionLabel(n, t), session.ThreadLabel(n, t, dir), nofocus, e.paneBefore(th))
-	if !ok {
-		return "", fmt.Errorf("%s: Rex could not open its session", nm)
+	st.Agent, th.Cmd = th.Agent, a.Command
+	lo.State, lo.Thread = st, th
+	tab, _, err := e.openThread(lo, from, dir, cmp.Or(oneline.Line(th.Shown(st.Title)), nm), nofocus)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", nm, err)
 	}
 	return fmt.Sprintf("weaver: resumed %s in %s (window %s)", nm, tildify(dir), tab), nil
 }
@@ -896,21 +751,6 @@ func (e *Env) paneBefore(th store.Thread) mux.PaneID {
 		return ""
 	}
 	return p
-}
-
-// writeResume leaves thread th's records in meeting place d for its agent's
-// pane (AgentPane) to take as it resumes conversation sid: the record, its
-// state as a resumed agent starts it (agent.Record.Resumed), its life the
-// pane's to give, and the session id.
-func (e *Env) writeResume(d string, th store.Thread, st agent.Record, sid string) error {
-	th.Agent = agent.Recorded(th.Agent, st.Agent)
-	st.Agent = th.Agent
-	if store.Write(d+"/thread.json", th) != nil ||
-		store.Write(d+"/state.json", st.Resumed(time.Now().Unix())) != nil ||
-		os.WriteFile(d+"/resume", []byte(sid+"\n"), 0o644) != nil {
-		return errors.New("cannot write its records")
-	}
-	return nil
 }
 
 // ResumeSession brings every thread this session lost back, in their
@@ -1180,9 +1020,6 @@ type closing struct {
 	// Keep has the thread kept, with Note (store.Thread.Keep), not closed.
 	Keep store.Keep
 	Note string
-	// Pending is the token of the thread's record while it is being opened,
-	// which goes too.
-	Pending string
 	// Worktree, Repo's, goes too if nothing in it would be lost by then; "" to
 	// leave it.
 	Worktree, Repo string
@@ -1192,7 +1029,6 @@ type closing struct {
 func (e *Env) closingOf(p mux.PaneID, panes []mux.Pane) closing {
 	ap, _ := session.PaneIn(panes, p)
 	c := closing{Agent: p, Panel: panelOf(panes, p).ID}
-	_, c.Pending = startedAs(ap.Cmd)
 	if st, err := store.ReadState(e.StateFile(p)); err == nil {
 		c.Pid, c.Start = oneline.Line(string(st.Pid)), oneline.Line(st.ProcStart)
 	}
@@ -1516,9 +1352,6 @@ func (e *Env) end(c closing) error {
 	})
 	if err != nil {
 		return fmt.Errorf("could not close agent in pane %s: %w", c.Agent, err)
-	}
-	if cli.Digits(c.Pending) {
-		os.RemoveAll(e.opening(c.Pending))
 	}
 	if !exited {
 		fmt.Fprintf(os.Stderr, "weaver: the agent (pid %s) is still running; its worktree stays\n", c.Pid)

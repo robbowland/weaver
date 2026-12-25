@@ -221,7 +221,7 @@ var commands = map[string]command{
 		e.Fetch(args[0], args[1], args[2])
 		return nil
 	}},
-	"_agent": {session: true, run: func(e *wvr.Env, args []string) error { return e.AgentPane(arg(args, 0)) }},
+	"_agent": {session: true, run: func(e *wvr.Env, _ []string) error { return e.AgentPane() }},
 	"linear": {run: (*wvr.Env).Linear},
 	"_close": {session: true, run: (*wvr.Env).CloseTail},
 }

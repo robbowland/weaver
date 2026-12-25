@@ -44,9 +44,10 @@ type ThreadRecord struct {
 }
 
 // ThreadRecords lists the threads whose files a cleanup must keep.
-// A record moves between a pane, lost/ and new/ by rename or by writing
-// the destination first. Look twice to catch moves to a directory already
-// read. If a listed file disappears or cannot be read, defer cleanup.
+// A record moves between a pane and lost/ (or from new/, a weaver's before
+// 0.24) by writing the destination first. Look twice to catch moves to a
+// directory already read. If a listed file disappears or cannot be read, defer
+// cleanup.
 func (e *Env) ThreadRecords() ([]ThreadRecord, error) {
 	var records []ThreadRecord
 	seen := map[string]bool{}
@@ -92,8 +93,8 @@ func (e *Env) RunningAgents(except ...mux.PaneID) ([]agent.Record, error) {
 	return out, nil
 }
 
-// A lost record contains its state. Pane and opening records keep it
-// beside the thread, once the agent has reported.
+// A lost record contains its state. The others keep it beside the thread,
+// once the agent has reported.
 type threadFile struct {
 	path, state string
 	pane        bool

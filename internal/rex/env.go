@@ -339,7 +339,7 @@ func create(dir, label string, as madeSession, w mux.NewWindow) (s Session, wind
 // takeOver makes home s the home of the threads' sessions of its name
 // that run on, their home gone (closed alone) or a husk (Restored), and s
 // made in its place: not those Rex brought back with it, whose threads are
-// lost till each is resumed there (ReopenSession).
+// lost till each is resumed there (OpenSession).
 func (s Session) takeOver() {
 	live, err := sessions()
 	if err != nil {

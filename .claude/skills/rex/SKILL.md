@@ -38,7 +38,7 @@ connection that goes without a close message stays a client for 60 s
 2. **The app evens out a window it shows when its panes change** (a split
    made, a block swapped in), within ~1.5 s, whatever ratio you asked for.
    A split made in a window it is *not* showing keeps its ratio, also once
-   shown. So: build windows whole behind you, then show them (threadTab);
+   shown. So: build windows whole behind you, then show them (openThread);
    after changing a shown window's panes, put widths back late
    (`settleWidths` → `wvr _width AGENT`, detached, twice), unless the user
    moved the split meanwhile (`Moved`: the ratio is neither 0.5 nor the one

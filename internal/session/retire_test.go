@@ -525,3 +525,34 @@ func TestRestartingUndo(t *testing.T) {
 		t.Errorf("undone after the new agent wrote: pid %q, start %q; want 22, now", st.Pid, st.ProcStart)
 	}
 }
+
+// Two weavers settle a thread that went, as when weaver starts: its board and
+// its start-up, which then brings back what is lost. The second waits for the
+// first, or it would find nothing lost yet.
+func TestRetireWaitsForAnother(t *testing.T) {
+	dir := t.TempDir()
+	e := &Env{StateDir: dir, LostDir: dir + "/lost", SKey: "gone"}
+	if err := os.MkdirAll(e.LostDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := e.ThreadFile("1")
+	if err := store.Write(f, store.Thread{ID: store.NewThreadID(), Name: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	b := strings.TrimSuffix(f, ".thread")
+	unlock := store.Lock(b + ".json")
+	release, err := ending(b, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settled := make(chan struct{})
+	go func() { e.Retire(f); close(settled) }()
+	select {
+	case <-settled:
+		t.Error("it went on while another was settling the thread")
+	case <-time.After(100 * time.Millisecond):
+	}
+	release()
+	unlock()
+	<-settled
+}
