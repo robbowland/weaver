@@ -301,11 +301,24 @@ REX_SESSION=$T REX_BLOCK=$AGB wvr title "Say hello politely" >/dev/null 2>&1
 waitfor '[ "$(windows "$T")" = "01 Say hello politely · repo/main/2" ]' 50
 ok "title: the agent's name for its thread, on the board, its window and its session" \
 	"$(windows "$T")|$(label "$T")|$(REX_SESSION=$SID wvr ls 2>/dev/null | grep -c 'Say hello politely')" "01 Say hello politely · repo/main/2|01 Say hello politely|1"
-# --- the board's edits: rename (as its enter does it), and hold
-REX_SESSION=$SID wvr _modedone "rename 01 › " "Greeting" >/dev/null 2>&1
+# --- the board's edits: rename, with its keys in Alt y's popover, and hold
+PK=$(R api call session.new_layer "$(jq -nc --arg s "$SID" --arg w "$AT/bin/wvr" --arg f "$AT/peek" --arg p "$AG" '{session_id: $s, bounds: [0.1, 0.1, 0.8, 0.8], focus: true,
+	layout: {block: {flavor: "com.superlogical.terminal.shell", label: "weaver", options: {command: [$w, "_peek", $f, $p]}}}}')" | jq -r '.block_ids[0]')
+peeks() { R capture -s "$SID" -b "$PK" 2>/dev/null | grep -q "$1"; }
+waitfor 'peeks "Say hello politely"' 50
+R send -s "$SID" -b "$PK" r
+waitfor 'peeks "rename 01 › Say hello politely"' 50
+R send-key -s "$SID" -b "$PK" ctrl+u
+R send -s "$SID" -b "$PK" Greet
+R send-key -s "$SID" -b "$PK" ctrl+e
+R send -s "$SID" -b "$PK" ing
+waitfor 'peeks "rename 01 › Greeting"' 50
+R send-key -s "$SID" -b "$PK" enter
 waitfor '[ "$(windows "$T")" = "01 Greeting · repo/main/2" ]' 50
-ok "rename in place: the thread its prompt names takes the name, its window and its session too" \
-	"$(windows "$T")|$(label "$T")|$(jq -r .title "$SD/rex-${S}_$AG.thread" 2>/dev/null)" "01 Greeting · repo/main/2|01 Greeting|Greeting"
+ok "rename on the board: the thread takes the name, its window and its session too, ctrl+e no way out of it" \
+	"$(windows "$T")|$(label "$T")|$(jq -r .title "$SD/rex-${S}_$AG.thread" 2>/dev/null)|$(cat "$AT/peek" 2>/dev/null)" "01 Greeting · repo/main/2|01 Greeting|Greeting|"
+R send -s "$SID" -b "$PK" q
+waitfor '! peeks .' 50
 k=$(REX_SESSION=$T REX_BLOCK=$AGB wvr title "Something else" 2>&1)
 ok "title: a name you gave stays yours, whatever its agent calls it" \
 	"$(jq -r .title "$SD/rex-${S}_$AG.thread" 2>/dev/null)|$(windows "$T")|$(printf '%s' "$k" | grep -c 'keeps your name')" "Greeting|01 Greeting · repo/main/2|1"

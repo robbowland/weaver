@@ -45,12 +45,16 @@ func editing() (kind, which string) {
 	return m[1], m[2]
 }
 
+// editKeys are the keys an edit unbinds: those a search does, and the one that
+// acts in a search too, which would leave the edit and lose what you typed.
+const editKeys = lsKeys + ",ctrl-e"
+
 // browseActs are fzf's actions from an edit (or a search) back to browsing
 // the board, with the changes to it that waited meanwhile (Refresh). The
 // search for the cleared query is fzf's, after: without waiting for it,
 // hiding the input leaves the list filtered by what was typed.
 func browseActs(q string) string {
-	return "clear-query+enable-search+wait+hide-input+change-prompt(/ )+change-ghost(search threads)+rebind(" + lsKeys + ")+" +
+	return "clear-query+enable-search+wait+hide-input+change-prompt(/ )+change-ghost(search threads)+rebind(" + editKeys + ")+" +
 		cardUnscrolled + "+transform(COLOR=1 " + q + " _refresh)"
 }
 
@@ -61,7 +65,7 @@ func (e *Env) EditMode(args []string) error {
 	kind, p := arg(args, 0), mux.PaneID(arg(args, 1))
 	q := session.Quote(e.Self)
 	var th store.Thread
-	open := "show-input+unbind(" + lsKeys + ")+disable-search+change-prompt(" + kind
+	open := "show-input+unbind(" + editKeys + ")+disable-search+change-prompt(" + kind
 	for _, a := range args[min(1, len(args)):] {
 		var err error
 		if th, err = store.ReadThread(e.ThreadFile(mux.PaneID(a))); err != nil || th.Num == 0 {
