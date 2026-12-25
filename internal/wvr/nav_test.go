@@ -12,6 +12,7 @@ import (
 
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/files"
+	"github.com/robbowland/weaver/internal/jsonx"
 	"github.com/robbowland/weaver/internal/mux"
 	"github.com/robbowland/weaver/internal/rex"
 	"github.com/robbowland/weaver/internal/session"
@@ -163,6 +164,50 @@ func TestNextComesBack(t *testing.T) {
 	e.Next()
 	if got, want := messages(t, sid), "weaver: no agent needs you"; got != want || files.Exists(e.backFile()) {
 		t.Errorf("an hour on: the thread said %q, kept %v; want %q, and the place forgotten", got, files.Exists(e.backFile()), want)
+	}
+}
+
+// alt+1 pressed in an unread thread you found yourself goes to who needs you
+// most, not to the one after it; pressed again, on from there.
+func TestNextStartsAtTheTop(t *testing.T) {
+	e, asks, _, _ := closing(t)
+	since := time.Now().Unix() - 100
+	put := func(p mux.PaneID, st agent.State) {
+		since++
+		n, _ := strconv.Atoi(string(p))
+		if err := store.Write(e.StateFile(p), agent.Record{Pane: jsonx.Int(n), Agent: agent.Claude, State: st, Since: json.Number(strconv.FormatInt(since, 10))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(asks, agent.StateNeedsYou)
+	var done []mux.PaneID
+	for i := range 3 {
+		_, p, _, err := e.Mux().OpenSession(fmt.Sprintf("demo/%d", i), mux.NewWindow{Spawn: mux.Spawn{Argv: []string{"/bin/sleep", "600"}, Dir: "/"}, Label: "main", Background: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(p, agent.StateDone)
+		done = append(done, p)
+	}
+	panes, _ := e.Panes()
+	// pressed is where alt+1 pressed in p's session goes.
+	pressed := func(p mux.PaneID) mux.PaneID {
+		at, _ := session.PaneIn(panes, p)
+		e.RexHere = at.Session
+		e.Next()
+		l, _ := files.FirstLine(e.backFile())
+		for _, q := range panes {
+			if f := strings.Fields(l); len(f) == 4 && f[2] == q.Session && q.ID != p {
+				return q.ID
+			}
+		}
+		return ""
+	}
+	if p := pressed(done[1]); p != asks {
+		t.Errorf("from the second finished thread: to %s, want %s, which asks", p, asks)
+	}
+	if p := pressed(asks); p != done[0] {
+		t.Errorf("then: to %s, want %s, which finished first", p, done[0])
 	}
 }
 

@@ -386,9 +386,11 @@ func (e *Env) Next() {
 		}
 		return cs[i].since < cs[j].since
 	})
+	// A run goes on from where it is; one you start from a thread you found
+	// yourself starts at the first.
 	at := -1
 	for i, x := range cs {
-		if x.pane == focused {
+		if x.pane == focused && (inRun || i == 0) {
 			at = i
 		}
 	}
