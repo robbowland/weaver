@@ -314,8 +314,11 @@ func rollUp(rows []Row) {
 	}
 }
 
-// rolled: does r show its helper's wait (Via), not its own?
-func (r Row) rolled() bool { return r.Via != nil && (r.State != agent.StateNeedsYou || r.Exited) }
+// rolled: does r show its helper's wait (Via), not its own? Of the two, the
+// one that has waited longest.
+func (r Row) rolled() bool {
+	return r.Via != nil && (r.State != agent.StateNeedsYou || r.Exited || r.Via.Since < r.Since)
+}
 
 // Waiter is the pane whose wait r shows (Shown): its helper's when that is
 // why it needs you, else its own. A jump to r goes there.
@@ -332,8 +335,8 @@ func (r Row) Helper() bool { return r.Tnum == 0 && r.Thread > 0 }
 // Shown is r as its thread shows wherever threads are listed (the board,
 // the views, the counts): a thread's agent with what its helpers need of
 // you rolled in. One whose helper needs you (Via) needs you, saying which
-// helper waits on what and since when, though its own agent works, is done
-// or has exited.
+// helper waits on what and since when, though its own agent works, is done,
+// has exited or has waited on you for less long.
 func (r Row) Shown() Row {
 	if !r.rolled() {
 		return r

@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -316,43 +315,7 @@ func (e *Env) Next() {
 		defer release()
 	}
 	rows, now := e.AgentRows()
-	type c struct {
-		class   int
-		since   int64
-		pane    mux.PaneID
-		session string
-		label   string
-	}
-	var cs []c
-	for _, r := range rows {
-		if r.Pane == "" {
-			continue
-		}
-		// Who needs you first, then who is done and unseen.
-		class := 0
-		switch r.Need(now) {
-		case session.NeedYou:
-		case session.NeedLook:
-			// A helper merely done is its thread's to look at.
-			if r.Helper() {
-				continue
-			}
-			class = 1
-		case session.NeedWait, session.NeedNothing:
-			continue
-		}
-		// What the message says as you land: whose, and why.
-		l := rowName(r)
-		if r.State == agent.StateNeedsYou {
-			l += " · needs you"
-			if r.Waiting != "" {
-				l += " · " + oneline.Cut(r.Waiting, 50)
-			}
-		} else {
-			l += " · done"
-		}
-		cs = append(cs, c{class, r.Since, r.Pane, r.Session, l})
-	}
+	cs := session.Queue(rows, now)
 	// Where you are now, to go on from there: the session's active pane (a
 	// popup or a key's wvr is not a pane).
 	focused := e.focusedPane()
@@ -363,7 +326,7 @@ func (e *Env) Next() {
 		inRun = false
 		os.Remove(e.backFile())
 	}
-	if len(cs) == 0 || len(cs) == 1 && cs[0].pane == focused {
+	if len(cs) == 0 || len(cs) == 1 && cs[0].Pane == focused {
 		// Nothing else needs you: back where the run began.
 		if inRun && e.goBackTo(back, rows) {
 			return
@@ -380,22 +343,15 @@ func (e *Env) Next() {
 		}
 		return
 	}
-	sort.SliceStable(cs, func(i, j int) bool {
-		if cs[i].class != cs[j].class {
-			return cs[i].class < cs[j].class
-		}
-		return cs[i].since < cs[j].since
-	})
 	// A run goes on from where it is; one you start from a thread you found
 	// yourself starts at the first.
-	at := -1
-	for i, x := range cs {
-		if x.pane == focused && (inRun || i == 0) {
-			at = i
-		}
+	at := slices.IndexFunc(cs, func(r session.Row) bool { return r.Pane == focused })
+	if !inRun && at > 0 {
+		at = -1
 	}
 	pick := (at + 1) % len(cs)
-	if cs[pick].pane != focused {
+	r := cs[pick]
+	if r.Pane != focused {
 		if !inRun {
 			// The run's first jump: where you are, to come back to.
 			back = backPlace{}
@@ -404,13 +360,18 @@ func (e *Env) Next() {
 			}
 		}
 		if back.from != "" {
-			back.to, back.at = cs[pick].session, now
+			back.to, back.at = r.Session, now
 			e.writeBack(back)
 		}
 	}
-	e.focus(cs[pick].pane)
-	e.MarkSeen(cs[pick].pane)
-	e.Mux().Say(2500, fmt.Sprintf("weaver: [%d/%d] %s", pick+1, len(cs), cs[pick].label))
+	e.focus(r.Pane)
+	e.MarkSeen(r.Pane)
+	// Whose, and why.
+	why := "done"
+	if r.State == agent.StateNeedsYou {
+		why = strings.TrimSuffix("needs you · "+oneline.Cut(r.Waiting, 50), " · ")
+	}
+	e.Mux().Say(2500, fmt.Sprintf("weaver: [%d/%d] %s · %s", pick+1, len(cs), rowName(r), why))
 	e.PushStatus()
 }
 

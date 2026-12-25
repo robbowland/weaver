@@ -1005,8 +1005,11 @@ that one (home's).
   helper gets its thread (`Row.Thread`) and each thread's agent the helper that
   has needed you longest (`Row.Via`); `Row.Shown` is the thread as every list of
   threads shows it, needing you when that helper does, saying which helper waits
-  on what, though its own agent works, is done or has exited. The boards and the
-  counts (`wvr status`) read `Shown` and leave helpers out. A thread's command
+  on what, though its own agent works, is done, has exited or has waited on you
+  for less long. The boards and the counts (`wvr status`) read `Threads`: each
+  thread as it shows, helpers left out. `Order` is the one order of who needs
+  you: the board's rows and alt+1's `Queue` both have it, so row 1 is where
+  alt+1 goes. A thread's command
   run in a helper's own pane (`wvr title`, `rename`, `move`, `hold`, `branch`)
   says its thread belongs to the agent that started it, where another agent with
   no thread is told to adopt it first (`notThread`).

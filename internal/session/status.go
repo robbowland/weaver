@@ -25,28 +25,11 @@ import (
 // ones not yet seen).
 func (e *Env) StatusText() string {
 	rows, now := e.AgentRows()
-	var n, d, w int
-	for _, r := range rows {
-		if r.Pane == "" || r.Helper() {
-			continue
-		}
-		switch r.Shown().Need(now) {
-		case NeedYou:
-			n++
-		case NeedLook:
-			d++
-		case NeedWait:
-			w++
-		case NeedNothing:
-		}
-	}
+	n := Counts(Threads(rows), now)
 	var out []string
-	for _, c := range []struct {
-		g string
-		k int
-	}{{agent.CellNeedsYou, n}, {agent.CellDone, d}, {agent.CellWorking, w}} {
-		if c.k > 0 {
-			out = append(out, c.g+" "+strconv.Itoa(c.k))
+	for need, cell := range []string{agent.CellNeedsYou, agent.CellDone, agent.CellWorking} {
+		if n[need] > 0 {
+			out = append(out, cell+" "+strconv.Itoa(n[need]))
 		}
 	}
 	return strings.Join(out, "  ")

@@ -316,16 +316,17 @@ func wipLimit() int {
 // overWIP is whether n threads open is past the limit.
 func overWIP(n int) bool { return wipLimit() > 0 && n > wipLimit() }
 
-// boardRow is a row of the board: in section sec, ordered there by key;
-// the group it is in (in a group's section), else its repository's name, folder (git.Where.Home), and where that is
-// (place: its parent, tildified) when another repository has its name.
+// boardRow is a row of the board: in section sec; the group it is in (in a
+// group's section), else its repository's name, folder (git.Where.Home), and
+// where that is (place: its parent, tildified) when another repository has its
+// name.
 type boardRow struct {
-	sec, group, repo, home, place            string
-	key, pane, tab, glyph, name, fact, where string
-	age, label, root, num                    string
-	since                                    int64
-	stage                                    stage
-	lost, stale, working, old                bool
+	sec, group, repo, home, place       string
+	pane, tab, glyph, name, fact, where string
+	age, label, root, num               string
+	since                               int64
+	stage                               stage
+	lost, stale, working, old           bool
 }
 
 // stage is where a thread is in its work, which orders a project's
@@ -418,11 +419,10 @@ func (s *section) subhead(st stage, p palette) (id, text string) {
 // most at work, then the latest to change), then reviews, lost and held. With
 // fold (the board, not its text), HELD's past its newest heldFold and a
 // group's or a project's threads idle past idleOld fold, two or more of them.
-func sections(rs []boardRow, order []int, fold bool) []*section {
+func sections(rs []boardRow, fold bool) []*section {
 	by := map[string]*section{}
 	var ss []*section
-	for _, i := range order {
-		r := rs[i]
+	for i, r := range rs {
 		s := by[r.sec]
 		if s == nil {
 			head := map[string]string{secNeeds: "NEEDS YOU", secReviews: "REVIEWS", secLost: "LOST", secHeld: "HELD"}[r.sec]
@@ -586,23 +586,18 @@ func unfolded(base string) map[string]bool {
 // onBoard are the agents a board lists, of agents: a thread's own board
 // (local, its Rex session) has the agents in that session, its agent and
 // its helpers, each helper by its window's label when it has one; the
-// board of every thread has the rest but the helpers, each thread as it
-// shows (session.Row.Shown: what its helpers need of you rolled in).
+// board of every thread has the threads (session.Threads).
 func onBoard(agents []session.Row, local string) []session.Row {
+	if local == "" {
+		return session.Threads(agents)
+	}
 	var out []session.Row
 	for _, a := range agents {
-		switch {
-		case local != "":
-			if a.Session != local {
-				continue
-			}
-			if a.Helper() && a.WindowName != "" {
-				a.Title = a.WindowName
-			}
-		case a.Helper():
+		if a.Session != local {
 			continue
-		default:
-			a = a.Shown()
+		}
+		if a.Helper() && a.WindowName != "" {
+			a.Title = a.WindowName
 		}
 		out = append(out, a)
 	}
@@ -694,16 +689,18 @@ func (e *Env) rows(plain bool) string {
 type boardSet struct {
 	rs         []boardRow
 	live       int
-	states     [3]int // needs you, done and working, read-only threads too: the title's counts
-	wn, wf, ww int    // the widest name, fact and where
-	numw       int    // the threads' numbers' width: 2 at least
-	nums       bool   // whether a live thread has a number
+	asks       [session.NeedNothing + 1]int // how many ask what of you: the title's counts
+	wn, wf, ww int                          // the widest name, fact and where
+	numw       int                          // the threads' numbers' width: 2 at least
+	nums       bool                         // whether a live thread has a number
 }
 
 // boardRows are the board's rows (boardSet): agents', then lost's, at now
 // (epoch s), their cells painted with p.
 func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64, p palette) boardSet {
-	bs := boardSet{numw: 2}
+	agents = slices.Clone(agents)
+	session.Order(agents, now)
+	bs := boardSet{numw: 2, asks: session.Counts(agents, now)}
 	// When the Claude Code agents start now last changed: an agent started
 	// before runs an older one (outdated). A few stats. And the threads'
 	// pull requests, as the tender last read them (notePRs).
@@ -724,14 +721,6 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 		pr := prs[string(a.Pane)]
 		glyph, fact := stateCell(a, now, p), rowSignals(rowFact(a, now), a, now, pr, outdated(a, installed))
 		w := git.WhereOf(a.Root)
-		// Needs you, done and working: longest first; the rest: latest
-		// first.
-		k := since
-		if need == session.NeedNothing {
-			k = 10000000000 - since
-		} else {
-			bs.states[need]++
-		}
 		// In a project, its heading names the repository: the branch is
 		// what tells its rows apart.
 		sec, where, group := projectKey(w.Repo), w.Branch, ""
@@ -750,8 +739,7 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 		case pr.State == prOpen:
 			st = stagePR
 		}
-		pn, _ := strconv.Atoi(string(a.Pane))
-		r := boardRow{sec: sec, group: group, repo: w.Repo, home: w.Home, key: fmt.Sprintf("%d%011d%08d", need, k, pn), pane: string(a.Pane), tab: string(a.Window), glyph: glyph,
+		r := boardRow{sec: sec, group: group, repo: w.Repo, home: w.Home, pane: string(a.Pane), tab: string(a.Window), glyph: glyph,
 			name: name, fact: fact, where: where, age: age(now - since), root: a.Root, since: since, stage: st,
 			working: need == session.NeedWait, old: need == session.NeedNothing && st == stageIdle && now-since > idleOld}
 		r.label = name + " · " + w.Name() + " · turn " + strconv.Itoa(a.Turn)
@@ -793,7 +781,7 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 			sec, fact, glyph, was = secHeld, cmp.Or(l.Note, "held · ⏎ resumes"), paint(GHeld, p.grey, p.dim, p.off), "held"
 		}
 		where := git.WhereOf(l.Dir).Name()
-		r := boardRow{sec: sec, key: fmt.Sprintf("%011d%08d", 10000000000-since, len(bs.rs)), pane: l.Target,
+		r := boardRow{sec: sec, pane: l.Target,
 			glyph: glyph, lost: true, name: name, fact: fact, where: where, since: since,
 			age: age(now - since), root: l.Dir, label: name + " · " + where + " · " + was,
 			stale: sec == secHeld && now-since > heldStale}
@@ -801,9 +789,10 @@ func (e *Env) boardRows(agents []session.Row, lost []session.LostRow, now int64,
 		bs.wf = max(bs.wf, ansi.StringWidth(fact))
 		bs.rs = append(bs.rs, r)
 	}
+	rs := bs.rs
+	slices.SortStableFunc(rs[bs.live:], func(a, b boardRow) int { return cmp.Compare(b.since, a.since) })
 	// Two repositories of one name (~/code/api, ~/work/api): a section
 	// each, its heading saying where it is.
-	rs := bs.rs
 	homes := map[string][]string{}
 	for _, r := range rs[:bs.live] {
 		if r.sec == projectKey(r.repo) && !slices.Contains(homes[r.sec], r.home) {
@@ -921,7 +910,7 @@ func layBoard(bs boardSet, listed, groups int, plain bool) boardLayout {
 // you set, past it) and the counts of states (wvr status's) at the
 // right, painted with p and bold, spread over room columns: by a rule
 // (the list's border label), or plain by spaces.
-func boardTitle(live int, states [3]int, p palette, bold string, plain bool, room int) string {
+func boardTitle(live int, asks [session.NeedNothing + 1]int, p palette, bold string, plain bool, room int) string {
 	red, green, grey, dim, off := p.red, p.green, p.grey, p.dim, p.off
 	titleL := "[ WEAVER :: THREADS ]"
 	// Past the limit you set yourself: the count against it, a shade
@@ -946,7 +935,7 @@ func boardTitle(live int, states [3]int, p palette, bold string, plain bool, roo
 	}
 	titleR, tc := "", ""
 	for g := range 3 {
-		if states[g] == 0 {
+		if asks[g] == 0 {
 			continue
 		}
 		shown, c := GWork, grey
@@ -956,8 +945,8 @@ func boardTitle(live int, states [3]int, p palette, bold string, plain bool, roo
 		case 1:
 			shown, c = GDone, green
 		}
-		titleR += shown + " " + strconv.Itoa(states[g]) + "  "
-		tc += paint(shown, c, dim, off) + " " + grey + strconv.Itoa(states[g]) + off + "  "
+		titleR += shown + " " + strconv.Itoa(asks[g]) + "  "
+		tc += paint(shown, c, dim, off) + " " + grey + strconv.Itoa(asks[g]) + off + "  "
 	}
 	titleR, tc = strings.TrimSuffix(titleR, "  "), strings.TrimSuffix(tc, "  ")
 	gap := ""
@@ -989,15 +978,10 @@ func (e *Env) board(plain bool, agents []session.Row, lost []session.LostRow, no
 	bs := e.boardRows(agents, lost, now, p)
 	rs, live, numw, nums := bs.rs, bs.live, bs.numw, bs.nums
 	n := len(rs)
-	order := make([]int, n)
-	for i := range order {
-		order[i] = i
-	}
-	sort.SliceStable(order, func(i, j int) bool { return rs[order[i]].key < rs[order[j]].key })
 	// The sections, and the rows the board shows of each: those a fold
 	// leaves out, unless you unfolded them, stand in one row of their own.
 	base := sockBase()
-	secs, open := sections(rs, order, !plain), unfolded(base)
+	secs, open := sections(rs, !plain), unfolded(base)
 	listed := 0
 	for _, s := range secs {
 		rows, foldRow := s.shown(open[s.key])
@@ -1014,7 +998,7 @@ func (e *Env) board(plain bool, agents []session.Row, lost []session.LostRow, no
 	if plain {
 		room = lay.width
 	}
-	title := boardTitle(live, bs.states, p, bold, plain, room)
+	title := boardTitle(live, bs.asks, p, bold, plain, room)
 	if !plain {
 		// The border's label, and (no agents) what to do, for the header.
 		if base != "" {
