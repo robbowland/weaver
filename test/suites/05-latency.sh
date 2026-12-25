@@ -1,5 +1,5 @@
 #!/bin/bash
-# Hook latency: what each event costs the agent. Independent of the other
+# Hook latency: what a prompt, an edit and a read cost the agent. Independent of the other
 # suites.
 . "$(dirname "$0")/../lib.sh"
 
@@ -15,9 +15,6 @@ mkdir -p "$J"
 base='"session_id":"sid-lat","transcript_path":"/dev/null","permission_mode":"default"'
 printf '{"hook_event_name":"SessionStart","source":"startup","cwd":"%s",%s}' "$T/repo" "$base" >"$J/start"
 printf '{"hook_event_name":"UserPromptSubmit","prompt":"measure me","cwd":"%s",%s}' "$T/repo" "$base" >"$J/prompt"
-printf '{"hook_event_name":"Stop","cwd":"%s","last_assistant_message":"ok",%s}' "$T/repo" "$base" >"$J/stop"
-printf '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"%s",%s}' "$T/repo" "$base" >"$J/perm"
-printf '{"hook_event_name":"Notification","notification_type":"idle_prompt","message":"waiting","cwd":"%s",%s}' "$T/repo" "$base" >"$J/note"
 for w in a b; do
 	printf '{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"%s"},"tool_response":{},"cwd":"%s",%s}' \
 		"$T/repo-wt-$w/src/app.txt" "$T/repo" "$base" >"$J/edit-$w"
@@ -51,16 +48,12 @@ median() {
 	LOW=$(sort -n "$J/times" | sed -n "$(((N + 3) / 4))p")
 	printf '  %-36s median %3s ms   max %3s ms\n' "$name" "$MED" "$(sort -n "$J/times" | tail -n 1)"
 }
-cycle() {
-	run "$J/prompt" >/dev/null
-	run "$J/$1"
-}
 # An edit, in worktree a and b by turns, so the root changes every time.
 edits() {
 	local n=0
 	{ read -r n <"$J/n"; } 2>/dev/null
 	echo $((n + 1)) >"$J/n"
-	if [ $((n % 2)) = 0 ]; then run "$J/edit-a" "$@"; else run "$J/edit-b" "$@"; fi
+	if [ $((n % 2)) = 0 ]; then run "$J/edit-a" --async; else run "$J/edit-b" --async; fi
 }
 
 run "$J/start" >/dev/null
@@ -68,12 +61,7 @@ run "$J/prompt" >/dev/null
 echo "  (hook latency, $N runs each)"
 median "UserPromptSubmit" run "$J/prompt"
 P_PROMPT=$MED L_PROMPT=$LOW
-median "Stop" cycle stop
-median "PermissionRequest" cycle perm
-median "Notification idle_prompt" run "$J/note"
-run "$J/prompt" >/dev/null
-median "Edit via the sync hook (as before)" edits
-median "Edit via the async hook (as now)" edits --async
+median "Edit via the async hook" edits
 P_EDIT=$MED L_EDIT=$LOW
 median "async PostToolUse Read, working" run "$J/read" --async
 P_ASYNC=$MED L_ASYNC=$LOW
