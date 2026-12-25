@@ -14,6 +14,7 @@ import (
 	"github.com/robbowland/weaver/internal/files"
 	"github.com/robbowland/weaver/internal/git"
 	"github.com/robbowland/weaver/internal/oneline"
+	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/session"
 	"github.com/robbowland/weaver/internal/store"
 )
@@ -138,6 +139,22 @@ func TestOnBoard(t *testing.T) {
 	got = onBoard(all, "session:t")
 	if len(got) != 2 || got[0].Pane != "1" || got[1].Pane != "3" || got[0].State != agent.StateDone || got[1].Called() != "tests" {
 		t.Errorf("thread 1's own board: %+v, want its agent as it is and its helper by name", got)
+	}
+}
+
+// A held thread is on the board of every thread, not on another thread's own.
+func TestHeldThreadIsOnNoOtherThreadsBoard(t *testing.T) {
+	rextest.NoRex(t)
+	d := t.TempDir()
+	e := &Env{&session.Env{StateDir: d, LostDir: d + "/lost", SKey: "rex-w"}}
+	if err := store.Write(e.LostDir+"/a.json", store.Lost{Lost: 1, Held: 1, SKey: "rex-w", Thread: store.Thread{Num: 2, Name: "greet"}}); err != nil {
+		t.Fatal(err)
+	}
+	for local, want := range map[string]bool{"": true, "session:t": false} {
+		t.Setenv("LS_SESSION", local)
+		if got := strings.Contains(e.rows(true), "greet"); got != want {
+			t.Errorf("board of session %q: held thread listed %v, want %v", local, got, want)
+		}
 	}
 }
 

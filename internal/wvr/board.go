@@ -681,7 +681,12 @@ func (e *Env) PlainRows() string { return e.rows(true) }
 
 func (e *Env) rows(plain bool) string {
 	agents, now := e.AgentRows()
-	return e.board(plain, onBoard(agents, os.Getenv("LS_SESSION")), e.LostRows(), now)
+	local := os.Getenv("LS_SESSION")
+	var lost []session.LostRow
+	if local == "" { // a thread's own board has its agents alone
+		lost = e.LostRows()
+	}
+	return e.board(plain, onBoard(agents, local), lost, now)
 }
 
 // boardSet is the board's rows, and what its title and layout need of
