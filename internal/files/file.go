@@ -4,6 +4,7 @@ package files
 
 import (
 	"cmp"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -66,18 +67,36 @@ func IsDir(p string) bool {
 
 // WriteAtomic writes b to file f through a temporary file beside it, so a
 // reader sees the old content or the new, never half.
-func WriteAtomic(f string, b []byte) error {
+func WriteAtomic(f string, b []byte) error { return replace(f, b, false) }
+
+// WriteSynced is WriteAtomic for what nothing could make again: on the disk
+// before it takes f's place (some 5 ms), so that a machine that stops as it is
+// written leaves f whole too.
+func WriteSynced(f string, b []byte) error { return replace(f, b, true) }
+
+func replace(f string, b []byte, synced bool) error {
 	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
 		return err
 	}
 	tmp := f + "." + strconv.Itoa(os.Getpid())
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	err := os.WriteFile(tmp, b, 0o644)
+	if err == nil && synced {
+		err = flush(tmp)
+	}
+	if err == nil {
+		err = os.Rename(tmp, f)
+	}
+	if err != nil {
 		os.Remove(tmp)
+	}
+	return err
+}
+
+// flush has file f's content on the disk itself.
+func flush(f string) error {
+	fh, err := os.Open(f)
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, f); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
+	return errors.Join(fh.Sync(), fh.Close())
 }

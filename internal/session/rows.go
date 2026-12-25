@@ -124,6 +124,10 @@ func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
 	complete = true
 	for _, f := range jsons {
 		s, err := store.ReadState(f)
+		if errors.Is(err, os.ErrNotExist) {
+			delete(have, f) // its thread's record says enough
+			continue
+		}
 		if err != nil {
 			if byID[PaneOfFile(f)] != nil {
 				complete = false

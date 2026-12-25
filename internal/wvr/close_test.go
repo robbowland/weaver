@@ -99,8 +99,14 @@ func TestQuitRefusesAnUnreadableLiveThread(t *testing.T) {
 	if err := os.WriteFile(e.StateFile(p), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if rows, _, known := e.QuitRows(); !known || len(rows) != 1 || rows[0].Tnum != 1 {
+		t.Errorf("its state cut short: %+v, all known %v; want its thread still", rows, known)
+	}
+	if err := os.WriteFile(e.ThreadFile(p), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.Quit([]string{"--yes"}); err == nil || !e.Mux().Running() {
-		t.Errorf("quit with unreadable state: %v", err)
+		t.Errorf("quit with an unreadable thread record: %v", err)
 	}
 }
 

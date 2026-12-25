@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"syscall"
@@ -224,7 +225,8 @@ func ReadThread(f string) (Thread, error) {
 }
 
 // Write writes v to file f as one line of JSON, whole or not at all:
-// a temporary file beside it, renamed over it.
+// a temporary file beside it, renamed over it. A thread's record, which
+// nothing could make again, is on the disk first.
 func Write(f string, v any) error {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
@@ -232,13 +234,21 @@ func Write(f string, v any) error {
 	if err := enc.Encode(v); err != nil {
 		return err
 	}
+	switch v.(type) {
+	case Thread, Lost:
+		return files.WriteSynced(f, b.Bytes())
+	}
 	return files.WriteAtomic(f, b.Bytes())
 }
 
-// ReadState is the agent state in file sf.
+// ReadState is the agent state in file sf. One cut short, the machine having
+// stopped as it was written, never reads again: as good as none.
 func ReadState(sf string) (agent.Record, error) {
 	var st agent.Record
 	err := Read(sf, &st)
+	if failed := new(fs.PathError); err != nil && !errors.As(err, &failed) {
+		return agent.Record{}, os.ErrNotExist
+	}
 	return st, err
 }
 
