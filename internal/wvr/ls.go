@@ -116,10 +116,10 @@ const followAgain = 5 * time.Second
 const tendEvery = time.Minute
 
 // tend is what the home board does now and then, from its own process,
-// behind you and off the board's rows (which hooks redraw): the threads'
-// pull requests read (notePRs), at once and then each round, and their
-// agents an update of Claude Code left behind restarted once they rest
-// (restartUpdated).
+// behind you: the threads' pull requests read (notePRs), at once and then
+// each round, their agents an update of Claude Code left behind restarted
+// once they rest (restartUpdated), and the boards' ages moved on, which no
+// hook does while every agent rests.
 func (e *Env) tend() {
 	go func() {
 		m := newPRMemo()
@@ -130,6 +130,7 @@ func (e *Env) tend() {
 			sideWork.RLock()
 			e.notePRs(m)
 			e.restartUpdated()
+			e.PushStatus()
 			sideWork.RUnlock()
 		}
 	}()

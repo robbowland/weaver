@@ -20,7 +20,7 @@ KEYS
   ?               this help (? again: back)
   q  esc          back to your thread
   ctrl+q          quit the session, every agent and review (the threads
-                  come back as wvr starts; it asks first)
+                  come back as wvr starts)
 
 THREADS
   [!]  needs you    [x]  done, not yet seen    [/]  working

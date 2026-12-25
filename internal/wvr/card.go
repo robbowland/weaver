@@ -107,7 +107,7 @@ func Help() string {
 		helpRow("?", "this help", "(? again: back)") +
 		helpRow("q  esc", "back to your thread", "") +
 		helpRow("ctrl+q", "quit the session, every agent and review", "(the threads") +
-		more + d + "come back as wvr starts; it asks first)" + o + "\n" +
+		more + d + "come back as wvr starts)" + o + "\n" +
 		"\n" +
 		g + "THREADS" + o + "\n" +
 		"  " + p(GNeed, CRed) + "  needs you    " + p(GDone, CGreen) + "  done, not yet seen    " + p(GWork, g) + "  working\n" +
