@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -54,16 +55,13 @@ const PendingStopFailure = "StopFailure"
 // two behind.
 const lateWindow = 10
 
-// Transition is what ev makes of old, the stored state (sess: old when it
-// is this session's, else empty). Only the members the state machine owns
-// are set: state, what it waits on, background work, the command it runs,
+// Transition is what ev makes of old, the stored state as its session has
+// it (Record.For). Only the members the state machine owns
+// change: state, what it waits on, background work, the command it runs,
 // why it ended, since and seen, its last reply, prompt, file, title, turn's
 // prompt_id and transcript.
-func Transition(old, sess Record, ev Event) Change {
-	n := Record{
-		Waiting: old.Waiting, Pending: old.Pending, Background: old.Background, BackgroundTasks: old.BackgroundTasks,
-		Doing: sess.Doing, DoingID: sess.DoingID, DoneIDs: sess.DoneIDs, State: old.State,
-	}
+func Transition(old Record, ev Event) Change {
+	n := old
 	if n.State == "" {
 		n.State = StateWorking
 	}
@@ -143,7 +141,7 @@ func Transition(old, sess Record, ev Event) Change {
 			n.DoneIDs = strings.Join(ids, " ")
 		}
 		n.State = StateWorking
-		if ev.Name == "PostToolUseFailure" && ev.Interrupt && otherTurn(ev, sess) {
+		if ev.Name == "PostToolUseFailure" && ev.Interrupt && otherTurn(ev, old) {
 			// Esc in the turn before, landing late: this one works on.
 			n.State = old.State
 		} else if ev.Name == "PostToolUseFailure" && ev.Interrupt {
@@ -165,7 +163,7 @@ func Transition(old, sess Record, ev Event) Change {
 				if s, err := strconv.ParseInt(old.Since.String(), 10, 64); err == nil && old.Since != "" {
 					ago = ev.Now - s
 				}
-				if ev.PromptID != "" && ev.PromptID == sess.PromptID && ago < lateWindow || ago < 3 {
+				if ev.PromptID != "" && ev.PromptID == old.PromptID && ago < lateWindow || ago < 3 {
 					n.State = old.State
 				}
 			case StateEnded:
@@ -214,7 +212,6 @@ func Transition(old, sess Record, ev Event) Change {
 	}
 	// Why the session ended: /exit, /clear or a logout ends it on purpose; a
 	// hangup (its session going) is "other".
-	n.EndReason = sess.EndReason
 	if ev.Name == "SessionEnd" {
 		n.EndReason = ev.EndReason
 	}
@@ -233,43 +230,27 @@ func Transition(old, sess Record, ev Event) Change {
 	}
 	if n.State != old.State || old.Since == "" {
 		n.Since, n.Seen = numberOf(ev.Now), false
-	} else {
-		n.Since, n.Seen = old.Since, old.Seen
 	}
-	n.LastMessage = old.LastMessage
 	if (ev.Name == "Stop" || ev.Name == "StopFailure") && ev.LastMessage != "" {
 		n.LastMessage = ev.LastMessage
 	}
-	n.Prompt = ev.Prompt
-	if n.Prompt == "" {
-		n.Prompt = old.Prompt
-	}
-	n.File = ev.File
-	if n.File == "" {
-		n.File = old.File
-	}
-	n.Title = ev.Title
-	if n.Title == "" {
-		n.Title = sess.Title
-	}
+	n.Prompt = cmp.Or(ev.Prompt, old.Prompt)
+	n.File = cmp.Or(ev.File, old.File)
+	n.Title = cmp.Or(ev.Title, old.Title)
+	n.Transcript = cmp.Or(ev.Transcript, old.Transcript)
 	// A turn's prompt_id is its prompt's; an event's only while none is
 	// known (a late one of the turn before never takes it back).
-	n.PromptID = sess.PromptID
 	if ev.PromptID != "" && (ev.Name == "UserPromptSubmit" || n.PromptID == "") {
 		n.PromptID = ev.PromptID
-	}
-	n.Transcript = ev.Transcript
-	if n.Transcript == "" {
-		n.Transcript = sess.Transcript
 	}
 	return Change{n, bell}
 }
 
-// otherTurn: is ev of a turn other than the one sess is on (its
+// otherTurn: is ev of a turn other than the one r is on (its
 // prompt_id another)? Only a prompt starts a turn, so one of another is
 // of a turn before, landing late.
-func otherTurn(ev Event, sess Record) bool {
-	return ev.PromptID != "" && sess.PromptID != "" && ev.PromptID != sess.PromptID
+func otherTurn(ev Event, r Record) bool {
+	return ev.PromptID != "" && r.PromptID != "" && ev.PromptID != r.PromptID
 }
 
 // numberOf is epoch seconds as a JSON number.

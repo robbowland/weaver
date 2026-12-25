@@ -65,6 +65,15 @@ type Subagent struct {
 	Since json.Number `json:"since"`
 }
 
+// For is r as the record of conversation sid (none said: the one it has)
+// in the same pane: of another, only what is the pane's and its process's.
+func (r Record) For(sid string) Record {
+	if sid == "" || sid == r.SessionID {
+		return r
+	}
+	return Record{Pane: r.Pane, Agent: r.Agent, Pid: r.Pid, ProcStart: r.ProcStart, Marker: r.Marker, MarkedRoot: r.MarkedRoot, Forks: r.Forks}
+}
+
 // Resumed is r as its conversation carries on in another process, from now:
 // what is the conversation's (its session, turns, title, where it works,
 // its tasks and files, those it goes on in in the background) kept, what was

@@ -30,56 +30,26 @@ import (
 // into the agent's state file. What it needs besides the state (Worktrunk,
 // the counts) runs after it in a detached `wvr hook --bg`.
 
-// hk is one hook run: the event's fields, the stored state's (o*), and what
-// it makes of them. Exported fields go to the background run.
+// hk is one hook run: an event folded into old, the stored state as the
+// event's conversation has it (agent.Record.For), which makes next.
 type hk struct {
 	Agent      agent.Kind
-	ProjectDir string `json:"-"`
+	ProjectDir string
 	Pane       mux.PaneID
-	SKey       string
-	// The session it acts on (its name, its home's Rex id and the one it
-	// ran in), which the background run takes rather than its
-	// environment's.
-	Session, RexID, RexHere string
-	Mode                    string `json:"-"`
-	sf                      string
+	sf         string
 
-	Event, Cwd, Sid, File, Prompt, Tool, Ntype string
-	Now                                        int64
-	WaitingNew, Key, LastNew, Aid, BgdescNew   string
-	BgNew                                      int
-	Source, TitleNew, PromptID, Transcript     string
-	Cmd, EndNew                                string
-	Interrupt, Rejected                        bool
-	Batch                                      []string `json:"-"`
-
-	// Old is the stored state, of whichever session; Same says it is this
-	// session's (sess).
-	Old  agent.Record
-	Same bool
-	// The lists after the event, written in the foreground only.
-	Files     []string         `json:"-"`
-	Subagents []agent.Subagent `json:"-"`
-	Tasks     []agent.Task     `json:"-"`
-
-	State                                                     agent.State
-	Root, EvFile, Start, Proj, Since, Waiting, Pending, Last  string
-	Marker, MarkDir, Bgdesc, Pid, ProcStart, Title, EndReason string
-	Turn, Bg                                                  int
-	Seen                                                      bool
-	Moved                                                     bool
-	// What it is running now (a Bash command, from the async PreToolUse
-	// until its PostToolUse), that one's tool_use_id, and the ids of the
-	// last tools that finished (an async PreToolUse may land after them).
-	ToolUseID, Doing, DoingID, DoneIDs string
-
-	rc int
+	in        hooks.Input
+	ev        agent.Event
+	Sid, Aid  string
+	Tool      string
+	old, next agent.Record
+	rc        int
 }
 
 // hook folds a decoded event into the state of the agent in pane.
 func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane mux.PaneID) (int, Notes) {
 	ev, me := event.Input, event.PID
-	h := &hk{Agent: kind, ProjectDir: event.ProjectDir, Pane: pane, Mode: mode, SKey: e.SKey, Session: e.Session, RexID: e.RexID, RexHere: e.RexHere}
+	h := &hk{Agent: kind, ProjectDir: event.ProjectDir, Pane: pane}
 	me = knownPid(me)
 	if os.MkdirAll(e.StateDir, 0o755) != nil {
 		return 0, Notes{}
@@ -91,7 +61,7 @@ func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane
 	// and while it is started again (its state naming none yet).
 	if h.Agent == agent.Claude && me != "" && me != string(was.Pid) {
 		if sf, ok := forkedFrom(e, h.sf, ev); ok {
-			return h.fork(e, sf, ev, me)
+			return h.fork(e, sf, ev, me, mode)
 		}
 	}
 	if pane == "" || e.Session == "" {
@@ -129,19 +99,27 @@ func hook(e *session.Env, kind agent.Kind, event adapter.Hook, mode string, pane
 		release()
 		return 0, Notes{}
 	}
-	if !h.parse(ev, old) || h.otherConversation(me, event.CurrentOnly) || h.fromAgentView() {
+	if !h.parse(ev, mode) || h.otherConversation(old, me, event.CurrentOnly) || h.fromAgentView(old) {
 		release()
 		return 0, Notes{}
 	}
-	h.run(e, me)
-	writeState(h)
+	h.old = old.For(h.Sid)
+	h.run(me)
+	n, _ := cli.Atoi(string(pane))
+	h.next.Pane = jsonx.Int(n)
+	mark(&h.next)
+	bestEffort(store.Write(h.sf, h.next))
 	release()
-	afterWrite(e, h)
+	// What a new session teaches its thread.
+	if h.ev.Name == "SessionStart" || old.SessionID == "" {
+		e.ThreadLearns(pane, h.Sid)
+	}
+	tellChange(e, h.ev.Name, h.old, h.next)
 	var notes Notes
 	if event.StartContext {
 		notes.Text = th.Context(e.StateDir)
 	} else if mode == "sync" && ev.UserPrompt {
-		notes = reviewNotes(e, pane, h.Root)
+		notes = reviewNotes(e, pane, h.next.Root)
 	}
 	return h.rc, notes
 }
@@ -165,21 +143,18 @@ func blockReplaced(e *session.Env, pane mux.PaneID) bool {
 	return b != "" && !rex.StillNames(e.RexDir(), pane, b)
 }
 
-// parse reads the event and takes old, the stored state (none: the zero
-// record): false when there is no event to fold in.
-func (h *hk) parse(in hooks.Input, old agent.Record) bool {
-	h.Sid = oneline.Ctl(in.SessionID)
-	h.Aid = oneline.Ctl(in.AgentID)
-	now := time.Now()
-	h.Now = now.Unix()
-	h.Event = oneline.Ctl(in.Event)
-	h.Cwd = oneline.Ctl(in.Cwd)
-	h.File = oneline.Ctl(in.EditFile())
-	if in.UserPrompt {
-		h.Prompt = oneline.Ctl(oneline.Squash(in.Prompt, 120))
-	}
+// parse is the event as the state machine takes it: on one line, cut to
+// what weaver keeps. False when there is none to fold in.
+func (h *hk) parse(in hooks.Input, mode string) bool {
+	h.in, h.Sid, h.Aid = in, oneline.Ctl(in.SessionID), oneline.Ctl(in.AgentID)
 	h.Tool = oneline.Ctl(in.ToolName)
-	h.Ntype = oneline.Ctl(in.Ntype)
+	h.ev = agent.Event{Name: oneline.Ctl(in.Event), Async: mode == "async", Source: oneline.Ctl(in.Source), Ntype: oneline.Ctl(in.Ntype),
+		ToolUseID: oneline.Ctl(oneline.Squash(in.ToolUseID, 80)), Interrupt: in.Interrupt, Rejected: in.Rejected(),
+		File: oneline.Ctl(in.EditFile()), PromptID: oneline.Ctl(in.PromptID), Title: oneline.Ctl(oneline.Squash(in.Title, 80)),
+		Transcript: oneline.Ctl(in.Transcript), LastMessage: oneline.Ctl(oneline.Squash(in.LastMessage, 400)), Now: time.Now().Unix()}
+	if in.UserPrompt {
+		h.ev.Prompt = oneline.Ctl(oneline.Squash(in.Prompt, 120))
+	}
 	w := ""
 	switch in.Event {
 	case "PermissionRequest", "PreToolUse":
@@ -188,42 +163,26 @@ func (h *hk) parse(in hooks.Input, old agent.Record) bool {
 		w = in.Message
 	case "StopFailure":
 		w = "error: " + string(in.Error)
-	}
-	h.WaitingNew = oneline.Ctl(oneline.Squash(w, 100))
-	if in.ToolName != "" {
-		h.Key = hooks.CallKey(in.ToolName, in.ToolInput)
-	}
-	if in.Event == "PostToolBatch" {
-		h.Batch = in.BatchKeys()
-	}
-	h.LastNew = oneline.Ctl(oneline.Squash(in.LastMessage, 400))
-	if in.Event == "Stop" {
+	case "PostToolBatch":
+		h.ev.Batch = in.BatchKeys()
+	case "Stop":
 		bg := in.BackgroundWork()
-		h.BgNew = len(bg)
-		var ds []string
-		for _, d := range bg {
-			ds = append(ds, oneline.Squash(d, 80))
+		h.ev.Background = len(bg)
+		for i, d := range bg {
+			bg[i] = oneline.Squash(d, 80)
 		}
-		h.BgdescNew = oneline.Ctl(oneline.Squash(strings.Join(ds, "; "), 240))
+		h.ev.BackgroundTasks = oneline.Ctl(oneline.Squash(strings.Join(bg, "; "), 240))
+	case "SessionEnd":
+		h.ev.EndReason = oneline.Ctl(oneline.Squash(in.Reason, 40))
 	}
-	h.Source = oneline.Ctl(in.Source)
-	h.Interrupt = in.Interrupt
-	h.TitleNew = oneline.Ctl(oneline.Squash(in.Title, 80))
-	h.PromptID = oneline.Ctl(in.PromptID)
-	h.Transcript = oneline.Ctl(in.Transcript)
-	h.Rejected = in.Rejected()
-	h.ToolUseID = oneline.Ctl(oneline.Squash(in.ToolUseID, 80))
+	h.ev.Waiting = oneline.Ctl(oneline.Squash(w, 100))
+	if in.ToolName != "" {
+		h.ev.Key = hooks.CallKey(in.ToolName, in.ToolInput)
+	}
 	if in.ToolName == "Bash" {
-		h.Cmd = oneline.Ctl(oneline.Squash(in.Tool().Command, 200))
+		h.ev.Cmd = oneline.Ctl(oneline.Squash(in.Tool().Command, 200))
 	}
-	if in.Event == "SessionEnd" {
-		h.EndNew = oneline.Ctl(oneline.Squash(in.Reason, 40))
-	}
-	h.Old, h.Same = old, old.SessionID == in.SessionID
-	h.Files = hooks.Files(h.sess().Files, h.File)
-	h.Subagents = hooks.Subagents(h.sess().Subagents, in, h.Aid, h.Now)
-	h.Tasks = hooks.Tasks(h.sess().Tasks, in)
-	return h.Event != ""
+	return h.ev.Name != ""
 }
 
 // knownPid is pid as an agent's process weaver can follow; "" for none,
@@ -236,50 +195,52 @@ func knownPid(pid string) string {
 	return ""
 }
 
-// run is the state machine, from the parse on.
-func (h *hk) run(e *session.Env, me string) {
-	// A new agent session in this pane (not a resume or compaction) starts
-	// afresh; otherwise the root is never reset to the start directory.
-	if h.Sid != "" && h.Sid != h.Old.SessionID {
-		h.Old.Cwd, h.Old.Root, h.Old.File, h.Old.Prompt, h.Old.State, h.Old.StartCwd, h.Old.Since = "", "", "", "", "", "", ""
-		h.Old.Waiting, h.Old.Pending, h.Old.LastMessage, h.Old.Seen, h.Old.ProjectRoot, h.Old.Background, h.Old.BackgroundTasks = "", "", "", false, "", 0, ""
+// run makes the record after the event: what the state machine says, the
+// lists, the agent's process and where it works.
+func (h *hk) run(me string) {
+	ch := agent.Transition(h.old, h.ev)
+	n := &ch.Next
+	n.Agent, n.TS, n.SessionID = h.Agent, h.ev.Now, cmp.Or(h.Sid, n.SessionID)
+	n.Files = orEmpty(hooks.Files(h.old.Files, h.ev.File))
+	n.Subagents = orEmpty(hooks.Subagents(h.old.Subagents, h.in, h.Aid, h.ev.Now))
+	n.Tasks = orEmpty(hooks.Tasks(h.old.Tasks, h.in))
+	// Each prompt of yours starts a turn.
+	if h.ev.Name == "UserPromptSubmit" && h.ev.Prompt != "" {
+		n.Turn++
 	}
-	h.Pid = me
-	if h.Pid == "" {
-		h.Pid = knownPid(h.oPid())
+	// The agent's process: me, else the one known, and when it started.
+	pid := cmp.Or(me, knownPid(string(h.old.Pid)))
+	n.Pid = json.Number(pid)
+	if p, ok := cli.Atoi(pid); ok && (pid != string(h.old.Pid) || n.ProcStart == "") {
+		n.ProcStart = process.Starts([]int{p})[p]
 	}
-	h.ProcStart = h.Old.ProcStart
-	if n, ok := cli.Atoi(h.Pid); ok && (h.Pid != h.oPid() || h.ProcStart == "") {
-		h.ProcStart = process.Starts([]int{n})[n]
-	}
+	h.where(n)
+	h.next, h.rc = ch.Next, ch.Bell
+}
+
+// where is where the agent is, and works.
+func (h *hk) where(n *agent.Record) {
 	// A subagent reports its own cwd: only the main agent's is tracked.
 	// Every event's cwd is where the agent is now: CwdChanged's new_cwd is
 	// where a cd went, which Claude Code undoes for one outside its working
 	// directories, with the event's cwd back where it was.
-	cwd := h.Cwd
-	if h.Aid != "" && h.Old.Cwd != "" {
-		cwd = h.Old.Cwd
+	cwd := oneline.Ctl(h.in.Cwd)
+	if h.Aid != "" && h.old.Cwd != "" {
+		cwd = h.old.Cwd
 	}
-	h.Cwd = cwd
-	h.Start = h.Old.StartCwd
-	if h.Start == "" {
-		h.Start = cwd
-	}
-	h.Proj = h.Old.ProjectRoot
-	if h.Proj == "" {
-		d := cmp.Or(h.ProjectDir, h.Start)
-		if t, ok := git.WorkTree(d); ok {
-			h.Proj = t
-		} else {
-			h.Proj = "-"
+	n.Cwd, n.StartCwd = cwd, cmp.Or(h.old.StartCwd, cwd)
+	if n.ProjectRoot == "" {
+		n.ProjectRoot = "-"
+		if t, ok := git.WorkTree(cmp.Or(h.ProjectDir, n.StartCwd)); ok {
+			n.ProjectRoot = t
 		}
 	}
 	// Where the agent is really working: the repo of the file it (or one of
 	// its subagents) just edited...
-	if h.File != "" {
-		h.EvFile = h.File
-		if t, ok := git.FileWorkTree(h.File); ok {
-			h.Root = t
+	if h.ev.File != "" {
+		if t, ok := git.FileWorkTree(h.ev.File); ok {
+			n.Root = t
+			return
 		}
 	}
 	// ...else the repo of where it is: a worktree tool of its own (not a
@@ -290,120 +251,54 @@ func (h *hk) run(e *session.Env, me string) {
 	// directory, the work tree its start directory is in, or its own
 	// checkout), unless the root is where the agent last edited, which
 	// stays while it looks about home. Any other cwd outside a work tree (a
-	// cd to read or write a file there) is a look in passing...
-	if h.Root == "" {
-		switch {
-		case h.Event == "PostToolUse" && h.Aid == "" && (h.Tool == "EnterWorktree" || h.Tool == "ExitWorktree"):
-			h.Moved, h.Start = true, cwd
-		case cwd != h.Old.Cwd:
-			t, ok := git.WorkTree(cwd)
-			edited, _ := git.FileWorkTree(h.Old.File)
-			started, _ := git.WorkTree(h.Start)
-			home := cwd == h.Start || ok && (t == h.Proj || t == started)
-			h.Moved = ok && !home || home && h.Old.Root != edited
-		}
-		if h.Moved || h.Old.Root == "" {
-			if t, ok := git.WorkTree(cwd); ok {
-				h.Root = t
-			} else {
-				h.Root = cwd
-			}
-		} else {
-			// ...else wherever it was before.
-			h.Root = h.Old.Root
+	// cd to read or write a file there) is a look in passing: wherever it
+	// was before.
+	moved := h.old.Root == ""
+	switch {
+	case h.ev.Name == "PostToolUse" && h.Aid == "" && (h.Tool == "EnterWorktree" || h.Tool == "ExitWorktree"):
+		moved, n.StartCwd = true, cwd
+	case cwd != h.old.Cwd:
+		t, ok := git.WorkTree(cwd)
+		edited, _ := git.FileWorkTree(h.old.File)
+		started, _ := git.WorkTree(n.StartCwd)
+		home := cwd == n.StartCwd || ok && (t == n.ProjectRoot || t == started)
+		moved = moved || ok && !home || home && h.old.Root != edited
+	}
+	if moved {
+		n.Root = cwd
+		if t, ok := git.WorkTree(cwd); ok {
+			n.Root = t
 		}
 	}
-	// Turns: each prompt of yours starts one.
-	h.Turn = h.sess().Turn
-	if h.yourPrompt() {
-		h.Turn++
-	}
-
-	ch := agent.Transition(h.Old, h.sess(), agent.Event{Name: h.Event, Async: h.Mode == "async", Source: h.Source, Ntype: h.Ntype,
-		Key: h.Key, Waiting: h.WaitingNew, Cmd: h.Cmd, ToolUseID: h.ToolUseID, Interrupt: h.Interrupt, Rejected: h.Rejected, Batch: h.Batch,
-		Background: h.BgNew, BackgroundTasks: h.BgdescNew, Prompt: h.Prompt, File: h.EvFile, PromptID: h.PromptID,
-		Title: h.TitleNew, Transcript: h.Transcript, LastMessage: h.LastNew, EndReason: h.EndNew, Now: h.Now})
-	n := ch.Next
-	h.State, h.Waiting, h.Pending = n.State, n.Waiting, n.Pending
-	h.Bg, h.Bgdesc = n.Background, n.BackgroundTasks
-	h.Doing, h.DoingID, h.DoneIDs = n.Doing, n.DoingID, n.DoneIDs
-	h.EndReason, h.rc = n.EndReason, ch.Bell
-	h.Since, h.Seen = n.Since.String(), n.Seen
-	h.Last, h.Prompt, h.File, h.Title, h.PromptID, h.Transcript = n.LastMessage, n.Prompt, n.File, n.Title, n.PromptID, n.Transcript
 }
 
-func (h *hk) oPid() string { return string(h.Old.Pid) }
-
 // otherConversation: is the event of a conversation other than the one
-// the pane's agent (me, when known) is on? An async hook may land late,
-// after the agent has moved on (/clear, /resume, a background subagent of
-// the conversation before still at work): its event is not this one's.
+// the pane's agent (me, when known) is on, as its stored state says? An
+// async hook may land late, after the agent has moved on (/clear, /resume, a
+// background subagent of the conversation before still at work): its event is
+// not this one's.
 // An adapter can restrict even synchronous events to the current
 // conversation when the CLI delivers them out of order.
-func (h *hk) otherConversation(me string, currentOnly bool) bool {
-	if h.Sid == "" || h.Old.SessionID == "" || h.Same {
+func (h *hk) otherConversation(stored agent.Record, me string, currentOnly bool) bool {
+	if h.Sid == "" || stored.SessionID == "" || stored.SessionID == h.Sid {
 		return false
 	}
-	return currentOnly || h.Mode == "async" && (me == "" || me == h.oPid())
+	return currentOnly || h.ev.Async && (me == "" || me == string(stored.Pid))
 }
 
 // fromAgentView: is the event Claude Code's agent view, open in the
 // agent's pane, saying that a session in the background waits on you? One
 // of the agent's forks says so itself, and when it no longer does; taken
 // for the agent's, the wait would outlast your answer.
-func (h *hk) fromAgentView() bool {
-	return h.Ntype == "agent_needs_input" && len(h.Old.Forks) > 0
-}
-
-// yourPrompt: is the event a prompt of yours, which starts a turn?
-func (h *hk) yourPrompt() bool { return h.Event == "UserPromptSubmit" && h.Prompt != "" }
-
-// sess is the stored state when it is this session's, else none.
-func (h *hk) sess() agent.Record {
-	if h.Same {
-		return h.Old
-	}
-	return agent.Record{}
-}
-
-// next is the session's record after the event (run), but for what is its
-// pane's (writeState).
-func (h *hk) next() agent.Record {
-	since := h.Since
-	if since == "" {
-		since = "0"
-	}
-	st := agent.Record{Agent: h.Agent, State: h.State, TS: h.Now, Since: json.Number(since),
-		Seen: h.Seen, SessionID: h.Sid, ProcStart: h.ProcStart, Title: h.Title, Turn: h.Turn,
-		PromptID: h.PromptID, Transcript: h.Transcript, Cwd: h.Cwd, Root: h.Root, StartCwd: h.Start, ProjectRoot: h.Proj,
-		File: h.File, Prompt: h.Prompt, Waiting: h.Waiting, Pending: h.Pending, LastMessage: h.Last,
-		Background: h.Bg, BackgroundTasks: h.Bgdesc, DoneIDs: h.DoneIDs, EndReason: h.EndReason,
-	}
-	st.Files, st.Subagents, st.Tasks = orEmpty(h.Files), orEmpty(h.Subagents), orEmpty(h.Tasks)
-	if p := knownPid(h.Pid); p != "" {
-		st.Pid = json.Number(p)
-	}
-	if h.Doing != "" {
-		st.Doing, st.DoingID = h.Doing, h.DoingID
-	}
-	return st
-}
-
-// writeState writes the state file of the pane's agent (under its lock):
-// its record after the event, in its pane, its forks as they were.
-func writeState(h *hk) {
-	st := h.next()
-	pane, _ := cli.Atoi(string(h.Pane))
-	st.Pane, st.Forks = jsonx.Int(pane), h.Old.Forks
-	h.mark(&st)
-	bestEffort(store.Write(h.sf, st))
+func (h *hk) fromAgentView(stored agent.Record) bool {
+	return h.ev.Ntype == "agent_needs_input" && len(stored.Forks) > 0
 }
 
 // mark gives thread st its Worktrunk branch marker, the cell of the state
-// it shows (none once that is ended), and has the background run set it:
+// it shows (none once that is ended), which the background run sets:
 // like the one Worktrunk's own Claude Code plugin sets for the session's
 // start directory, but on the worktree the thread really works in.
-func (h *hk) mark(st *agent.Record) {
+func mark(st *agent.Record) {
 	st.Marker, st.MarkedRoot = "", ""
 	if s := st.Lead().State; s != agent.StateEnded {
 		st.Marker = s.Cell()
@@ -411,38 +306,30 @@ func (h *hk) mark(st *agent.Record) {
 	if os.Getenv("WEAVER_WT_MARKERS") != "0" && st.Marker != "" && st.Root != st.ProjectRoot && files.Exists(st.Root+"/.git") {
 		st.MarkedRoot = st.Root
 	}
-	h.Marker, h.MarkDir = st.Marker, st.MarkedRoot
 }
 
-// afterWrite: what a new session teaches its thread, and the background
-// work when there is some.
-func afterWrite(e *session.Env, h *hk) {
-	if h.Event == "SessionStart" || h.Old.SessionID == "" {
-		e.ThreadLearns(h.Pane, h.Sid)
+// tellChange starts the background run when event, having made next of old,
+// changed something shown: the dashboards, the labels or a branch marker are
+// to follow.
+func tellChange(e *session.Env, event string, old, next agent.Record) {
+	b := behind{Session: e.Session, SKey: e.SKey, RexID: e.RexID, RexHere: e.RexHere, Start: event == "SessionStart"}
+	// A thread's label is its title (else its task or prompt) and branch.
+	b.Labels = b.Start || event == "UserPromptSubmit" || next.Title != old.Title || next.Root != old.Root
+	if next.MarkedRoot != old.MarkedRoot {
+		b.Unmark = old.MarkedRoot
 	}
-	tellChange(e, h)
-}
-
-// tellChange starts the background run when the event changed something
-// shown: the dashboards, the labels or a branch marker are to follow.
-func tellChange(e *session.Env, h *hk) {
-	if h.State != h.Old.State || h.Root != h.Old.Root ||
-		h.Waiting != h.Old.Waiting ||
-		h.Title != h.sess().Title || h.Marker != h.Old.Marker || h.MarkDir != h.Old.MarkedRoot || h.Doing != h.sess().Doing ||
-		h.Event == "SessionStart" || h.Event == "UserPromptSubmit" {
-		spawnBg(e, h)
+	if next.MarkedRoot != old.MarkedRoot || next.Marker != old.Marker {
+		b.Mark, b.Marker = next.MarkedRoot, next.Marker
 	}
-}
-
-// spawnBg starts `wvr hook --bg`, detached, with this run in its
-// environment.
-func spawnBg(e *session.Env, h *hk) {
-	b, err := bgRun(h)
+	if !b.Labels && b.Unmark == "" && b.Mark == "" && next.State == old.State && next.Waiting == old.Waiting && next.Doing == old.Doing {
+		return
+	}
+	run, err := json.Marshal(b)
 	if err != nil {
 		return
 	}
 	c := exec.Command(e.Self, "hook", "--bg")
-	c.Env = append(os.Environ(), "WEAVER_BG="+string(b))
+	c.Env = append(os.Environ(), "WEAVER_BG="+string(run))
 	if os.Getenv("WEAVER_DEBUG") != "" {
 		if f, err := os.OpenFile(e.StateDir+"/hook.log", os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644); err == nil {
 			c.Stderr = f
@@ -451,15 +338,6 @@ func spawnBg(e *session.Env, h *hk) {
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	// Not started, Rex catches up at the next event.
 	bestEffort(c.Start())
-}
-
-// bgRun is h as the background run takes it ($WEAVER_BG, hookBg). The
-// stored state's lists stay behind: the background run has the new ones,
-// and its environment has room for so much.
-func bgRun(h *hk) ([]byte, error) {
-	bg := *h
-	bg.Old.Files, bg.Old.Tasks, bg.Old.Subagents, bg.Old.Forks = nil, nil, nil, nil
-	return json.Marshal(&bg)
 }
 
 // HookMain keeps the original Claude hook commands working.

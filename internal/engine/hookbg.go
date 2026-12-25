@@ -8,44 +8,38 @@ import (
 	"github.com/robbowland/weaver/internal/session"
 )
 
+// behind is what an event leaves for its background run ($WEAVER_BG): in
+// the session the hook acted on (its name, its home's Rex id and the one it
+// ran in), not its environment's, which may be another.
+type behind struct {
+	Session, SKey, RexID, RexHere string
+	Start                         bool   // a session began: clean up too
+	Labels                        bool   // the thread's labels may have changed, not its row alone
+	Unmark, Mark, Marker          string // the worktree whose marker goes, and the one that gets Marker
+}
+
 // hookBg is `wvr hook --bg`: everything a hook does besides writing the
 // state, after it, so the agent never waits on Rex, git or Worktrunk.
 func hookBg(e *session.Env) {
-	h := &hk{}
-	if json.Unmarshal([]byte(os.Getenv("WEAVER_BG")), h) != nil {
+	var b behind
+	if json.Unmarshal([]byte(os.Getenv("WEAVER_BG")), &b) != nil {
 		return
 	}
 	bestEffort(os.Unsetenv("WEAVER_BG"))
-	h.actOn(e)
-	h.sf = e.StateFile(h.Pane)
-	if h.State != h.Old.State || h.Event == "UserPromptSubmit" || h.Event == "SessionStart" || h.Title != h.sess().Title || h.Root != h.Old.Root ||
-		h.Doing != h.sess().Doing || h.Waiting != h.Old.Waiting {
-		// A thread's label is its title (else its task or prompt) and branch.
-		if h.Event == "UserPromptSubmit" || h.Event == "SessionStart" || h.Title != h.sess().Title || h.Root != h.Old.Root {
-			e.PushStatusAndLabels()
-		} else {
-			e.PushStatus()
-		}
+	e.Session, e.SKey, e.RexID, e.RexHere = b.Session, b.SKey, b.RexID, b.RexHere
+	if b.Labels {
+		e.PushStatusAndLabels()
+	} else {
+		e.PushStatus()
 	}
-	if h.MarkDir != h.Old.MarkedRoot || h.MarkDir != "" && h.Marker != h.Old.Marker {
-		if h.Old.MarkedRoot != "" && h.Old.MarkedRoot != h.MarkDir {
-			wtMarker(h.Old.MarkedRoot, "")
-		}
-		if h.MarkDir != "" {
-			wtMarker(h.MarkDir, h.Marker)
-		}
+	if b.Unmark != "" {
+		wtMarker(b.Unmark, "")
 	}
-	if h.Event == "SessionStart" {
+	if b.Mark != "" {
+		wtMarker(b.Mark, b.Marker)
+	}
+	if b.Start {
 		e.GC()
-	}
-}
-
-// actOn has e act on the session the hook acted on, not the one its
-// environment names (a background run's may be another session's). A run
-// started by an older weaver says none: its environment's, as then.
-func (h *hk) actOn(e *session.Env) {
-	if h.Session != "" {
-		e.Session, e.SKey, e.RexID, e.RexHere = h.Session, h.SKey, h.RexID, h.RexHere
 	}
 }
 

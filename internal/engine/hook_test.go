@@ -45,43 +45,6 @@ func TestHookRecordsNoUnknownPid(t *testing.T) {
 	}
 }
 
-// What a sync hook hands its background run reaches it: every exported
-// field, the stored state's lists left behind. What stays unexported is
-// the foreground's alone: one more is a choice to make here.
-func TestBackgroundRunGetsWhatItNeeds(t *testing.T) {
-	h := &hk{Pane: "5", Session: "s", Mode: "sync"}
-	h.Old.Files = []string{"/w/old.go"}
-	if !h.parse(hooks.Input{Event: "PostToolUse", SessionID: "conv", Cwd: "/w", ToolName: "Edit", ToolInput: []byte(`{"file_path":"/w/a.go"}`)}, agent.Record{}) {
-		t.Fatal("not parsed")
-	}
-	b, err := bgRun(h)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := &hk{}
-	if err := json.Unmarshal(b, got); err != nil {
-		t.Fatal(err)
-	}
-	if got.Old.Files != nil {
-		t.Errorf("the stored state's lists went too: %q", got.Old.Files)
-	}
-	want := map[string]bool{"sf": true, "rc": true}
-	rt := reflect.TypeFor[hk]()
-	gv, hv := reflect.ValueOf(got).Elem(), reflect.ValueOf(h).Elem()
-	for i := range rt.NumField() {
-		f := rt.Field(i)
-		switch {
-		case !f.IsExported():
-			if !want[f.Name] {
-				t.Errorf("%s is unexported, so the background run never has it", f.Name)
-			}
-		case f.Tag.Get("json") == "-", f.Name == "Old":
-		case !reflect.DeepEqual(gv.Field(i).Interface(), hv.Field(i).Interface()):
-			t.Errorf("%s: %v reached the background run as %v", f.Name, hv.Field(i).Interface(), gv.Field(i).Interface())
-		}
-	}
-}
-
 // Events as Claude Code sends them, through the hook: what the state then
 // says. me is the agent's pid (CLAUDE_PID).
 func hookEnv(t *testing.T) *session.Env {

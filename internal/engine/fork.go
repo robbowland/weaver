@@ -106,10 +106,9 @@ func continuedIn(f, sid string) bool {
 // rest of the pane's agent stays as it was. A prompt of yours to the fork
 // carries your review comments, as one to the agent would: the thread's,
 // each given once, to whichever you prompt.
-func (h *hk) fork(e *session.Env, sf string, ev hooks.Input, me string) (int, Notes) {
+func (h *hk) fork(e *session.Env, sf string, ev hooks.Input, me, mode string) (int, Notes) {
 	e.ActOn(session.KeyOfFile(sf))
 	h.sf, h.Pane = sf, session.PaneOfFile(sf)
-	h.SKey, h.Session, h.RexID, h.RexHere = e.SKey, e.Session, e.RexID, e.RexHere
 	release := store.Lock(h.sf)
 	old, err := store.ReadState(h.sf)
 	if err != nil {
@@ -117,30 +116,33 @@ func (h *hk) fork(e *session.Env, sf string, ev hooks.Input, me string) (int, No
 		return 0, Notes{}
 	}
 	st, i := withFork(old, ev)
-	if i < 0 || h.Mode == "async" && !hooks.AsyncGate(ev, st.Forks[i].State) || !h.parse(ev, st.Forks[i]) {
+	if i < 0 || mode == "async" && !hooks.AsyncGate(ev, st.Forks[i].State) || !h.parse(ev, mode) {
 		release()
 		return 0, Notes{}
 	}
-	h.run(e, me)
-	if h.State == agent.StateEnded {
+	h.old = st.Forks[i]
+	h.run(me)
+	if h.next.State == agent.StateEnded {
 		st.Forks = slices.Delete(st.Forks, i, i+1)
 	} else {
-		st.Forks[i] = h.next()
+		st.Forks[i] = h.next
 		st.Forks[i].Files = []string{} // its thread's
 	}
-	if h.EvFile != "" {
-		st.Files = hooks.Files(st.Files, h.EvFile)
-		if t, ok := git.FileWorkTree(h.EvFile); ok {
+	if h.ev.File != "" {
+		st.Files = hooks.Files(st.Files, h.ev.File)
+		if t, ok := git.FileWorkTree(h.ev.File); ok {
 			st.Root = t
 		}
 	}
-	h.mark(&st)
+	mark(&st)
 	bestEffort(store.Write(h.sf, st)) // lost, as the agent's own would be
 	release()
 	// The label and the marker are the thread's: they follow its root.
-	h.Root, h.Old.Root, h.Old.Marker, h.Old.MarkedRoot = st.Root, old.Root, old.Marker, old.MarkedRoot
-	tellChange(e, h)
-	if h.Mode == "sync" && ev.UserPrompt {
+	was, is := h.old, h.next
+	was.Root, was.Marker, was.MarkedRoot = old.Root, old.Marker, old.MarkedRoot
+	is.Root, is.Marker, is.MarkedRoot = st.Root, st.Marker, st.MarkedRoot
+	tellChange(e, h.ev.Name, was, is)
+	if mode == "sync" && ev.UserPrompt {
 		return h.rc, reviewNotes(e, h.Pane, st.Root)
 	}
 	return h.rc, Notes{}
