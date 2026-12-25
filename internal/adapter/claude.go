@@ -42,7 +42,7 @@ func claudeSaved(dir, id string) bool {
 
 // Claude Code also reports inter-agent messages and task notifications
 // as prompts. Only a prompt from the user starts a turn.
-var syntheticPrompt = regexp.MustCompile(`^\s*(<agent-message|<task-notification|<teammate-message|<channel|Another Claude session sent a message)`)
+var syntheticPrompt = regexp.MustCompile(`^\s*(<agent-message|<task-notification|<teammate-message|<cross-session-message|<channel|Another Claude session sent a message)`)
 
 func decodeClaude(b []byte) (Hook, bool) {
 	h := Hook{PID: os.Getenv("CLAUDE_PID"), ProjectDir: os.Getenv("CLAUDE_PROJECT_DIR")}
