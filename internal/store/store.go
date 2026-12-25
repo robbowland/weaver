@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"syscall"
@@ -255,14 +256,17 @@ func UpdateState(sf string, change func(*agent.Record)) bool {
 
 // UpdateThread changes the thread record in file f under its lock, as
 // UpdateState does a state.
-func UpdateThread(f string, change func(*Thread)) bool {
+func UpdateThread(f string, change func(*Thread)) error {
 	defer Lock(f)()
 	th, err := ReadThread(f)
-	if err != nil {
-		return false
+	if err == nil {
+		change(&th)
+		err = Write(f, th)
 	}
-	change(&th)
-	return Write(f, th) == nil
+	if err != nil {
+		return fmt.Errorf("cannot write its thread record: %w", err)
+	}
+	return nil
 }
 
 // Lock serialises read-modify-write of file f: an exclusive flock(2) on

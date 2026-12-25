@@ -4,6 +4,7 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -89,7 +90,7 @@ func (e *Env) RexDir() string { return e.StateDir + "/rex" }
 // refused, never used.
 func (e *Env) SockDirReady() error {
 	if err := os.MkdirAll(e.SockDir, 0o700); err != nil {
-		return errors.New("cannot create " + e.SockDir)
+		return fmt.Errorf("cannot create %s: %w", e.SockDir, err)
 	}
 	st, err := os.Lstat(e.SockDir)
 	if err != nil || !st.IsDir() || st.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {

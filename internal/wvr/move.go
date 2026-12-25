@@ -63,11 +63,12 @@ func (e *Env) moveThread(p mux.PaneID, to string) (string, error) {
 		group = store.GroupReviews
 	}
 	filed := ""
-	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
+	err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
 		th.Group = group
 		filed = th.Filed()
-	}) {
-		return "", errors.New("cannot write its thread record")
+	})
+	if err != nil {
+		return "", err
 	}
 	if filed != group {
 		return filed, errors.New("a read-only thread stays under REVIEWS")

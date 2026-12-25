@@ -31,7 +31,7 @@ func (e *Env) ThreadLearns(p mux.PaneID, sid string) {
 	if th, err := store.ReadThread(f); err != nil || th.SessionID == sid {
 		return
 	}
-	store.UpdateThread(f, func(th *store.Thread) { th.SessionID = sid })
+	_ = store.UpdateThread(f, func(th *store.Thread) { th.SessionID = sid }) // the next hook tries again
 }
 
 // ThreadRecord names both the checkout a thread started with and the

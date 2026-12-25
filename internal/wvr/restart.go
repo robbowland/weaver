@@ -150,7 +150,7 @@ func (e *Env) restartAgent(p mux.PaneID, force bool) (string, error) {
 	tok := token()
 	d := e.opening(tok)
 	if err := os.MkdirAll(d, 0o755); err != nil {
-		return label, fmt.Errorf("cannot create %s", d)
+		return label, fmt.Errorf("cannot create %s: %w", d, err)
 	}
 	th.Pane = nil
 	if err := e.writeResume(d, th, st, st.SessionID); err != nil {

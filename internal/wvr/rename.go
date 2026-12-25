@@ -78,15 +78,16 @@ func (e *Env) AgentTitle(args []string) error {
 		return e.notThread(p)
 	}
 	yours := ""
-	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
+	err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
 		switch {
 		case newTopic:
 			th.NewTopic(title)
 		case !th.AgentNames(title):
 			yours = th.Title
 		}
-	}) {
-		return errors.New("cannot write its thread record")
+	})
+	if err != nil {
+		return err
 	}
 	if yours != "" {
 		fmt.Printf("weaver: you named this thread %q: it keeps your name\n", yours)
@@ -145,13 +146,14 @@ func (e *Env) renameBranch(p mux.PaneID, name string) (string, error) {
 	if out, err := exec.Command("git", "-C", th.Worktree, "branch", "-m", old, name).CombinedOutput(); err != nil {
 		return "", errors.New(strings.TrimSpace(string(out)))
 	}
-	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
+	err = store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
 		if th.Name == th.Branch {
 			th.Name = name
 		}
 		th.Branch = name
-	}) {
-		return "", errors.New("renamed in git, but cannot write its thread record")
+	})
+	if err != nil {
+		return "", fmt.Errorf("renamed in git, but %w", err)
 	}
 	return old, nil
 }
@@ -189,8 +191,8 @@ func (e *Env) shownName(p mux.PaneID) (string, bool) {
 // retitle sets the title of the thread whose agent is pane p ("" for none:
 // its agent's own), and relabels its window and the boards.
 func (e *Env) retitle(p mux.PaneID, title string) error {
-	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Title = title }) {
-		return errors.New("cannot write its thread record")
+	if err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Title = title }); err != nil {
+		return err
 	}
 	e.PushStatusAndLabels()
 	return nil

@@ -301,6 +301,6 @@ func followBase(f string, th store.Thread, pr github.PullRequest) {
 		return
 	}
 	if want := prBaseRef(th.Repo, pr.Base); want != th.Base {
-		store.UpdateThread(f, func(t *store.Thread) { t.Base = want })
+		bestEffort(store.UpdateThread(f, func(t *store.Thread) { t.Base = want }))
 	}
 }

@@ -268,7 +268,7 @@ func (e *Env) resumeThread(which string) (string, error) {
 	tok := token()
 	d := e.opening(tok)
 	if err := os.MkdirAll(d, 0o755); err != nil {
-		return "", fmt.Errorf("cannot create %s", d)
+		return "", fmt.Errorf("cannot create %s: %w", d, err)
 	}
 	msg, err := e.threadReopen(tok, e.asThread(c), false)
 	if err != nil {

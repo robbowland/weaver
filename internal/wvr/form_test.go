@@ -425,8 +425,8 @@ func TestFormBranchInUse(t *testing.T) {
 	if why := e.checkForm("carry on", fm); why != "" {
 		t.Errorf("a branch no thread is on: %q", why)
 	}
-	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Repo, th.Branch, th.Worktree = repo, "feat", wt }) {
-		t.Fatal("no thread")
+	if err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Repo, th.Branch, th.Worktree = repo, "feat", wt }); err != nil {
+		t.Fatal(err)
 	}
 	if why := e.checkForm("carry on", fm); !strings.Contains(why, "a thread is on feat already") {
 		t.Errorf("a branch a thread is on: %q", why)

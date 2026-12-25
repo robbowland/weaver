@@ -173,9 +173,10 @@ func holdBeforeFirstHook(t *testing.T) (*Env, mux.PaneID, string) {
 	if err := os.Remove(sf); err != nil {
 		t.Fatal(err)
 	}
-	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
+	err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) {
 		th.Agent, th.ID, th.SessionID = agent.Codex, store.NewThreadID(), ""
-	}) || !e.Env.Hold(sf, "next") {
+	})
+	if err != nil || !e.Env.Hold(sf, "next") {
 		t.Fatal("hold failed")
 	}
 	return e, p, sid
@@ -347,7 +348,7 @@ func closeCase(t *testing.T) (e *Env, p mux.PaneID, wt string) {
 func TestResumeWaitsForTheAgentToExit(t *testing.T) {
 	e, p, _, c := closing(t)
 	sf := e.StateFile(p)
-	if !store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Worktree = t.TempDir() }) || !e.Env.Hold(sf, "next") {
+	if err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Worktree = t.TempDir() }); err != nil || !e.Env.Hold(sf, "next") {
 		t.Fatal("hold failed")
 	}
 	if err := e.CloseAgent(sf, func() error { return e.Mux().CloseSession(p) }, func() bool { return false }); err != nil {
@@ -620,7 +621,9 @@ func anotherThread(t *testing.T, e *Env, first mux.PaneID, num int) (mux.PaneID,
 func TestSecondThreadsCardHasTheWorktree(t *testing.T) {
 	e, p, wt := closeCase(t)
 	q, _ := anotherThread(t, e, p, 2)
-	store.UpdateThread(e.ThreadFile(q), func(th *store.Thread) { th.Worktree = wt })
+	if err := store.UpdateThread(e.ThreadFile(q), func(th *store.Thread) { th.Worktree = wt }); err != nil {
+		t.Fatal(err)
+	}
 	plan := func() closePlan {
 		t.Helper()
 		panes, _ := e.Panes()
@@ -678,8 +681,6 @@ func TestCloseSeveral(t *testing.T) {
 	}
 }
 
-// The card for several lists each thread by its number, name and state,
-// counts the worktrees that go, and says why each one that stays stays.
 // The branch it says stays is the one the worktree is on, which its agent
 // may have switched since the thread was made.
 func TestCloseCardNamesTheBranchItIsOn(t *testing.T) {
@@ -693,6 +694,8 @@ func TestCloseCardNamesTheBranchItIsOn(t *testing.T) {
 	}
 }
 
+// The card for several lists each thread by its number, name and state,
+// counts the worktrees that go, and says why each one that stays stays.
 func TestCloseCardSeveral(t *testing.T) {
 	cs := []closePlan{
 		{thread: store.Thread{Num: 2, Name: "fix login"}, called: "Fix login", state: "idle", panel: "8", session: "s2", removable: true},

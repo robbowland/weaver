@@ -186,25 +186,27 @@ func (ch Change) Apply(ts string) (string, error) {
 		}
 		st, err := os.Stat(target)
 		if err != nil {
-			return "", fmt.Errorf("cannot read %s; not changing it", ch.file)
+			return "", fmt.Errorf("cannot read %s; not changing it: %w", ch.file, err)
 		}
 		mode = st.Mode().Perm()
 		if backup, err = backUp(target, ch.file+".bak."+ts, mode); err != nil {
-			return "", fmt.Errorf("cannot back up %s; not changing it", ch.file)
+			return "", fmt.Errorf("cannot back up %s; not changing it: %w", ch.file, err)
 		}
 	} else if err := os.MkdirAll(filepath.Dir(ch.file), 0o755); err != nil {
-		return "", fmt.Errorf("cannot create %s", filepath.Dir(ch.file))
+		return "", fmt.Errorf("cannot create %s: %w", filepath.Dir(ch.file), err)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(target), filepath.Base(target)+".tmp")
 	if err != nil {
-		return backup, fmt.Errorf("cannot write %s (backup: %s)", ch.file, backup)
+		return backup, fmt.Errorf("cannot write %s (backup: %s): %w", ch.file, backup, err)
 	}
 	_, werr := tmp.Write(ch.new)
-	serr := tmp.Sync()
-	cerr := tmp.Close()
-	if werr != nil || serr != nil || cerr != nil || os.Chmod(tmp.Name(), mode) != nil || os.Rename(tmp.Name(), target) != nil {
+	err = errors.Join(werr, tmp.Sync(), tmp.Close(), os.Chmod(tmp.Name(), mode))
+	if err == nil {
+		err = os.Rename(tmp.Name(), target)
+	}
+	if err != nil {
 		os.Remove(tmp.Name())
-		return backup, fmt.Errorf("cannot write %s (backup: %s)", ch.file, backup)
+		return backup, fmt.Errorf("cannot write %s (backup: %s): %w", ch.file, backup, err)
 	}
 	return backup, nil
 }

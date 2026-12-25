@@ -563,15 +563,15 @@ func (e *Env) New(args []string) error {
 	if edit {
 		f, err := os.CreateTemp("", "weaver-task.")
 		if err != nil {
-			return errors.New("cannot make a temporary file")
+			return fmt.Errorf("cannot make a temporary file: %w", err)
 		}
 		defer os.Remove(f.Name())
 		var werr error
 		if t != "" {
 			_, werr = f.WriteString(t + "\n")
 		}
-		if errors.Join(werr, f.Close()) != nil {
-			return errors.New("cannot write the task for the editor")
+		if err := errors.Join(werr, f.Close()); err != nil {
+			return fmt.Errorf("cannot write the task for the editor: %w", err)
 		}
 		editFile(f.Name())
 		b, _ := files.ReadTrim(f.Name())
