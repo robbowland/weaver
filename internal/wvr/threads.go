@@ -1423,7 +1423,7 @@ func closeOneCard(pad string, c closePlan, takes bool) string {
 	}
 	card := cardRow(pad, "close", c.boardName()) + cardRow(pad, "", c.state+sub) + cardRow(pad, "goes", goes)
 	if takes {
-		card += cardRow(pad, "", "and its worktree "+formPath(c.thread.Worktree)+" "+CGrey+"· branch "+cmp.Or(c.thread.Branch, "?")+" stays"+COff)
+		card += cardRow(pad, "", "and its worktree "+formPath(c.thread.Worktree)+" "+CGrey+"· branch "+cmp.Or(branchOf(c.thread), "?")+" stays"+COff)
 	}
 	if c.editing {
 		card += cardRow(pad, "", CRed+"nvim is open in its review: unsaved edits go"+COff)

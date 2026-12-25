@@ -3,6 +3,7 @@ package wvr
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -679,6 +680,19 @@ func TestCloseSeveral(t *testing.T) {
 
 // The card for several lists each thread by its number, name and state,
 // counts the worktrees that go, and says why each one that stays stays.
+// The branch it says stays is the one the worktree is on, which its agent
+// may have switched since the thread was made.
+func TestCloseCardNamesTheBranchItIsOn(t *testing.T) {
+	wt := t.TempDir()
+	if err := errors.Join(os.Mkdir(wt+"/.git", 0o755), os.WriteFile(wt+"/.git/HEAD", []byte("ref: refs/heads/fix-two\n"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	c := closePlan{removable: true, thread: store.Thread{Num: 1, Name: "fix one", Branch: "fix-one", Worktree: wt}}
+	if card := reSGR.ReplaceAllString(closeCard("", []closePlan{c}, true), ""); !strings.Contains(card, "branch fix-two stays") {
+		t.Errorf("the worktree is on fix-two; its card:\n%s", card)
+	}
+}
+
 func TestCloseCardSeveral(t *testing.T) {
 	cs := []closePlan{
 		{thread: store.Thread{Num: 2, Name: "fix login"}, called: "Fix login", state: "idle", panel: "8", session: "s2", removable: true},
