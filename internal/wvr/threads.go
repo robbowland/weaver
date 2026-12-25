@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -1002,16 +1001,12 @@ func (e *Env) Resume(args []string) error {
 			nm = oneline.Line(lo.Thread.Name)
 		}
 		if !yes {
-			t, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+			c, err := askCard("--forget", cardRow(cardPad, "forget", CBold+nm+COff)+
+				cardRow(cardPad, "", CGrey+"weaver stops offering it; its conversation stays"+COff)+
+				cardRow(cardPad, "", CGrey+"its worktree goes once nothing in it is unsaved"+COff), choice{"y", "forget"}, choice{"n", "keep"})
 			if err != nil {
-				return errors.New("--forget needs a terminal to ask, or --yes")
+				return err
 			}
-			fmt.Fprint(t, cardRow(cardPad, "forget", CBold+nm+COff))
-			fmt.Fprint(t, cardRow(cardPad, "", CGrey+"weaver stops offering it; its conversation stays"+COff))
-			fmt.Fprint(t, cardRow(cardPad, "", CGrey+"its worktree goes once nothing in it is unsaved"+COff))
-			fmt.Fprint(t, "\n")
-			c := choose(t, cardPad, []choice{{"y", "forget"}, {"n", "keep"}}, 1)
-			_ = t.Close()
 			if c != 0 {
 				return cli.ErrCancelled
 			}
@@ -1049,18 +1044,22 @@ const (
 	cardText = 56
 )
 
+// askCard shows card on the terminal, cs its buttons, and enter takes the last,
+// the one that changes nothing: which was taken (-1: none). what needs a
+// terminal to ask on.
+func askCard(what, card string, cs ...choice) (int, error) {
+	t, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return -1, errors.New(what + " needs a terminal to ask, or --yes")
+	}
+	defer func() { _ = t.Close() }()
+	fmt.Fprint(t, card+"\n")
+	return choose(t, cardPad, cs, len(cs)-1), nil
+}
+
 // cardRow is a card's row: label (grey, right-aligned like the form's), text.
 func cardRow(pad, label, text string) string {
 	return fmt.Sprintf("%s%s%6s%s  %s\n", pad, CGrey, label, COff, text)
-}
-
-// cardKeys are the keys under a card: pairs of key and what it does.
-func cardKeys(pad string, kv ...string) string {
-	var ps []string
-	for i := 0; i+1 < len(kv); i += 2 {
-		ps = append(ps, CGrey+kv[i]+COff+" "+CDim+kv[i+1]+COff)
-	}
-	return pad + "        " + strings.Join(ps, "   ") + "\n"
 }
 
 func plural(n int) string {
@@ -1116,19 +1115,6 @@ func (e *Env) Close(args []string) error {
 			cs = append(cs, c)
 		}
 	}
-	var out io.Writer = os.Stdout
-	if hold {
-		out = io.Discard
-	}
-	var tty *os.File
-	if !yes {
-		t, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-		if err != nil {
-			return errors.New("close needs a terminal to ask, or --yes")
-		}
-		tty, out = t, t
-		defer func() { _ = t.Close() }()
-	}
 	// Worktrees that may go go with the rest when the card asks (k keeps
 	// them), or with --remove-worktree; --yes alone leaves them to the
 	// sweep.
@@ -1140,15 +1126,15 @@ func (e *Env) Close(args []string) error {
 	}
 	offer := worktrees > 0 && !yes && !rmwt
 	takes := worktrees > 0 && !hold && (rmwt || offer)
-	fmt.Fprint(out, closeCard(cardPad, cs, takes))
-	if !yes {
-		fmt.Fprint(out, "\n")
+	switch card := closeCard(cardPad, cs, takes); {
+	case !yes:
 		ch := []choice{{"y", "close"}, {"n", "keep"}}
 		if offer {
 			ch = []choice{{"y", "close"}, {"k", "close, keep the worktree" + plural(worktrees)}, {"n", "cancel"}}
 		}
-		// Enter takes the last: the one that closes nothing.
-		switch k := choose(tty, cardPad, ch, len(ch)-1); {
+		switch k, err := askCard("close", card, ch...); {
+		case err != nil:
+			return err
 		case k < 0 || ch[k].key == "n":
 			return cli.ErrCancelled
 		case ch[k].key == "k":
@@ -1160,6 +1146,8 @@ func (e *Env) Close(args []string) error {
 				}
 			}
 		}
+	case !hold:
+		fmt.Print(card)
 	}
 	return e.closeEach(cs, takes, panes)
 }
@@ -1593,10 +1581,6 @@ func (e *Env) Quit(args []string) error {
 // comes back (its threads) and what stops: cli.ErrCancelled unless you
 // answer y.
 func (e *Env) askQuit(name string, rows []session.Row, now int64) error {
-	t, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-	if err != nil {
-		return errors.New("quit needs a terminal to ask, or --yes")
-	}
 	threads := 0
 	for _, r := range rows {
 		if r.Tnum > 0 {
@@ -1605,27 +1589,26 @@ func (e *Env) askQuit(name string, rows []session.Row, now int64) error {
 	}
 	work, bg, editing := e.quitLoses(rows, now)
 	back := "back when you start weaver"
-	fmt.Fprint(t, cardRow(cardPad, "quit", CBold+name+COff+" "+CDim+"·"+COff+" "+CGrey+"every agent and review in it"+COff))
+	card := cardRow(cardPad, "quit", CBold+name+COff+" "+CDim+"·"+COff+" "+CGrey+"every agent and review in it"+COff)
 	if threads > 0 {
-		fmt.Fprint(t, cardRow(cardPad, "kept", strconv.Itoa(threads)+" thread"+plural(threads)+" "+CDim+"·"+COff+" "+CGrey+back+COff))
+		card += cardRow(cardPad, "kept", strconv.Itoa(threads)+" thread"+plural(threads)+" "+CDim+"·"+COff+" "+CGrey+back+COff)
 	}
 	if work > 0 {
 		s := "s"
 		if work != 1 {
 			s = ""
 		}
-		fmt.Fprint(t, cardRow(cardPad, "", CGrey+strconv.Itoa(work)+" working: the turn"+plural(work)+" stop"+s+COff))
+		card += cardRow(cardPad, "", CGrey+strconv.Itoa(work)+" working: the turn"+plural(work)+" stop"+s+COff)
 	}
 	if bg > 0 {
-		fmt.Fprint(t, cardRow(cardPad, "", CGrey+strconv.Itoa(bg)+" with work in the background: it stops"+COff))
+		card += cardRow(cardPad, "", CGrey+strconv.Itoa(bg)+" with work in the background: it stops"+COff)
 	}
 	if editing > 0 {
-		fmt.Fprint(t, cardRow(cardPad, "", CRed+"nvim is open in "+strconv.Itoa(editing)+" review"+plural(editing)+": unsaved edits go"+COff))
+		card += cardRow(cardPad, "", CRed+"nvim is open in "+strconv.Itoa(editing)+" review"+plural(editing)+": unsaved edits go"+COff)
 	}
-	fmt.Fprint(t, "\n")
-	c := choose(t, cardPad, []choice{{"y", "quit"}, {"n", "keep"}}, 1)
-	_ = t.Close()
-	if c != 0 {
+	if c, err := askCard("quit", card, choice{"y", "quit"}, choice{"n", "keep"}); err != nil {
+		return err
+	} else if c != 0 {
 		return cli.ErrCancelled
 	}
 	return nil

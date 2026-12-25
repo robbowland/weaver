@@ -31,7 +31,7 @@ func (e *Env) linearLogin() error {
 	fmt.Fprint(tty, cardRow("", "make", "https://linear.app/settings/account/security"))
 	fmt.Fprint(tty, cardRow("", "", CDim+"read access is enough; weaver keeps it in the Keychain"+COff))
 	for {
-		fmt.Fprint(tty, "\n"+cardKeys("", "⏎", "sign in", "esc", "back")+"\n")
+		fmt.Fprint(tty, "\n"+formIndent+hintLine([]choice{{"⏎", "sign in"}, {"esc", "back"}}, formGap)+"\n\n")
 		fmt.Fprint(tty, strings.TrimSuffix(cardRow("", "key", ""), "\n"))
 		key, ok := readSecret(tty)
 		key = strings.TrimSpace(key)

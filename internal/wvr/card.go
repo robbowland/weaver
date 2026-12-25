@@ -470,14 +470,7 @@ func (e *Env) lostCard(target, title string) string {
 		lost = int64(lo.Lost)
 	}
 	w := previewCols()
-	home := os.Getenv("HOME")
-	dir := lo.Dir()
-	switch {
-	case dir == home:
-		dir = "~"
-	case strings.HasPrefix(dir, home+"/"):
-		dir = "~" + dir[len(home):]
-	}
+	dir := tildify(lo.Dir())
 	if n := max(w-11, 20); ansi.StringWidth(dir) > n {
 		dir = ansi.TruncateLeft(dir, ansi.StringWidth(dir)-n+1, "…")
 	}
