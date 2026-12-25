@@ -254,7 +254,7 @@ func atRest(r session.Row, now int64) bool {
 func restartable(rows []session.Row, now int64, installed time.Time, shown string) []mux.PaneID {
 	busy := map[string]bool{} // threads' sessions with a helper at work
 	for _, r := range rows {
-		if r.Helper() && (r.MidTurn(now) || r.Bg > 0 || r.Nsub > 0) {
+		if r.Helper() && (r.MidTurn(now) || r.BackgroundWork()) {
 			busy[r.Session] = true
 		}
 	}

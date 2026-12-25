@@ -1298,7 +1298,7 @@ func (e *Env) boardHints() []choice {
 		items = []string{"⏎ HOLD", "esc CANCEL"}
 		// Said while you type, where the ghost would go.
 		if p, ok := e.paneOfThread(which); ok {
-			if st, err := store.ReadState(e.StateFile(p)); err == nil && st.State == agent.StateWorking {
+			if r, now, ok := e.RowOf(p); ok && r.MidTurn(now) {
 				items = append(items, "! MID-TURN: HOLDING STOPS IT")
 			}
 		}

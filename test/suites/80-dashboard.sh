@@ -103,8 +103,8 @@ rm -f "$SD/lost/${SK}"_h?.json
 # held is on its way until its agent has closed.
 foot() { FZF_COLUMNS=160 wvr _footer | strip; }
 ok "footer: ⏎ opens, h holds" "$(foot | grep -o '⏎ OPEN')|$(foot | grep -o 'h HOLD')" "⏎ OPEN|h HOLD"
-ok "...holding a thread mid-turn says it stops it; one waiting on you, not" \
-	"$(FZF_PROMPT='hold 07 › ' foot | grep -c 'MID-TURN')|$(FZF_PROMPT='hold 08 › ' foot | grep -c 'MID-TURN')" "1|0"
+ok "...holding a thread mid-turn says it stops it, at work or waiting on you" \
+	"$(FZF_PROMPT='hold 07 › ' foot | grep -c 'MID-TURN')|$(FZF_PROMPT='hold 08 › ' foot | grep -c 'MID-TURN')" "1|1"
 printf '07\n' >"$AT/hb.holding"
 ok "...one just held, while its agent closes" "$(FZF_SOCK=$AT/hb.sock foot | grep -o 'HOLDING 07')" "HOLDING 07"
 rm -f "$SD/${SK}_0.thread" "$SD/${SK}_2.thread"

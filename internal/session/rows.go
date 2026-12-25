@@ -69,6 +69,12 @@ type Row struct {
 	Doing                                                             string // the command it runs now
 }
 
+// exited is r once its agent has exited: what it ran went with it.
+func (r Row) exited() Row {
+	r.Exited, r.Doing, r.Bg, r.Bgtasks, r.Nsub = true, "", 0, "", 0
+	return r
+}
+
 // AgentRows are the session's agents: from their
 // state files, refined by Claude Code's own session files, and the threads
 // whose agent has not reported yet. Agents gone (their pane closed, or their
@@ -204,8 +210,9 @@ func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
 		if terr == nil {
 			r.Tname, r.Tnum = oneline.Line(t.Name), t.Num
 		}
-		r.Exited = p.Exited
-		if n, err := strconv.Atoi(r.Pid); err == nil && !r.Exited {
+		if p.Exited {
+			r = r.exited()
+		} else if n, err := strconv.Atoi(r.Pid); err == nil {
 			pids = append(pids, n)
 		}
 		rows = append(rows, r)
@@ -260,7 +267,7 @@ func (e *Env) agentRows() (rows []Row, now int64, complete bool) {
 			if e.Retire(r.Sfile); !files.Exists(r.Sfile) {
 				continue
 			}
-			r.Exited = true
+			r = r.exited()
 		}
 		out = append(out, r)
 	}
