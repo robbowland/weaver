@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1285,12 +1286,32 @@ func TestLaunchSettingsHandOnNoEmptyDirectory(t *testing.T) {
 	}
 }
 
+// A setting the guide offers reaches the wvr a key runs, which has none of
+// your shell's environment, unless only a starting `wvr` reads it.
+func TestKeysHaveTheGuidesSettings(t *testing.T) {
+	guide, err := os.ReadFile("../../docs/guide.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	atStart := []string{"WEAVER_SESSION", "WEAVER_RESTORE", "WEAVER_SELF_SETUP", "WEAVER_REX_WIRE"}
+	rows := regexp.MustCompile("(?m)^\\| `(WEAVER_[A-Z_]+)` \\|").FindAllStringSubmatch(string(guide), -1)
+	if len(rows) < len(settings) {
+		t.Fatalf("the guide's table has %d settings", len(rows))
+	}
+	for _, r := range rows {
+		if !slices.Contains(settings, r[1]) && !slices.Contains(atStart, r[1]) {
+			t.Errorf("a key's wvr is not handed %s", r[1])
+		}
+	}
+}
+
 func TestRexKeepsAgentChoice(t *testing.T) {
 	// Rex runs under a profile. The weaver that starts the terminal does not.
 	t.Setenv("CLAUDE_CONFIG_DIR", "/rex")
 	server(t)
 	dir := t.TempDir()
 	t.Setenv("WEAVER_AGENT", "codex")
+	t.Setenv("WEAVER_CLAUDE", "claude --model opus")
 	t.Setenv("CODEX_HOME", dir+"/codex profile")
 	// Set to its default, this variable makes Claude Code read other files.
 	if err := os.Unsetenv("CLAUDE_CONFIG_DIR"); err != nil {
@@ -1298,12 +1319,12 @@ func TestRexKeepsAgentChoice(t *testing.T) {
 	}
 	t.Setenv("XDG_STATE_HOME", dir+"/state")
 	out := dir + "/choice"
-	if _, err := Start(dir, "default-agent", dir, []string{"/bin/sh", "-c", `echo "$WEAVER_AGENT|$CODEX_HOME|${CLAUDE_CONFIG_DIR-unset}|$XDG_STATE_HOME" > "$1"; exec sleep 10`, "sh", out}); err != nil {
+	if _, err := Start(dir, "default-agent", dir, []string{"/bin/sh", "-c", `echo "$WEAVER_AGENT|$WEAVER_CLAUDE|$CODEX_HOME|${CLAUDE_CONFIG_DIR-unset}|$XDG_STATE_HOME" > "$1"; exec sleep 10`, "sh", out}); err != nil {
 		t.Fatal(err)
 	}
 	for range 50 {
 		if b, err := os.ReadFile(out); err == nil {
-			if strings.TrimSpace(string(b)) != "codex|"+dir+"/codex profile|unset|"+dir+"/state" {
+			if strings.TrimSpace(string(b)) != "codex|claude --model opus|"+dir+"/codex profile|unset|"+dir+"/state" {
 				t.Fatalf("agent in new Rex terminal: %q", b)
 			}
 			return

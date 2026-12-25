@@ -11,6 +11,13 @@ import (
 	"github.com/robbowland/weaver/internal/mux"
 )
 
+// settings are the guide's settings that a wvr or an agent reads after `wvr`
+// has started. LINEAR_API_KEY is not among them: weaver.lua, which holds
+// these, is a file others may read.
+var settings = []string{"WEAVER_AGENT", "WEAVER_CLAUDE", "WEAVER_CODEX", "WEAVER_TUICR", "WEAVER_WIP",
+	"WEAVER_AGENT_WIDTH", "WEAVER_AGENT_MIN_COLS", "WEAVER_BELL", "WEAVER_FETCH_TIMEOUT", "WEAVER_WT_MARKERS",
+	"WEAVER_ITEM_TASK", "WEAVER_DEBUG"}
+
 // LaunchSettings carries the caller's settings to both key commands and
 // login shells. Rex may have started with different CLI profiles, or
 // another state directory, so that one is always named. An XDG directory
@@ -25,7 +32,7 @@ func LaunchSettings(yield func(string, string) bool) {
 			return
 		}
 	}
-	for _, key := range []string{"WEAVER_AGENT_WIDTH", "WEAVER_AGENT_MIN_COLS", "WEAVER_AGENT"} {
+	for _, key := range settings {
 		value, set := os.LookupEnv(key)
 		if (set || key == "WEAVER_AGENT") && !yield(key, value) {
 			return

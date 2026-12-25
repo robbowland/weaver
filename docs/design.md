@@ -1178,8 +1178,8 @@ best-effort and says nothing of failing.
   the sessions it made, and run wvr with `REX_BIN_DIR` where the wvr that wrote
   it found rex, and the settings a key's wvr reads that it had set
   (`rex.LaunchSettings`: `XDG_STATE_HOME`, its default when unset,
-  `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, unless empty, `WEAVER_AGENT_WIDTH`,
-  `WEAVER_AGENT_MIN_COLS`, `WEAVER_AGENT`): Rex's server runs them with an app's
+  `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, unless empty, and the guide's
+  settings that more than a starting `wvr` reads): Rex's server runs them with an app's
   environment, where `rex.Bin` would find no rex but the app's server's own, and
   weaver its state in the wrong place. PATH is home's (`$STATE_DIR/path`), not
   in weaver.lua, which Rex would read again each time it differed. They run in the pane's directory (its
