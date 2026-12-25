@@ -1,7 +1,6 @@
 package wvr
 
 import (
-	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -119,10 +118,10 @@ func restartSummary(done, busy, failed []string) string {
 	return "weaver: " + strings.Join(parts, "; ")
 }
 
-// restartAgent starts the agent of thread p again in its pane: its records
-// go through the meeting place a restored thread's do (writeResume), then
-// Respawn ends the agent there and runs the pane's `wvr _agent` again, which resumes the conversation. The thread's label ("01"), and
-// errAtWork when it is at work and not forced.
+// restartAgent starts the agent of thread p again in its pane, as enter does
+// once it has exited: Respawn ends the agent there and runs the pane's `wvr
+// _agent` again, which resumes the conversation from the pane's own files. The
+// thread's label ("01"), and errAtWork when it is at work and not forced.
 func (e *Env) restartAgent(p mux.PaneID, force bool) (string, error) {
 	th, err := store.ReadThread(e.ThreadFile(p))
 	if err != nil {
@@ -139,31 +138,17 @@ func (e *Env) restartAgent(p mux.PaneID, force bool) (string, error) {
 			return label, errAtWork
 		}
 	}
-	// Its conversation, as its state says, else as its record does; none
-	// known (it never reported): its agent starts afresh.
 	st, _ := store.ReadState(e.StateFile(p))
-	st.SessionID = cmp.Or(st.SessionID, th.SessionID)
 	dir := store.Lost{State: st, Thread: th}.Dir()
 	if !files.IsDir(dir) { // Rex would start it in your home directory
 		return label, fmt.Errorf("its directory %s is gone", tildify(dir))
 	}
-	tok := token()
-	d := e.opening(tok)
-	if err := os.MkdirAll(d, 0o755); err != nil {
-		return label, fmt.Errorf("cannot create %s: %w", d, err)
-	}
-	th.Pane = nil
-	if err := e.writeResume(d, th, st, st.SessionID); err != nil {
-		os.RemoveAll(d)
-		return label, err
-	}
 	undo := e.Restarting(e.StateFile(p))
-	if err := e.Mux().Respawn(p, e.agentSpawn(tok, dir)); err != nil {
+	if err := e.Mux().Respawn(p, e.agentSpawn("", dir)); err != nil {
 		// Its agent runs on as it was: behind an update, its row still
 		// says so, and the tender tries again.
 		undo()
-		os.RemoveAll(d)
-		return label, errors.New("could not restart it in Rex")
+		return label, fmt.Errorf("could not restart it in Rex: %w", err)
 	}
 	// On Rex the agent starts again in a pane put in its place.
 	e.settleWidths(p)
