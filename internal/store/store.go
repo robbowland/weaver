@@ -322,17 +322,28 @@ func Share(f string, wait time.Duration) (release func(), err error) {
 }
 
 func flock(f string, how int, wait time.Duration) (release func(), err error) {
-	fh, err := os.OpenFile(f+".lock", os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		return nil, err
-	}
 	for end := time.Now().Add(wait); ; time.Sleep(20 * time.Millisecond) {
-		if syscall.Flock(int(fh.Fd()), how|syscall.LOCK_NB) == nil {
+		fh, err := os.OpenFile(f+".lock", os.O_CREATE|os.O_RDWR, 0o644)
+		if err != nil {
+			return nil, err
+		}
+		if syscall.Flock(int(fh.Fd()), how|syscall.LOCK_NB) == nil && names(f+".lock", fh) {
 			return func() { _ = fh.Close() }, nil
 		}
+		_ = fh.Close()
 		if !time.Now().Before(end) {
-			_ = fh.Close()
 			return nil, ErrLocked
 		}
 	}
+}
+
+// names: is fh the file at path? One its last holder removed (removePaneFiles)
+// locks nothing: the next to open the path gets another.
+func names(path string, fh *os.File) bool {
+	here, err := fh.Stat()
+	if err != nil {
+		return false
+	}
+	there, err := os.Stat(path)
+	return err == nil && os.SameFile(here, there)
 }

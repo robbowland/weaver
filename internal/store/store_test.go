@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/robbowland/weaver/internal/agent"
 )
@@ -166,5 +167,31 @@ func TestThreadDirBeforeIDs(t *testing.T) {
 	th := Thread{Created: 100, Worktree: "/w/a"}
 	if got, want := th.Dir("/s"), "/s/threads/100-b3761c37"; got != want {
 		t.Errorf("Dir = %s, want %s", got, want)
+	}
+}
+
+// A lock's holder can remove its file with the rest of a pane's, as another
+// waits for it: whoever has it after, no one else has it too.
+func TestLockWhoseFileGoes(t *testing.T) {
+	f := t.TempDir() + "/rex-w_3.ending"
+	release, err := TryLock(f, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waited := make(chan error, 1)
+	go func() {
+		_, err := TryLock(f, 2*time.Second)
+		waited <- err
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if err := os.Remove(f + ".lock"); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if err := <-waited; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := TryLock(f, 0); err != ErrLocked {
+		t.Errorf("a second holder: %v, want %v", err, ErrLocked)
 	}
 }
