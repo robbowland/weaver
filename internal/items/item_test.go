@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // A reference is a number, owner/name#N or a URL (which says its own
@@ -85,6 +86,14 @@ func TestItemPrompt(t *testing.T) {
 	}
 	if p := Prompt(big, "t", ModeWork, ""); !strings.Contains(p, "x99") || strings.Contains(p, "x0\n") || !strings.Contains(p, "earlier comments left out") {
 		t.Error("comments not cut from the oldest")
+	}
+}
+
+// A text too long for a prompt is cut between characters.
+func TestPromptCutsBetweenCharacters(t *testing.T) {
+	p := Prompt(GitHubIssue{Repo: "o/r", Num: 12, Text: Text{Body: "a" + strings.Repeat("é", promptMax)}}, "t", ModeWork, "")
+	if !strings.Contains(p, "(cut short)") || !utf8.ValidString(p) {
+		t.Error("a character was split where the text was cut")
 	}
 }
 

@@ -395,7 +395,7 @@ func about(it Item, m Mode, base string) string {
 	}
 	s := strings.TrimSpace(body.String())
 	if len(s) > promptMax {
-		s = s[:promptMax] + "\n(cut short)"
+		s = strings.ToValidUTF8(s[:promptMax], "") + "\n(cut short)"
 	}
 	if s == "" {
 		s = "(no description)"
