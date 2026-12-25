@@ -3,7 +3,6 @@ package wvr
 import (
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -285,7 +284,7 @@ func TestRestartRefusedKeepsAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Forced: a look at the rows would take the pane's agent for gone.
-	if _, err := e.restartAgent(p, true); err == nil {
+	if err := e.Restart([]string{"--force", string(p)}); err == nil {
 		t.Fatal("restarted an agent in a pane Rex does not have")
 	}
 	st, _ := store.ReadState(e.StateFile(p))
@@ -299,7 +298,7 @@ func TestRestartRefusedKeepsAgent(t *testing.T) {
 func TestRestartRefusedWithItsDirectoryGone(t *testing.T) {
 	e, p, _, _ := threadToClose(t)
 	store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.State, r.StartCwd = agent.StateIdle, "/gone/demo" })
-	if _, err := e.restartAgent(p, true); err == nil || !strings.Contains(err.Error(), "its directory /gone/demo is gone") {
+	if err := e.Restart([]string{"--force", string(p)}); err == nil || !strings.Contains(err.Error(), "its directory /gone/demo is gone") {
 		t.Errorf("restarted with nowhere to work: %v", err)
 	}
 }
@@ -322,7 +321,8 @@ func TestRestartLeavesBackgroundWork(t *testing.T) {
 	if !store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.State, r.Background = agent.StateInterrupted, 1 }) {
 		t.Fatal("no state")
 	}
-	if _, err := e.restartAgent(p, false); !errors.Is(err, errAtWork) {
-		t.Errorf("with a task in the background: %v, want it left at work", err)
+	err := e.Restart([]string{string(p)})
+	if st, _ := store.ReadState(e.StateFile(p)); err != nil || st.Background != 1 || st.Pid == "" {
+		t.Errorf("with a task in the background: %v, its state %+v; want it left at work", err, st)
 	}
 }

@@ -250,8 +250,8 @@ func adoptable(t *testing.T) (e *Env, p, panel mux.PaneID, sid string, proc *exe
 func TestAdoptTakesItsReview(t *testing.T) {
 	e, p, panel, _, _ := adoptable(t)
 	store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.Pid = "" }) // it exits with its pane
-	if msg, err := e.adoptPane(p); err != nil {
-		t.Fatalf("adopt: %v, %q", err, msg)
+	if err := e.Adopt([]string{string(p)}); err != nil {
+		t.Fatalf("adopt: %v", err)
 	}
 	ps, err := e.Mux().Panes()
 	if err != nil {
@@ -270,13 +270,11 @@ func TestAdoptTakesItsReview(t *testing.T) {
 // An agent adopted that is slow to exit, its pane closed, is a lost thread:
 // on the board, and resumed once it has gone, never beside it.
 func TestAdoptKeepsAnAgentSlowToEnd(t *testing.T) {
+	agentStays(t)
 	e, p, _, sid, proc := adoptable(t)
-	for _, adopt := range []func() (string, error){
-		func() (string, error) { return e.adoptPane(p) },
-		func() (string, error) { return e.adoptConversation(sid) },
-	} {
-		if msg, err := adopt(); err == nil || !strings.Contains(err.Error(), "still running: resume it once that has exited") {
-			t.Fatalf("its agent runs on: %q, %v", msg, err)
+	for _, which := range []string{string(p), sid} {
+		if err := e.Adopt([]string{which}); err == nil || !strings.Contains(err.Error(), "still running: resume it once that has exited") {
+			t.Fatalf("its agent runs on: %v", err)
 		}
 		if rows := e.LostRows(); len(rows) != 1 || rows[0].Sid != sid {
 			t.Fatalf("its pane is closed, and it is not listed as lost: %+v", rows)
@@ -284,7 +282,7 @@ func TestAdoptKeepsAnAgentSlowToEnd(t *testing.T) {
 	}
 	_ = proc.Process.Kill()
 	_ = proc.Wait()
-	if _, err := e.adoptConversation(sid); err != nil {
+	if err := e.Adopt([]string{sid}); err != nil {
 		t.Errorf("once it has gone: %v", err)
 	}
 }
@@ -322,7 +320,7 @@ func TestAdoptRefusesBeforeItEndsTheAgent(t *testing.T) {
 			put(t, e.ClaudeDir+"/sessions/"+string(was.Pid)+".json", fmt.Sprintf(`{"pid":%s,"sessionId":%q,"status":"idle","statusUpdatedAt":%d}`,
 				was.Pid, sid, time.Now().Add(-30*time.Second).UnixMilli()))
 		}
-		if _, err := e.adoptPane(p); err == nil || !strings.Contains(err.Error(), c.want) {
+		if err := e.Adopt([]string{string(p)}); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", c.name, err, c.want)
 		}
 	}

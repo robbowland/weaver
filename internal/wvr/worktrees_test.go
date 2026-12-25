@@ -449,6 +449,27 @@ func TestMergedIntoAnotherBranchOnly(t *testing.T) {
 	}
 }
 
+// A worktree may go once its commits are on its upstream, to the last one;
+// never one you locked, nor the main checkout.
+func TestPushedMayGo(t *testing.T) {
+	repo, wt := ghRepo(t)
+	stays := func(what, dir, want string) {
+		t.Helper()
+		if why := unmergedOrDirty(dir); why != want {
+			t.Errorf("%s: stays as %q, want %q", what, why, want)
+		}
+	}
+	gitRun(t, wt, "commit", "-q", "--allow-empty", "-m", "one")
+	gitRun(t, wt, "update-ref", "refs/remotes/origin/feat", "HEAD")
+	gitRun(t, wt, "branch", "-q", "--set-upstream-to=origin/feat")
+	stays("pushed", wt, "")
+	gitRun(t, wt, "commit", "-q", "--allow-empty", "-m", "two")
+	stays("a commit since", wt, "1 commit not pushed to origin/feat")
+	gitRun(t, repo, "worktree", "lock", wt)
+	stays("locked", wt, "it is locked")
+	stays("the main checkout", repo, "it is the main checkout")
+}
+
 func removableWithIgnoredFile(t *testing.T, e *Env) string {
 	t.Helper()
 	ownWorktrunk(t)

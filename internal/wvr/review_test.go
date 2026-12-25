@@ -229,24 +229,22 @@ func TestReviewAgainstThreadBase(t *testing.T) {
 	}
 }
 
+// nvimDir has a program the kernel names nvim: this test binary, which
+// TestMain makes nvim, for as long as its argument says.
+func nvimDir(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	if err := os.Link(os.Args[0], d+"/nvim"); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
 // A review whose range was rewritten is run again, but never under the
 // nvim its e opened: that waits for nvim to end (its edits saved, or
 // not, as you choose), then the review goes.
 func TestUntilRewrittenWaitsForNvim(t *testing.T) {
-	d := t.TempDir()
-	// A program the kernel names nvim: a copy of this test binary, which
-	// TestMain makes nvim.
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(self)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(d+"/nvim", b, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	d := nvimDir(t)
 	// tuicr, with nvim open on top (its e): nvim ends a moment on.
 	c := exec.Command("/bin/sh", "-c", `"$0"/nvim 2.5s; exec /bin/sleep 60`, d)
 	start := time.Now()

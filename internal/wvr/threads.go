@@ -1288,11 +1288,16 @@ func (e *Env) gone(p mux.PaneID, err error) error {
 	return nil
 }
 
+// agentExitWait is how long an agent has to exit once its pane has gone.
+var agentExitWait = 5 * time.Second
+
 func waitForAgentExit(pid, start string) bool {
-	for i := 0; i < 50 && pid != "" && process.StillRuns(pid, start, nil); i++ {
-		time.Sleep(100 * time.Millisecond)
+	for end := time.Now().Add(agentExitWait); pid != "" && process.StillRuns(pid, start, nil); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			return false
+		}
 	}
-	return pid == "" || !process.StillRuns(pid, start, nil)
+	return true
 }
 
 // CloseTail is `wvr _close CLOSING`: a closing done from outside what it

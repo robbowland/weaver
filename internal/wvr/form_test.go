@@ -103,8 +103,9 @@ func TestNewOutsideTheSession(t *testing.T) {
 // weaver starts again, once: not while its making runs on, nor when it has a
 // record already.
 func TestBehindAgain(t *testing.T) {
+	e, p, _, _ := threadToClose(t)
 	dir := t.TempDir()
-	e := &Env{&session.Env{StateDir: dir + "/state", LostDir: dir + "/lost", SKey: "rex-w", Self: dir + "/wvr"}}
+	e.Self = dir + "/wvr"
 	put(t, e.Self, "#!/bin/sh\necho \"$@\" >> "+dir+"/ran\n")
 	if err := os.Chmod(e.Self, 0o755); err != nil {
 		t.Fatal(err)
@@ -115,7 +116,7 @@ func TestBehindAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := store.Write(e.ThreadFile("5"), store.Thread{ID: "two", Num: 1, Created: time.Now().Unix()}); err != nil {
+	if err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.ID = "two" }); err != nil {
 		t.Fatal(err)
 	}
 	unlock, err := store.TryLock(cut, 0)
@@ -126,7 +127,7 @@ func TestBehindAgain(t *testing.T) {
 		t.Errorf("made while its making runs on: %v", err)
 	}
 	unlock()
-	e.behindAgain()
+	e.Boot(strings.TrimPrefix(os.Getenv("REX_SERVER"), "unix://"))
 	var ran []byte
 	for range 100 {
 		if ran, _ = os.ReadFile(dir + "/ran"); len(ran) > 0 {

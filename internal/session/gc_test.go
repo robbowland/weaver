@@ -10,14 +10,16 @@ import (
 	"time"
 
 	"github.com/robbowland/weaver/internal/jsonx"
+	"github.com/robbowland/weaver/internal/rex/rextest"
 	"github.com/robbowland/weaver/internal/store"
 )
 
 // A socket nothing listens on goes once it is old; a live one, or a new
 // one, stays.
 func TestSweepSockets(t *testing.T) {
+	rextest.NoRex(t)
 	dir := t.TempDir()
-	e := &Env{SockDir: dir}
+	e := &Env{StateDir: dir + "/state", LostDir: dir + "/lost", SockDir: dir}
 	listen := func(name string) *net.UnixListener {
 		t.Helper()
 		l, err := net.ListenUnix("unix", &net.UnixAddr{Name: dir + "/" + name, Net: "unix"})
@@ -37,7 +39,7 @@ func TestSweepSockets(t *testing.T) {
 	young := listen("rex-s_3.sock")
 	_ = young.Close()
 
-	e.sweepSockets(24 * time.Hour)
+	e.GC()
 	for name, want := range map[string]bool{"rex-s_1.sock": false, "rex-s_2.sock": true, "rex-s_3.sock": true} {
 		if _, err := os.Lstat(dir + "/" + name); (err == nil) != want {
 			t.Errorf("%s there: %v, want %v", name, err == nil, want)
@@ -48,6 +50,7 @@ func TestSweepSockets(t *testing.T) {
 // A thread lost with its session is pruned a month on; one you put on
 // hold waits until you resume it, however long.
 func TestGCKeepsHeldThreads(t *testing.T) {
+	rextest.NoRex(t)
 	dir := t.TempDir()
 	e := &Env{StateDir: dir + "/state", LostDir: dir + "/lost", SockDir: dir + "/sock"}
 	for _, d := range []string{e.StateDir, e.LostDir} {
@@ -69,7 +72,7 @@ func TestGCKeepsHeldThreads(t *testing.T) {
 			_ = os.Chtimes(f, old, old)
 		}
 	}
-	e.gcFiles()
+	e.GC()
 	for name, want := range map[string]bool{"rex-s_lost.json": false, "rex-s_held.json": true, "rex-s_new.json": true} {
 		if _, err := os.Stat(e.LostDir + "/" + name); (err == nil) != want {
 			t.Errorf("%s kept: %v, want %v", name, err == nil, want)
@@ -81,6 +84,7 @@ func TestGCKeepsHeldThreads(t *testing.T) {
 // first prompt and context to start with; one opening now is left alone, as
 // is one that was being resumed, whose record is elsewhere.
 func TestGCKeepsThreadsNeverOpened(t *testing.T) {
+	rextest.NoRex(t)
 	dir := t.TempDir()
 	e := &Env{StateDir: dir, LostDir: dir + "/lost"}
 	th := store.Thread{ID: store.NewThreadID(), Num: 3, Task: "say hello", Worktree: dir}
@@ -101,7 +105,7 @@ func TestGCKeepsThreadsNeverOpened(t *testing.T) {
 			_ = os.Chtimes(d+"/"+name, at, at)
 		}
 	}
-	e.gcOpening()
+	e.GC()
 	rows := e.LostRows()
 	if len(rows) != 1 || rows[0].Num != "3" || rows[0].Skey != "rex-my_demo" || rows[0].Task != "say hello" {
 		t.Errorf("lost: %+v, want the one never opened", rows)
@@ -122,6 +126,7 @@ func TestGCKeepsThreadsNeverOpened(t *testing.T) {
 // writes it before its record); one named by a record anywhere a thread's
 // is kept (open, being opened, lost, held) stays.
 func TestGCThreadDirs(t *testing.T) {
+	rextest.NoRex(t)
 	dir := t.TempDir()
 	e := &Env{StateDir: dir + "/state", LostDir: dir + "/state/lost"}
 	th := func(n int) store.Thread {
@@ -164,9 +169,16 @@ func TestGCThreadDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.Chmod(backup+"/cache", 0o555)
-	aged := time.Now().Add(-40 * 24 * time.Hour)
+	aged, recent := time.Now().Add(-40*24*time.Hour), time.Now().Add(-20*24*time.Hour)
 	_ = os.Chtimes(backup, aged, aged)
-	e.gcFiles()
+	kept := e.StateDir + "/trash/w-2"
+	if err := errors.Join(os.Mkdir(kept, 0o755), os.Chtimes(kept, recent, recent)); err != nil {
+		t.Fatal(err)
+	}
+	e.GC()
+	if _, err := os.Stat(kept); err != nil {
+		t.Errorf("a backup of less than a month: %v", err)
+	}
 	if _, err := os.Stat(backup); !errors.Is(err, os.ErrNotExist) {
 		_ = os.Chmod(backup+"/cache", 0o755) // for the test's own clean-up
 		t.Errorf("a backup with a read-only folder remains: %v", err)

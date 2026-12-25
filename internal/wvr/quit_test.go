@@ -3,6 +3,7 @@ package wvr
 import (
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,6 +104,39 @@ func TestCtrlQAsksWhenRexDoesNotSay(t *testing.T) {
 	}
 	err := e.Popup([]string{"quit"})
 	if !e.Mux().Running() {
+		t.Errorf("Popup quit returned %v and quit the session; want it asked", err)
+	}
+}
+
+// nvim open in a review has edits you may not have saved: Ctrl q asks, though
+// no agent works, and the card that closes its thread says so.
+func TestAsksWithNvimOpen(t *testing.T) {
+	e, p, _, _ := threadToClose(t)
+	store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.State = agent.StateIdle })
+	e.Self = t.TempDir() + "/wvr"
+	if err := os.WriteFile(e.Self, []byte("#!/bin/sh\n"+nvimDir(t)+"/nvim 60s\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	review := mux.Spawn{Argv: []string{e.Self, "_panel", string(p)}, Dir: "/"}
+	if _, err := e.Mux().SplitLeft(p, mux.NewSplit{Spawn: review, Cols: 40, Of: 100, Title: "review", Background: true}); err != nil {
+		t.Fatal(err)
+	}
+	card := ""
+	for range 50 { // nvim is a moment coming up
+		panes, _ := e.Panes()
+		c, err := e.planClose(p, panes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if card = closeCard("", []closePlan{c}, false); strings.Contains(card, "nvim is open") {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !strings.Contains(card, "nvim is open") {
+		t.Errorf("the card does not say it:\n%s", card)
+	}
+	if err := e.Popup([]string{"quit"}); !e.Mux().Running() {
 		t.Errorf("Popup quit returned %v and quit the session; want it asked", err)
 	}
 }

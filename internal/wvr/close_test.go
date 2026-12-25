@@ -292,8 +292,9 @@ func TestHoldRetryAfterFirstHook(t *testing.T) {
 // A thread closed before its agent reported (its card read no pid), whose
 // agent then started: closed, never kept as lost to come back.
 func TestCloseBeforeTheFirstHook(t *testing.T) {
-	e, p, sid, c := threadToClose(t)
-	if err := e.end(closing{Agent: p, Session: sid}); err != nil {
+	e, p, _, c := threadToClose(t)
+	store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.State, r.Pid = agent.StateIdle, "" })
+	if err := e.Close([]string{"--yes", string(p)}); err != nil {
 		t.Fatal(err)
 	}
 	endsAgent(t, e, p, c)
@@ -376,26 +377,30 @@ func closeCase(t *testing.T) (e *Env, p mux.PaneID, wt string) {
 	return e, p, wt
 }
 
+// agentStays is for a test whose agent does not exit: weaver soon stops
+// waiting for it.
+func agentStays(t *testing.T) {
+	wait := agentExitWait
+	agentExitWait = 200 * time.Millisecond
+	t.Cleanup(func() { agentExitWait = wait })
+}
+
 // A held thread cannot be resumed beside the agent that is still leaving it.
 func TestResumeWaitsForTheAgentToExit(t *testing.T) {
+	agentStays(t)
 	e, p, _, c := threadToClose(t)
-	sf := e.StateFile(p)
 	if err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Worktree = t.TempDir() }); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.CloseAgent(sf, store.KeepHeld, "next", func() error { return e.Mux().CloseSession(p) }, func() bool { return false }); err != nil {
+	if err := e.Hold([]string{string(p), "next"}); err != nil {
 		t.Fatal(err)
 	}
-	rows := e.LostRows()
-	if len(rows) != 1 {
-		t.Fatalf("held: %+v", rows)
-	}
-	if _, err := e.threadRestore(rows[0].File, true); err == nil || !strings.Contains(err.Error(), "still running") {
+	if err := e.Resume([]string{"conv"}); err == nil || !strings.Contains(err.Error(), "still running") {
 		t.Errorf("resumed beside its agent: %v", err)
 	}
 	endsAgent(t, e, p, c)
-	if _, err := e.threadRestore(rows[0].File, true); err != nil && strings.Contains(err.Error(), "still running") {
-		t.Error(err)
+	if err := e.Resume([]string{"conv"}); err != nil {
+		t.Errorf("once it has exited: %v", err)
 	}
 }
 
@@ -418,6 +423,7 @@ func TestCloseKilledAsItWaits(t *testing.T) {
 // worktree, from the sweep too. Its thread is closed all the same, and does
 // not come back once the agent has gone.
 func TestCloseBeforeTheAgentExits(t *testing.T) {
+	agentStays(t)
 	e, p, wt := closeCase(t)
 	agentProc := exec.Command("/bin/sleep", "600")
 	if err := agentProc.Start(); err != nil {
