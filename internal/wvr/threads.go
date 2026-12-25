@@ -74,20 +74,31 @@ func (e *Env) numLock() func() {
 	return store.Lock(e.StateDir + "/" + e.SKey + ".num")
 }
 
-// threadNum is the lowest number none of this session's threads has (those
-// being opened included), and the numbers taken.
-func (e *Env) threadNum() (int, map[int]bool) {
-	used := map[int]bool{}
+// threadNum is a number for a thread of this session: want, when no other
+// thread has it, else the lowest that none has. The others are those open,
+// being opened, lost and held, but for the one lost in file from, which is this
+// one.
+func (e *Env) threadNum(want int, from string) int {
+	used := map[int]bool{0: true}
 	for _, f := range append(e.SessionFiles("thread"), e.openingRecords()...) {
-		if t, err := store.ReadThread(f); err == nil && t.Num > 0 {
+		if t, err := store.ReadThread(f); err == nil {
 			used[t.Num] = true
 		}
+	}
+	for _, r := range e.LostRows() {
+		if r.Skey == e.SKey && r.File != from {
+			n, _ := cli.Atoi(r.Num)
+			used[n] = true
+		}
+	}
+	if !used[want] {
+		return want
 	}
 	n := 1
 	for used[n] {
 		n++
 	}
-	return n, used
+	return n
 }
 
 // threadTab opens a thread's session, labelled name (session.SessionLabel,
@@ -540,7 +551,7 @@ func (e *Env) threadCreate(task string, fm form, nofocus bool) (string, error) {
 	}
 	// Its stable number: the lowest free one (two at once must not share).
 	unlock := e.numLock()
-	n, _ := e.threadNum()
+	n := e.threadNum(0, "")
 	// The command its agent runs, from here (the pane will not have this
 	// environment). Each start applies its mode.
 	rec := store.Thread{ID: cmp.Or(fm.ID, store.NewThreadID()), Num: n, Agent: a.Kind, Cmd: a.Command, Profile: new(a.Profile()), Name: name, Task: task, Repo: fm.Repo, Branch: branch, Worktree: dir,
@@ -794,7 +805,7 @@ func (e *Env) threadRestore(lf string, nofocus bool) (string, error) {
 	if err := files.WriteAtomic(d+"/lost", []byte(lf+"\n")); err != nil {
 		return "", err
 	}
-	msg, err := e.threadReopen(tok, lo, nofocus)
+	msg, err := e.threadReopen(tok, lo, lf, nofocus)
 	if err != nil {
 		os.RemoveAll(d)
 	}
@@ -812,8 +823,9 @@ func (e *Env) beingResumed(lf string) bool {
 // threadReopen opens thread lo in a window like `wvr new` makes (its
 // records in the meeting place new/<skey>_<tok>, made by the caller), in
 // its directory (store.Lost.Dir), whose agent resumes its conversation.
-// It keeps its number when free; its state carries on.
-func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, error) {
+// It keeps its number, unless another thread has it; its state carries on.
+// from is its lost record's file.
+func (e *Env) threadReopen(tok string, lo store.Lost, from string, nofocus bool) (string, error) {
 	started, err := e.starting()
 	if err != nil {
 		return "", fmt.Errorf("a worktree is being removed: %w", err)
@@ -857,10 +869,7 @@ func (e *Env) threadReopen(tok string, lo store.Lost, nofocus bool) (string, err
 		}
 	}
 	unlock := e.numLock()
-	n, used := e.threadNum()
-	if th.Num > 0 && !used[th.Num] {
-		n = th.Num
-	}
+	n := e.threadNum(th.Num, from)
 	t2 := th
 	t2.Cmd, t2.Num, t2.Pane = a.Command, n, nil
 	if err := e.writeResume(d, t2, st, sid); err != nil {

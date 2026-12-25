@@ -448,7 +448,7 @@ func TestFormBranchInUse(t *testing.T) {
 		t.Errorf("the branch it switched to: %q", why)
 	}
 	held := store.Lost{Thread: store.Thread{Name: "feat", Repo: repo, Branch: "feat", Worktree: wt}}
-	if _, err := e.threadReopen("9", held, true); err == nil || !strings.Contains(err.Error(), "works in its worktree now") {
+	if _, err := e.threadReopen("9", held, "", true); err == nil || !strings.Contains(err.Error(), "works in its worktree now") {
 		t.Errorf("resumed in its worktree: %v", err)
 	}
 }

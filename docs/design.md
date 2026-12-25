@@ -613,8 +613,8 @@ thread is kept as lost rather than forgotten, so it can be resumed.
   and the other starts no agent. The thread opens like a new thread's tab in `lost_dir`: `start_cwd`,
   else the thread's worktree, else `root`, else `cwd`. (`start_cwd` moves with
   the worktree tools, so an agent that entered a worktree resumes there.) `thread.json` (its record with
-  `cmd` for now's agent command and its number when free, else the lowest
-  free), `state.json` (its state as a resumed agent starts it,
+  `cmd` for now's agent command and its number, which no new thread takes
+  meanwhile), `state.json` (its state as a resumed agent starts it,
   `agent.Record.Resumed`: the conversation's fields, its `state`, `since` and `seen` as they were (`stood`, once it has ended), a turn cut short `interrupted`) and `resume` (the session id) in place of `task`. The
   agent's pane takes the record and the state for its pane id (one
   restarted in its pane keeps its panel bound), then resumes the saved conversation by ID (no conversation known: the agent
@@ -942,8 +942,8 @@ that one (home's).
   number of the block weaver runs in (`$REX_BLOCK`; empty in a key's
   command, which runs in no block).
 - **Numbers:** a thread's number is its place: `num` in its thread record,
-  the lowest free among the session's thread records (those being opened
-  included, for at most 30 s), under `$STATE_DIR/<skey>.num.lock`. Rex's
+  the lowest that none of the session's threads has, open, lost or held (or
+  being opened, for at most 30 s), under `$STATE_DIR/<skey>.num.lock`. Rex's
   sidebar keeps its sessions in the order they were made. Wherever a
   row is numbered (the home board, a dashboard) the number is the thread's
   `num` when any agent has one, else the row's place, and the digits go by it.

@@ -270,7 +270,7 @@ func (e *Env) resumeThread(which string) (string, error) {
 	if err := os.MkdirAll(d, 0o755); err != nil {
 		return "", fmt.Errorf("cannot create %s: %w", d, err)
 	}
-	msg, err := e.threadReopen(tok, e.asThread(c), false)
+	msg, err := e.threadReopen(tok, e.asThread(c), "", false)
 	if err != nil {
 		os.RemoveAll(d)
 		return "", err

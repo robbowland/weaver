@@ -234,7 +234,7 @@ func TestHoldRetryAfterFirstHook(t *testing.T) {
 	e, p, sid := holdBeforeFirstHook(t)
 	sf := e.StateFile(p)
 	err := e.CloseAgent(sf, func() error {
-		if n, _ := e.threadNum(); n == 1 {
+		if e.threadNum(0, "") == 1 {
 			t.Error("another thread can take the closing thread's number")
 		}
 		if len(e.LostRows()) > 0 {

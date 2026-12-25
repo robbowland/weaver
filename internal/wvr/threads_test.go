@@ -58,9 +58,8 @@ func TestThreadNumSkipsLeftovers(t *testing.T) {
 	}
 	put("1", `{"num":2}`, time.Second)
 	put("2", `{"num":3}`, time.Minute)
-	n, used := e.threadNum()
-	if n != 3 || !used[1] || !used[2] || used[3] {
-		t.Errorf("got %d %v, want 3 with 1 and 2 taken", n, used)
+	if n := e.threadNum(0, ""); n != 3 {
+		t.Errorf("got %d, want 3 with 1 and 2 taken", n)
 	}
 }
 
@@ -71,12 +70,16 @@ func TestPaneOfFile(t *testing.T) {
 	}
 }
 
-// A thread's number is the lowest its session's threads (opening ones too)
-// leave free: session "a" does not count session "a_b"'s.
+// A thread's number is the lowest its session's threads (those opening, lost
+// and held too) leave free, and a thread resumed keeps its own: session "a"
+// does not count session "a_b"'s.
 func TestThreadNum(t *testing.T) {
 	dir := t.TempDir()
-	e := &Env{&session.Env{StateDir: dir, SKey: "rex-a"}}
+	e := &Env{&session.Env{StateDir: dir, LostDir: dir + "/lost", SKey: "rex-a"}}
+	held := e.LostDir + "/rex-a_thread-4.json"
 	for f, n := range map[string]string{
+		"lost/rex-a_thread-4.json":    `{"skey":"rex-a","held":1,"thread":{"num":4}}`,
+		"lost/rex-a_b_thread-5.json":  `{"skey":"rex-a_b","lost":1,"thread":{"num":5}}`,
 		"rex-a_1.thread":              `{"num":1}`,
 		"rex-a_b_7.thread":            `{"num":2}`,
 		"new/rex-a_123/thread.json":   `{"num":3}`,
@@ -90,9 +93,20 @@ func TestThreadNum(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	n, used := e.threadNum()
-	if n != 2 || !used[1] || !used[3] || used[2] || used[4] {
-		t.Errorf("threadNum = %d %v, want 2 with 1 and 3 used", n, used)
+	for _, c := range []struct {
+		want int
+		from string
+		num  int
+	}{
+		{0, "", 2},
+		{4, "", 2},   // held 04 keeps it
+		{4, held, 4}, // and has it back
+		{3, held, 2}, // one that another thread has since
+		{5, "", 5},   // another session's
+	} {
+		if n := e.threadNum(c.want, c.from); n != c.num {
+			t.Errorf("wanting %d, resuming %q: %d, want %d", c.want, filepath.Base(c.from), n, c.num)
+		}
 	}
 	// Nor is one of them renamed or filed by its number from here.
 	if p, ok := e.paneOfThread("2"); ok {
