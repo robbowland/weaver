@@ -71,6 +71,31 @@ func (r ids) num(id, in string) (string, error) {
 	if n, ok, err := r.has(id); ok {
 		return n, err
 	}
+	n, err := r.take()
+	if err != nil {
+		return "", err
+	}
+	if err := r.write("n", n, id); err != nil {
+		return "", err
+	}
+	if err := r.write("u", fileName(id), n); err != nil {
+		return "", err
+	}
+	return n, r.note("in", n, in)
+}
+
+// reserve is a number for a block not made yet (create).
+func (r ids) reserve() (string, error) {
+	unlock, err := r.lock()
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	return r.take()
+}
+
+// take is the next number, given to nobody again; the lock is held.
+func (r ids) take() (string, error) {
 	next := 1
 	if l, err := files.FirstLine(r.path("", "next")); err == nil {
 		if v, err := strconv.Atoi(l); err == nil && v > 0 {
@@ -80,17 +105,7 @@ func (r ids) num(id, in string) (string, error) {
 	for files.Exists(r.path("n", strconv.Itoa(next))) {
 		next++
 	}
-	n := strconv.Itoa(next)
-	if err := r.write("n", n, id); err != nil {
-		return "", err
-	}
-	if err := r.write("u", fileName(id), n); err != nil {
-		return "", err
-	}
-	if err := r.note("in", n, in); err != nil {
-		return "", err
-	}
-	return n, r.write("", "next", strconv.Itoa(next+1))
+	return strconv.Itoa(next), r.write("", "next", strconv.Itoa(next+1))
 }
 
 // has is what u/<id> says: id's number, or errRetired; false when it is
@@ -124,8 +139,8 @@ func (r ids) id(n string) (string, bool) {
 	return id, err == nil && id != ""
 }
 
-// replace has number n name the block start makes (its id) from now on: a
-// block started in the place of n's. The lock is held from before start
+// replace has number n name the block start makes (its id) from now on: n's
+// first (reserve), or one in the place of n's. The lock is held from before start
 // till n names the block, so its program, asking its number however soon
 // (num, which waits for the lock to give one), gets n, never one of its
 // own; the old block is retired. When n cannot be kept for the block, drop

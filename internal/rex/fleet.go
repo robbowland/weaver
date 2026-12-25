@@ -314,10 +314,32 @@ func (f Fleet) OpenWindow(w mux.NewWindow) (mux.WindowID, mux.PaneID, int, error
 	return f.Home.OpenWindow(w)
 }
 
+// PaneFor is the pane a thread's session is to open with (OpenSession), known
+// before it is there: was, the one the thread was in, when Rex brought that
+// back after its server restarted; else a new one.
+func (f Fleet) PaneFor(was mux.PaneID) (mux.PaneID, error) {
+	if _, _, ok := f.broughtBack(was); ok {
+		return was, nil
+	}
+	n, err := f.Home.ids().reserve()
+	return mux.PaneID(n), err
+}
+
 // OpenSession opens a thread's session, labelled label, w its first
-// window: the window, its pane and its width.
+// window with pane w.Pane (PaneFor; none given, a new one): the window, its
+// pane and its width.
 func (f Fleet) OpenSession(label string, w mux.NewWindow) (mux.WindowID, mux.PaneID, int, error) {
-	s, window, block, err := create(f.Home.Dir, label, madeSession{name: f.Home.Name, home: f.Home.ID}, w)
+	if s, old, ok := f.broughtBack(w.Pane); ok && s.retake(f.Home, w.Pane, w.Spawn) == nil {
+		return f.reopened(s, old, label, w)
+	}
+	if w.Pane == "" {
+		p, err := f.PaneFor("")
+		if err != nil {
+			return "", "", 0, err
+		}
+		w.Pane = p
+	}
+	s, window, err := create(f.Home.Dir, label, madeSession{name: f.Home.Name, home: f.Home.ID}, w)
 	if err != nil {
 		return "", "", 0, err
 	}
@@ -325,27 +347,19 @@ func (f Fleet) OpenSession(label string, w mux.NewWindow) (mux.WindowID, mux.Pan
 	if err != nil {
 		return "", "", 0, err
 	}
-	pn, err := s.num(block)
-	if err != nil {
-		return "", "", 0, err
-	}
-	_ = s.ids().note("cmd", pn, strings.Join(w.Argv, " "))
+	_ = s.ids().note("cmd", string(w.Pane), strings.Join(w.Argv, " "))
 	if !w.Background {
 		s.show(window)
 	}
-	return mux.WindowID(wn), mux.PaneID(pn), s.drawnCols(mux.PaneID(pn)), nil
+	return mux.WindowID(wn), w.Pane, s.drawnCols(w.Pane), nil
 }
 
-// ReopenSession is OpenSession for a thread that was in pane p. In a session
-// Rex brought back after its server restarted, p starts w in the place of
-// the shell Rex left there, and what else weaver started in its window, its
+// reopened is OpenSession in session s, which Rex brought back after its
+// server restarted: w's program has started in the place of the shell Rex
+// left in its pane, in window old, and what else weaver started there, its
 // review panel, closes. All that weaver did not start there stays as it is:
 // Rex has started a helper's agent again in its window.
-func (f Fleet) ReopenSession(p mux.PaneID, label string, w mux.NewWindow) (mux.WindowID, mux.PaneID, int, error) {
-	s, old, ok := f.broughtBack(p)
-	if !ok || s.retake(f.Home, p, w.Spawn) != nil {
-		return f.OpenSession(label, w)
-	}
+func (f Fleet) reopened(s Session, old window, label string, w mux.NewWindow) (mux.WindowID, mux.PaneID, int, error) {
 	for _, l := range old.Layers {
 		for _, b := range l.Blocks {
 			if n, ok := s.ids().known(b.ID); ok && s.ids().noted("cmd", n) != "" {
@@ -362,7 +376,7 @@ func (f Fleet) ReopenSession(p mux.PaneID, label string, w mux.NewWindow) (mux.W
 	if !w.Background {
 		s.show(old.ID)
 	}
-	return mux.WindowID(wn), p, s.drawnCols(p), nil
+	return mux.WindowID(wn), w.Pane, s.drawnCols(w.Pane), nil
 }
 
 // broughtBack is the thread's session Rex brought back with pane p in it,

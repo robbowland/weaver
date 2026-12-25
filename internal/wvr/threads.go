@@ -100,8 +100,12 @@ func (e *Env) threadNum() (int, map[int]bool) {
 // (its balancing on creation), not one it is shown made. A thread that was
 // in pane was opens in that one's session, if Rex brought it back.
 func (e *Env) threadTab(tok, dir, name, label string, nofocus bool, was mux.PaneID) (mux.WindowID, bool) {
-	tab, agentPane, total, err := e.Mux().ReopenSession(was, name, mux.NewWindow{
-		Spawn: e.agentSpawn(tok, dir), Label: label, Background: true,
+	agentPane, err := e.Mux().PaneFor(was)
+	if err != nil {
+		return "", false
+	}
+	tab, _, total, err := e.Mux().OpenSession(name, mux.NewWindow{
+		Spawn: e.agentSpawn(tok, dir), Pane: agentPane, Label: label, Background: true,
 	})
 	if err != nil {
 		return "", false

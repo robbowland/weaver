@@ -283,8 +283,12 @@ func Ensure(dir, name, here string, home []string, prepare func() error) (s Sess
 // (takeOver). Ensure is how wvr starts it: Start makes one whether or not
 // one runs.
 func Start(dir, name, here string, home []string) (Session, error) {
-	s, window, _, err := create(dir, name, madeSession{name: name},
-		mux.NewWindow{Spawn: mux.Spawn{Argv: home, Dir: here}, Label: mux.HomeName})
+	n, err := ids{dir}.reserve()
+	if err != nil {
+		return Session{}, err
+	}
+	s, window, err := create(dir, name, madeSession{name: name},
+		mux.NewWindow{Spawn: mux.Spawn{Argv: home, Dir: here}, Label: mux.HomeName, Pane: mux.PaneID(n)})
 	if err != nil {
 		return Session{}, err
 	}
@@ -295,41 +299,41 @@ func Start(dir, name, here string, home []string) (Session, error) {
 	return s, nil
 }
 
-// create makes a Rex session labelled label, w its first window, and
-// records it as weaver's (as: its name and, for a thread's, its home): the
-// session, its window and its block. The registry's lock is held from
-// before Rex makes it till its record is written, so its programs, asking
-// whose session they are in however soon (ids.here), find it there. One
-// that cannot be recorded is ended: nothing would know it for weaver's.
-func create(dir, label string, as madeSession, w mux.NewWindow) (s Session, window, block string, err error) {
+// create makes a Rex session labelled label, w its first window, whose pane
+// takes the number reserved for it (w.Pane), and records it as weaver's (as:
+// its name and, for a thread's, its home): the session and its window. The
+// registry's lock is held from before Rex makes it till it is recorded, so
+// its programs, asking however soon which pane they are (ids.num) and whose
+// session (ids.here), find both. One that cannot be recorded is ended:
+// nothing would know it for weaver's.
+func create(dir, label string, as madeSession, w mux.NewWindow) (s Session, window string, err error) {
 	r := ids{dir}
-	unlock, err := r.lock()
-	if err != nil {
-		return Session{}, "", "", err
+	start := func() (string, error) {
+		var out struct {
+			ID      string `json:"session_id"`
+			Windows []struct {
+				Window string   `json:"window_id"`
+				Blocks []string `json:"block_ids"`
+			} `json:"initial_windows"`
+		}
+		params := map[string]any{"label": cut(label), "initial_windows": []any{
+			map[string]any{"window_label": cut(w.Label), "layout": layout(w.Spawn, "")},
+		}}
+		if err := call("session.create", params, &out); err != nil {
+			return "", err
+		}
+		if out.ID == "" || len(out.Windows) == 0 || len(out.Windows[0].Blocks) == 0 {
+			return "", errors.New("rex: no session made")
+		}
+		s, window = Session{ID: out.ID, Name: as.name, Dir: dir}, out.Windows[0].Window
+		if err := errors.Join(r.note("in", string(w.Pane), s.ID), r.made(s.ID, as.name, time.Now(), serverPID(), as.home)); err != nil {
+			_ = s.Quit()
+			return "", err
+		}
+		return out.Windows[0].Blocks[0], nil
 	}
-	defer unlock()
-	var out struct {
-		ID      string `json:"session_id"`
-		Windows []struct {
-			Window string   `json:"window_id"`
-			Blocks []string `json:"block_ids"`
-		} `json:"initial_windows"`
-	}
-	params := map[string]any{"label": cut(label), "initial_windows": []any{
-		map[string]any{"window_label": cut(w.Label), "layout": layout(w.Spawn, "")},
-	}}
-	if err := call("session.create", params, &out); err != nil {
-		return Session{}, "", "", err
-	}
-	if out.ID == "" || len(out.Windows) == 0 || len(out.Windows[0].Blocks) == 0 {
-		return Session{}, "", "", errors.New("rex: no session made")
-	}
-	s = Session{ID: out.ID, Name: as.name, Dir: dir}
-	if err := r.made(out.ID, as.name, time.Now(), serverPID(), as.home); err != nil {
-		_ = s.Quit()
-		return Session{}, "", "", err
-	}
-	return s, out.Windows[0].Window, out.Windows[0].Blocks[0], nil
+	err = r.replace(string(w.Pane), start, func(string) { _ = s.Quit() })
+	return s, window, err
 }
 
 // takeOver makes home s the home of the threads' sessions of its name

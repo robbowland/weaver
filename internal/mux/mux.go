@@ -78,9 +78,11 @@ const HomeName = "home"
 
 // NewWindow is a window to open: Spawn in its one pane, named Label, at
 // index At (an error when that index is taken; a thread's session's first
-// window has none). Background leaves the session where it is.
+// window has none). Pane is the one a thread's session opens with, when it
+// is known already. Background leaves the session where it is.
 type NewWindow struct {
 	Spawn
+	Pane       PaneID
 	Label      string
 	At         int
 	Background bool

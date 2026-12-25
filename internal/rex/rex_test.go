@@ -184,9 +184,10 @@ func useRex(t *testing.T, script string) {
 	t.Setenv("WEAVER_REX_WIRE", "0")
 }
 
-// The programs a session starts with know it for weaver's however soon
-// they ask: here before the wvr that made it has heard its id. An agent
-// told otherwise refuses to run (`wvr _agent`), its thread never started.
+// The programs a session starts with know it for weaver's, and their pane by
+// the number weaver gave it first, however soon they ask: here before the wvr
+// that made it has heard its id. An agent told otherwise refuses to run
+// (`wvr _agent`), its thread never started.
 func TestSessionKnownToItsPrograms(t *testing.T) {
 	server(t)
 	self, err := os.Executable()
@@ -206,26 +207,37 @@ func TestSessionKnownToItsPrograms(t *testing.T) {
 				}
 				return mux.Spawn{Argv: append(argv, self, "-test.run=^TestAskingProgram$"), Dir: "/", Keep: true}
 			}
+			var home Session
+			var pane mux.PaneID
 			if kind == "home" {
-				home, err := Start(dir, "demo", "/", asks().Argv)
-				if err != nil {
+				if home, err = Start(dir, "demo", "/", asks().Argv); err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(func() { _ = home.Quit() })
+				pane = "1" // the first ever given
 			} else {
-				home, err := Start(dir, "demo", "/", []string{"/bin/sleep", "600"})
-				if err != nil {
+				if home, err = Start(dir, "demo", "/", []string{"/bin/sleep", "600"}); err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(func() { _ = home.Quit() })
-				if _, _, _, err := (Fleet{Home: home}).OpenSession("demo/t", mux.NewWindow{Spawn: asks(), Label: "t", Background: true}); err != nil {
+				f := Fleet{Home: home}
+				if pane, err = f.PaneFor(""); err != nil {
 					t.Fatal(err)
+				}
+				if fate := FateOf(dir, pane); fate != FateLost {
+					t.Errorf("a pane not made yet: fate %v, want lost", fate)
+				}
+				if _, _, _, err := f.OpenSession("demo/t", mux.NewWindow{Spawn: asks(), Pane: pane, Label: "t", Background: true}); err != nil {
+					t.Fatal(err)
+				}
+				if fate := FateOf(dir, pane); fate != FateShown {
+					t.Errorf("made: fate %v, want shown", fate)
 				}
 			}
+			t.Cleanup(func() { _ = home.Quit() })
+			want := "true demo " + string(pane)
 			for i := 0; ; i++ {
 				if b, err := os.ReadFile(filepath.Join(td, "told")); err == nil {
-					if got := string(b); got != "true demo" {
-						t.Errorf("a program of a new session: weaver's, and named, %q, want %q", got, "true demo")
+					if got := string(b); got != want {
+						t.Errorf("a program of a new session: weaver's, its name and pane, %q, want %q", got, want)
 					}
 					return
 				}
@@ -239,7 +251,8 @@ func TestSessionKnownToItsPrograms(t *testing.T) {
 }
 
 // TestAskingProgram is the program TestSessionKnownToItsPrograms starts: it
-// writes whether its session is weaver's (Chosen), and its name (FromEnv).
+// writes whether its session is weaver's (Chosen), its name and its pane
+// (FromEnv).
 func TestAskingProgram(t *testing.T) {
 	td := os.Getenv("WVR_TEST_ASKS")
 	if td == "" {
@@ -249,7 +262,8 @@ func TestAskingProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(td, "ids")
-	said := fmt.Sprintf("%v %s", Chosen(dir), FromEnv(dir).Name)
+	h := FromEnv(dir)
+	said := fmt.Sprintf("%v %s %s", Chosen(dir), h.Name, h.Pane)
 	if err := os.WriteFile(filepath.Join(td, "told.new"), []byte(said), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -1154,7 +1168,16 @@ func TestRestoredSessionsKeepTheirOtherWindows(t *testing.T) {
 		t.Errorf("the new home's threads: %+v %v, want only %s", ts, err, since.ID)
 	}
 
-	w, p, _, err := f.ReopenSession(agent, "01 again", mux.NewWindow{Spawn: sleep, Label: "main", Background: true})
+	reopen := func(label, window string) (mux.WindowID, mux.PaneID, error) {
+		t.Helper()
+		as, err := f.PaneFor(agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, p, _, err := f.OpenSession(label, mux.NewWindow{Spawn: sleep, Pane: as, Label: window, Background: true})
+		return w, p, err
+	}
+	w, p, err := reopen("01 again", "main")
 	if err != nil || p != agent || before.Restored() {
 		t.Fatalf("reopened: pane %q, want %q; still as Rex brought it back: %v; %v", p, agent, before.Restored(), err)
 	}
@@ -1176,7 +1199,7 @@ func TestRestoredSessionsKeepTheirOtherWindows(t *testing.T) {
 	}
 
 	// Its session on this server now, it is not brought back again.
-	if _, p, _, err := f.ReopenSession(agent, "02", mux.NewWindow{Spawn: sleep, Label: "t", Background: true}); err != nil || p == agent {
+	if _, p, err := reopen("02", "t"); err != nil || p == agent {
 		t.Errorf("reopened while it runs: pane %q %v, want one in a session of its own", p, err)
 	}
 }
