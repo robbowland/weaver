@@ -16,7 +16,7 @@ import (
 
 // SessionEnd can reach Weaver before Rex reports the pane exited.
 func TestQuitKeepsAnAgentEndingInARunningPane(t *testing.T) {
-	e, p, _, proc := closing(t)
+	e, p, _, proc := threadToClose(t)
 	if !store.UpdateState(e.StateFile(p), func(st *agent.Record) {
 		st.State, st.EndReason = agent.StateEnded, "prompt_input_exit"
 	}) {
@@ -56,7 +56,7 @@ func TestCtrlQAsksOnlyMidTurn(t *testing.T) {
 		{"its subagents run on", agent.StateInterrupted, "", 0, 1, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			e, p, _, _ := closing(t)
+			e, p, _, _ := threadToClose(t)
 			store.UpdateState(e.StateFile(p), func(r *agent.Record) {
 				r.State, r.Background = c.agent, c.bg
 				for i := range c.subs {
@@ -87,7 +87,7 @@ func TestCtrlQAsksOnlyMidTurn(t *testing.T) {
 // quitting would stop cannot be read, asks in its card; it never quits
 // blind.
 func TestCtrlQAsksWhenRexDoesNotSay(t *testing.T) {
-	e, _, _, _ := closing(t)
+	e, _, _, _ := threadToClose(t)
 	// A rex that answers all but the looks at the sessions (rex do), with
 	// no control connection to go round it.
 	bin := t.TempDir()

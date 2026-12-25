@@ -236,7 +236,7 @@ func TestBoardUpdateMarker(t *testing.T) {
 // one, as R restarts it, saying so where you are; not while you look at
 // its session, and not when weaver cannot tell where you look.
 func TestRestartUpdated(t *testing.T) {
-	e, p, sid, _ := closing(t)
+	e, p, sid, _ := threadToClose(t)
 	home := e.RexHere
 	installClaude(t, time.Now().Add(-time.Minute))
 	long := time.Now().Add(-time.Hour)
@@ -274,7 +274,7 @@ func TestRestartUpdated(t *testing.T) {
 // state, so its row still says it is behind an update, and the tender
 // tries again.
 func TestRestartRefusedKeepsAgent(t *testing.T) {
-	e, _, _, _ := closing(t)
+	e, _, _, _ := threadToClose(t)
 	const p = mux.PaneID("9999") // no pane of Rex's
 	if err := store.Write(e.ThreadFile(p), store.Thread{Num: 2, Name: "gone", SessionID: "conv2", Created: 78}); err != nil {
 		t.Fatal(err)
@@ -297,7 +297,7 @@ func TestRestartRefusedKeepsAgent(t *testing.T) {
 // An agent is never started again in your home directory, where Rex puts
 // one whose directory has gone.
 func TestRestartRefusedWithItsDirectoryGone(t *testing.T) {
-	e, p, _, _ := closing(t)
+	e, p, _, _ := threadToClose(t)
 	store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.State, r.StartCwd = agent.StateIdle, "/gone/demo" })
 	if _, err := e.restartAgent(p, true); err == nil || !strings.Contains(err.Error(), "its directory /gone/demo is gone") {
 		t.Errorf("restarted with nowhere to work: %v", err)
@@ -307,7 +307,7 @@ func TestRestartRefusedWithItsDirectoryGone(t *testing.T) {
 // With no row to say whether the agent is mid-turn, Rex not answering, only
 // a forced restart goes on.
 func TestRestartRefusedWithNoRow(t *testing.T) {
-	e, p, _, _ := closing(t)
+	e, p, _, _ := threadToClose(t)
 	e.Restarting(e.StateFile(p))
 	rextest.NoRex(t)
 	if _, err := e.restartAgent(p, false); err == nil || !strings.Contains(err.Error(), "--force") {
@@ -318,7 +318,7 @@ func TestRestartRefusedWithNoRow(t *testing.T) {
 // Esc stops a turn, not what it left running in the background, which a
 // restart would end.
 func TestRestartLeavesBackgroundWork(t *testing.T) {
-	e, p, _, _ := closing(t)
+	e, p, _, _ := threadToClose(t)
 	if !store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.State, r.Background = agent.StateInterrupted, 1 }) {
 		t.Fatal("no state")
 	}

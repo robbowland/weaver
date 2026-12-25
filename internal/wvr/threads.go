@@ -1124,7 +1124,7 @@ func (e *Env) Close(args []string) error {
 			return err
 		}
 		// A pane given twice, or an agent and its review panel: one agent.
-		if !slices.ContainsFunc(cs, func(d closePlan) bool { return d.agent == c.agent }) {
+		if !slices.ContainsFunc(cs, func(d closePlan) bool { return d.Agent == c.Agent }) {
 			cs = append(cs, c)
 		}
 	}
@@ -1162,24 +1162,63 @@ func (e *Env) Close(args []string) error {
 	case !hold:
 		fmt.Print(card)
 	}
-	return e.closeEach(cs, takes, panes)
+	ends := make([]closing, len(cs))
+	for i, c := range cs {
+		if takes && c.removable {
+			c.Worktree, c.Repo = c.thread.Worktree, c.thread.Repo
+		}
+		ends[i] = c.closing
+	}
+	return e.closeEach(ends, panes)
 }
 
-// closeEach closes cs in turn, with the worktrees that may go when takes,
-// and says each closing that fails.
-func (e *Env) closeEach(cs []closePlan, takes bool, panes []mux.Pane) error {
+// closing is the end of an agent, and of its thread if it has one: what
+// closing, holding and adopting it do alike.
+type closing struct {
+	Agent, Panel mux.PaneID
+	Pid, Start   string
+	// Session is the thread's own, which goes whole, with the rest of the
+	// panes in it (its helpers'); "" for another agent, which goes with its
+	// review panel. Decided once: a snapshot can fail as it closes.
+	Session string
+	// Pending is the token of the thread's record while it is being opened,
+	// which goes too.
+	Pending string
+	// Worktree, Repo's, goes too if nothing in it would be lost by then; "" to
+	// leave it.
+	Worktree, Repo string
+}
+
+// closingOf is the closing of the agent in pane p, one of panes.
+func (e *Env) closingOf(p mux.PaneID, panes []mux.Pane) closing {
+	ap, _ := session.PaneIn(panes, p)
+	c := closing{Agent: p, Panel: panelOf(panes, p).ID}
+	_, c.Pending = startedAs(ap.Cmd)
+	if st, err := store.ReadState(e.StateFile(p)); err == nil {
+		c.Pid, c.Start = oneline.Line(string(st.Pid)), oneline.Line(st.ProcStart)
+	}
+	if ap.Session != e.RexID && files.Exists(e.ThreadFile(p)) {
+		c.Session = ap.Session
+	}
+	return c
+}
+
+// closeEach closes cs in turn, and says each closing that fails.
+func (e *Env) closeEach(cs []closing, panes []mux.Pane) error {
 	failed := false
-	var last []string
+	var last []byte
 	for _, c := range cs {
-		tail := c.tail(takes && c.removable)
 		// Closing a thread's session, or the last panes of a window,
 		// closes any popup in it: the one that runs in it finishes from
 		// outside it, last.
 		if e.closesWhereThisRuns(c, panes) {
-			last = tail
+			var err error
+			if last, err = json.Marshal(c); err != nil {
+				return err
+			}
 			continue
 		}
-		if err := e.CloseTail(tail); err != nil {
+		if err := e.end(c); err != nil {
 			failed = true
 			if !errors.Is(err, cli.ErrSaid) {
 				fmt.Fprintln(os.Stderr, "weaver: "+err.Error())
@@ -1187,7 +1226,7 @@ func (e *Env) closeEach(cs []closePlan, takes bool, panes []mux.Pane) error {
 		}
 	}
 	if last != nil {
-		if err := e.outside(append([]string{"_close"}, last...)...); err != nil {
+		if err := e.outside("_close", string(last)); err != nil {
 			return err
 		}
 	}
@@ -1225,19 +1264,10 @@ func (e *Env) closeTargetHere(panes []mux.Pane) mux.PaneID {
 
 // closePlan is what closing an agent takes, as its card says it.
 type closePlan struct {
-	agent, panel mux.PaneID
-	// pending: the token of the thread's record while it is being opened,
-	// which goes too.
-	pending    string
-	thread     store.Thread
-	pid, start string
-	window     mux.WindowID
-	// session: the thread's own session, which goes whole, with the rest
-	// of the panes in it (its helpers'); "" for another agent, whose
-	// window other panes (others) keep open.
-	session string
-	rest    int
-	others  bool
+	closing
+	thread store.Thread
+	// rest is how many other panes its session has.
+	rest int
 	// name, called and state: its name, its row's title and its state,
 	// as its row says them.
 	name, called, state string
@@ -1254,36 +1284,17 @@ func (e *Env) planClose(target mux.PaneID, panes []mux.Pane) (closePlan, error) 
 	if agentPane == "" {
 		return closePlan{}, errors.New("no agent in pane " + cmp.Or(string(target), "?"))
 	}
-	ap, _ := session.PaneIn(panes, agentPane)
-	panel := panelOf(panes, agentPane)
-	c := closePlan{agent: agentPane, panel: panel.ID, window: ap.Window, editing: process.Runs(panel.Pid, "nvim")}
-	_, c.pending = startedAs(ap.Cmd)
+	c := closePlan{closing: e.closingOf(agentPane, panes)}
+	c.editing = process.Runs(panelOf(panes, agentPane).Pid, "nvim")
 	c.thread, _ = store.ReadThread(e.ThreadFile(agentPane))
-	var st agent.State
-	var title string
-	if s, err := store.ReadState(e.StateFile(agentPane)); err == nil {
-		st, c.pid, c.start = s.State, oneline.Line(string(s.Pid)), oneline.Line(s.ProcStart)
-		title = oneline.Line(s.Title)
-	}
-	// A thread's session goes whole, the other panes in it (its helpers')
-	// with it; another agent's window keeps its other panes, which keep it
-	// open.
-	if c.thread.Name != "" && ap.Session != "" && ap.Session != e.RexID {
-		c.session = ap.Session
-	}
+	st, _ := store.ReadState(e.StateFile(agentPane))
 	for _, p := range panes {
-		if p.ID == agentPane || p.ID == c.panel {
-			continue
-		}
-		if p.Window == c.window {
-			c.others = true
-		}
-		if c.session != "" && p.Session == c.session {
+		if c.Session != "" && p.Session == c.Session && p.ID != agentPane && p.ID != c.Panel {
 			c.rest++
 		}
 	}
-	c.name = cmp.Or(oneline.Line(c.thread.Name), title, "the agent in pane "+string(agentPane))
-	c.state = stateWord(session.Row{State: cmp.Or(st, agent.StateStarting)}, time.Now().Unix())
+	c.name = cmp.Or(oneline.Line(c.thread.Name), oneline.Line(st.Title), "the agent in pane "+string(agentPane))
+	c.state = stateWord(session.Row{State: cmp.Or(st.State, agent.StateStarting)}, time.Now().Unix())
 	if r, now, ok := e.RowOf(agentPane); ok {
 		c.called, c.state = r.Called(), stateWord(r, now)
 	}
@@ -1292,7 +1303,7 @@ func (e *Env) planClose(target mux.PaneID, panes []mux.Pane) (closePlan, error) 
 	th := c.thread
 	if hasDir(e.worktreesMade(), th.Worktree) {
 		tilde := formPath(th.Worktree)
-		if why := e.worktreeRemovable(th.Worktree, agentPane, c.panel, e.MyPane); why != "" {
+		if why := e.worktreeRemovable(th.Worktree, agentPane, c.Panel, e.MyPane); why != "" {
 			c.keep = tilde + " " + CDim + "·" + COff + CGrey + " " + why
 		} else {
 			c.removable = true
@@ -1316,8 +1327,8 @@ func closeCard(pad string, cs []closePlan, takes bool) string {
 		if c.thread.Name == "" {
 			noun = "agents"
 		}
-		reviews = reviews || c.panel != ""
-		sessions = sessions || c.session != ""
+		reviews = reviews || c.Panel != ""
+		sessions = sessions || c.Session != ""
 		rest += c.rest
 		if c.removable {
 			worktrees++
@@ -1358,12 +1369,12 @@ func closeCard(pad string, cs []closePlan, takes bool) string {
 // closeOneCard is closeCard for one agent, c.
 func closeOneCard(pad string, c closePlan, takes bool) string {
 	goes := "the agent"
-	if c.panel != "" {
+	if c.Panel != "" {
 		goes = "the agent and its review"
 	}
-	if c.session != "" {
+	if c.Session != "" {
 		goes = "the agent"
-		if c.panel != "" {
+		if c.Panel != "" {
 			goes += ", its review"
 		}
 		goes += " and its session"
@@ -1409,25 +1420,17 @@ func (c closePlan) shortName() string {
 	return c.name
 }
 
-// tail is the closing of c as `wvr _close` takes it (CloseTail), its
-// worktree removed when remove.
-func (c closePlan) tail(remove bool) []string {
-	rm := "0"
-	if remove {
-		rm = "1"
-	}
-	th := c.thread
-	return []string{string(c.agent), string(c.panel), c.pid, c.start, rm, th.Worktree, th.Repo, c.pending, c.session}
-}
-
-// closesWhereThisRuns: does closing c close the pane or popup this runs
-// in (c's session, or the last panes of its window)?
-func (e *Env) closesWhereThisRuns(c closePlan, panes []mux.Pane) bool {
-	if c.session != "" {
-		return e.RexHere == c.session
+// closesWhereThisRuns: does c close the pane or popup this runs in (its
+// session, or the last panes of its window)?
+func (e *Env) closesWhereThisRuns(c closing, panes []mux.Pane) bool {
+	if c.Session != "" {
+		return e.RexHere == c.Session
 	}
 	me, ok := session.PaneIn(panes, e.MyPane)
-	return !c.others && ok && me.Window == c.window
+	ap, _ := session.PaneIn(panes, c.Agent)
+	return ok && me.Window == ap.Window && !slices.ContainsFunc(panes, func(p mux.Pane) bool {
+		return p.Window == ap.Window && p.ID != c.Agent && p.ID != c.Panel
+	})
 }
 
 // outside runs `wvr args...` in a process of its own, out of this pane's
@@ -1482,54 +1485,54 @@ func waitForAgentExit(pid, start string) bool {
 	return pid == "" || !process.StillRuns(pid, start, nil)
 }
 
-// CloseTail is the closing itself (`wvr _close AGENT PANEL PID START
-// REMOVE DIR REPO [TOK [SESSION]]`): end a thread's session (SESSION, as
-// Close decided: never worked out again here, where a snapshot can fail),
-// or close another agent's pane and its review panel's, wait for the agent
-// to exit, forget it, and remove its worktree if asked, checking again
-// first. TOK: the thread's record while it is being opened, which goes too.
-func (e *Env) CloseTail(a []string) error {
-	for len(a) < 9 {
-		a = append(a, "")
+// CloseTail is `wvr _close CLOSING`: a closing done from outside what it
+// closes (closeEach).
+func (e *Env) CloseTail(args []string) error {
+	var c closing
+	if err := json.Unmarshal([]byte(arg(args, 0)), &c); err != nil {
+		return err
 	}
-	agent, _ := mux.ParsePane(a[0])
-	nv, _ := mux.ParsePane(a[1])
-	pid, start, remove, dir, repo, tok, ends := a[2], a[3], a[4], a[5], a[6], a[7], a[8]
-	sf := e.StateFile(agent)
-	var rc error
+	return e.end(c)
+}
+
+// end does closing c: the thread's session goes, or another agent's pane and
+// its review panel's; then, the agent having exited, its files and, if asked,
+// its worktree, checked again first. An error says that its agent is open
+// still, or that its worktree stays.
+func (e *Env) end(c closing) error {
 	exited := false
-	err := e.CloseAgent(sf, func() error {
-		if err := e.endAgentPane(agent, ends); err != nil {
+	err := e.CloseAgent(e.StateFile(c.Agent), func() error {
+		if err := e.endAgentPane(c.Agent, c.Session); err != nil {
 			return err
 		}
-		if ends == "" && nv != "" {
-			rc = e.gone(nv, e.Mux().Close(nv))
+		if c.Session == "" && c.Panel != "" {
+			if err := e.gone(c.Panel, e.Mux().Close(c.Panel)); err != nil {
+				fmt.Fprintln(os.Stderr, "weaver: its review panel stays: "+err.Error())
+			}
 		}
 		return nil
 	}, func() bool {
-		exited = waitForAgentExit(pid, start)
+		exited = waitForAgentExit(c.Pid, c.Start)
 		return exited
 	})
 	if err != nil {
-		return fmt.Errorf("could not close agent in pane %s: %w", agent, err)
+		return fmt.Errorf("could not close agent in pane %s: %w", c.Agent, err)
 	}
-	if cli.Digits(tok) {
-		os.RemoveAll(e.opening(tok))
+	if cli.Digits(c.Pending) {
+		os.RemoveAll(e.opening(c.Pending))
 	}
 	if !exited {
-		fmt.Fprintf(os.Stderr, "weaver: the agent (pid %s) is still running; its worktree stays\n", pid)
+		fmt.Fprintf(os.Stderr, "weaver: the agent (pid %s) is still running; its worktree stays\n", c.Pid)
 	}
-	if remove == "1" && exited && rc == nil {
-		kept, err := e.removeWorktree(dir, repo, 5*time.Second, os.Stdout)
-		if err != nil {
-			rc = err
-		} else {
-			e.forgetWorktree(dir)
-			fmt.Println("weaver: removed " + tildify(dir) + keptSays(kept))
+	if exited && c.Worktree != "" {
+		var kept string
+		if kept, err = e.removeWorktree(c.Worktree, c.Repo, 5*time.Second, os.Stdout); err == nil {
+			e.forgetWorktree(c.Worktree)
+			fmt.Println("weaver: removed " + tildify(c.Worktree) + keptSays(kept))
 		}
 	}
 	e.PushStatus()
-	return rc
+	return err
 }
 
 // toWeaverSession makes the session acted on, outside one, weaver's

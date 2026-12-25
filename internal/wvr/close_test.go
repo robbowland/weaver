@@ -26,11 +26,11 @@ import (
 	"github.com/robbowland/weaver/internal/store"
 )
 
-// closing sets up a thread to close: home, the thread's session, its
+// threadToClose sets up a thread to close: home, the thread's session, its
 // record, and its agent's state naming pid (an agent of the test's own,
 // running out of the session, which the test ends as the session's end
 // would end the real one).
-func closing(t *testing.T) (e *Env, p mux.PaneID, sid string, agentProc *exec.Cmd) {
+func threadToClose(t *testing.T) (e *Env, p mux.PaneID, sid string, agentProc *exec.Cmd) {
 	t.Helper()
 	rextest.Server(t, rex.Bin())
 	dir := t.TempDir()
@@ -95,7 +95,7 @@ func lostRecords(t *testing.T, e *Env) []store.Lost {
 }
 
 func TestQuitRefusesAnUnreadableLiveThread(t *testing.T) {
-	e, p, _, _ := closing(t)
+	e, p, _, _ := threadToClose(t)
 	if err := os.WriteFile(e.StateFile(p), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestQuitRefusesAnUnreadableLiveThread(t *testing.T) {
 }
 
 func TestQuitWaitsForRecoveryRecords(t *testing.T) {
-	e, p, _, _ := closing(t)
+	e, p, _, _ := threadToClose(t)
 	sf := e.StateFile(p)
 	if !store.UpdateState(sf, func(st *agent.Record) {
 		st.State, st.EndReason = agent.StateEnded, "prompt_input_exit"
@@ -138,15 +138,15 @@ func TestQuitWaitsForRecoveryRecords(t *testing.T) {
 
 func TestFailedCloseKeepsTheLiveThread(t *testing.T) {
 	for _, held := range []bool{false, true} {
-		e, p, sid, _ := closing(t)
+		e, p, sid, _ := threadToClose(t)
 		if held && !e.Env.Hold(e.StateFile(p), "next") {
 			t.Fatal("could not hold the thread")
 		}
-		tail := []string{string(p), "", "", "", "0", "/", "/", "", sid}
+		c := closing{Agent: p, Session: sid}
 		t.Run("offline", func(t *testing.T) {
 			rex.Close()
 			rextest.NoRex(t)
-			if err := e.CloseTail(tail); err == nil {
+			if err := e.end(c); err == nil {
 				t.Error("close succeeded without reaching Rex")
 			}
 		})
@@ -163,7 +163,7 @@ func TestFailedCloseKeepsTheLiveThread(t *testing.T) {
 		if held && !e.Env.Hold(e.StateFile(p), "next") {
 			t.Fatal("could not hold the thread again")
 		}
-		if err := e.CloseTail(tail); err != nil {
+		if err := e.end(c); err != nil {
 			t.Fatal(err)
 		}
 		if rows := e.LostRows(); held && (len(rows) != 1 || rows[0].Note != "next") {
@@ -174,7 +174,7 @@ func TestFailedCloseKeepsTheLiveThread(t *testing.T) {
 
 func holdBeforeFirstHook(t *testing.T) (*Env, mux.PaneID, string) {
 	t.Helper()
-	e, p, sid, _ := closing(t)
+	e, p, sid, _ := threadToClose(t)
 	sf := e.StateFile(p)
 	if err := os.Remove(sf); err != nil {
 		t.Fatal(err)
@@ -209,7 +209,7 @@ func TestHoldKeepsConversationReportedDuringClose(t *testing.T) {
 // A hold that fails leaves the thread open and not held: closed later, it is
 // closed.
 func TestFailedHoldIsNoHold(t *testing.T) {
-	e, p, _, _ := closing(t)
+	e, p, _, _ := threadToClose(t)
 	base := t.TempDir() + "/board"
 	t.Setenv("FZF_SOCK", base+".sock")
 	if err := files.Put(base+".holding", "01"); err != nil {
@@ -251,7 +251,7 @@ func TestHoldRetryAfterFirstHook(t *testing.T) {
 	if !e.Env.Hold(sf, "after") {
 		t.Fatal("hold retry failed")
 	}
-	if err := e.CloseTail([]string{string(p), "", "", "", "0", "/", "/", "", sid}); err != nil {
+	if err := e.end(closing{Agent: p, Session: sid}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Write(e.ThreadFile(p), store.Thread{ID: store.NewThreadID(), Num: 2}); err != nil {
@@ -265,8 +265,8 @@ func TestHoldRetryAfterFirstHook(t *testing.T) {
 // A thread closed before its agent reported (its card read no pid), whose
 // agent then started: closed, never kept as lost to come back.
 func TestCloseBeforeTheFirstHook(t *testing.T) {
-	e, p, sid, c := closing(t)
-	if err := e.CloseTail([]string{string(p), "", "", "", "0", "/", "/", "", sid}); err != nil {
+	e, p, sid, c := threadToClose(t)
+	if err := e.end(closing{Agent: p, Session: sid}); err != nil {
 		t.Fatal(err)
 	}
 	endsAgent(t, e, p, c)
@@ -281,13 +281,13 @@ func TestCloseBeforeTheFirstHook(t *testing.T) {
 // held stays held, with your note.
 func TestCloseRacesARefresh(t *testing.T) {
 	for _, held := range []bool{false, true} {
-		e, p, sid, c := closing(t)
+		e, p, sid, c := threadToClose(t)
 		if held && !e.Env.Hold(e.StateFile(p), "next: the docs") {
 			t.Fatal("not held")
 		}
 		done := make(chan error, 1)
 		go func() {
-			done <- e.CloseTail([]string{string(p), "", strconv.Itoa(c.Process.Pid), "", "0", "/", "/", "", sid})
+			done <- e.end(closing{Agent: p, Session: sid, Pid: strconv.Itoa(c.Process.Pid)})
 		}()
 		// The session ended, the tail waiting for its agent: the hangup's
 		// SessionEnd, and a board's refresh.
@@ -328,7 +328,7 @@ func TestCloseRacesARefresh(t *testing.T) {
 func closeCase(t *testing.T) (e *Env, p mux.PaneID, wt string) {
 	t.Helper()
 	ownWorktrunk(t)
-	e, p, _, _ = closing(t)
+	e, p, _, _ = threadToClose(t)
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	repo, wt := dir+"/repo", dir+"/repo.feat"
 	for _, args := range [][]string{
@@ -352,7 +352,7 @@ func closeCase(t *testing.T) (e *Env, p mux.PaneID, wt string) {
 
 // A held thread cannot be resumed beside the agent that is still leaving it.
 func TestResumeWaitsForTheAgentToExit(t *testing.T) {
-	e, p, _, c := closing(t)
+	e, p, _, c := threadToClose(t)
 	sf := e.StateFile(p)
 	if err := store.UpdateThread(e.ThreadFile(p), func(th *store.Thread) { th.Worktree = t.TempDir() }); err != nil || !e.Env.Hold(sf, "next") {
 		t.Fatal("hold failed")
@@ -375,7 +375,7 @@ func TestResumeWaitsForTheAgentToExit(t *testing.T) {
 
 // A close killed as it waits for the agent has closed the thread.
 func TestCloseKilledAsItWaits(t *testing.T) {
-	e, p, _, c := closing(t)
+	e, p, _, c := threadToClose(t)
 	func() {
 		defer func() { _ = recover() }()
 		_ = e.CloseAgent(e.StateFile(p), func() error { return e.Mux().CloseSession(p) }, func() bool { panic("killed") })
@@ -430,7 +430,7 @@ func TestCloseBeforeTheAgentExits(t *testing.T) {
 // A close killed after it ended the session leaves the thread to close
 // again. While it runs, a second close is refused.
 func TestCloseAfterAKilledClose(t *testing.T) {
-	e, p, _, c := closing(t)
+	e, p, _, c := threadToClose(t)
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -704,8 +704,8 @@ func TestCloseCardNamesTheBranchItIsOn(t *testing.T) {
 // counts the worktrees that go, and says why each one that stays stays.
 func TestCloseCardSeveral(t *testing.T) {
 	cs := []closePlan{
-		{thread: store.Thread{Num: 2, Name: "fix login"}, called: "Fix login", state: "idle", panel: "8", session: "s2", removable: true},
-		{thread: store.Thread{Num: 5, Name: "add retry"}, called: "Add retry", state: "working", panel: "11", session: "s5", keep: "~/w/retry · 2 uncommitted files"},
+		{thread: store.Thread{Num: 2, Name: "fix login"}, called: "Fix login", state: "idle", closing: closing{Panel: "8", Session: "s2"}, removable: true},
+		{thread: store.Thread{Num: 5, Name: "add retry"}, called: "Add retry", state: "working", closing: closing{Panel: "11", Session: "s5"}, keep: "~/w/retry · 2 uncommitted files"},
 	}
 	got := reSGR.ReplaceAllString(closeCard("", cs, true), "")
 	for _, want := range []string{"close  2 threads", "02 Fix login · idle", "05 Add retry · working",
@@ -723,13 +723,14 @@ func TestCloseEachSaysAFailure(t *testing.T) {
 	e, p, wt := closeCase(t)
 	q, wt2 := anotherThread(t, e, p, 2)
 	panes, _ := e.Panes()
-	var cs []closePlan
+	var cs []closing
 	for _, x := range []mux.PaneID{p, q} {
 		c, err := e.planClose(x, panes)
 		if err != nil || !c.removable {
 			t.Fatalf("plan for pane %s: %+v, %v; want its worktree removable", x, c, err)
 		}
-		cs = append(cs, c)
+		c.Worktree, c.Repo = c.thread.Worktree, c.thread.Repo
+		cs = append(cs, c.closing)
 	}
 	if err := os.WriteFile(wt+"/new.txt", nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -737,7 +738,7 @@ func TestCloseEachSaysAFailure(t *testing.T) {
 	r, w, _ := os.Pipe()
 	stderr := os.Stderr
 	os.Stderr = w
-	err := e.closeEach(cs, true, panes)
+	err := e.closeEach(cs, panes)
 	os.Stderr = stderr
 	_ = w.Close()
 	said, _ := io.ReadAll(r)

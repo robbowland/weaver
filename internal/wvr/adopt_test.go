@@ -1,8 +1,10 @@
 package wvr
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -121,7 +123,7 @@ func TestPaneArgsOfCommands(t *testing.T) {
 }
 
 func TestHeldThreadSelectors(t *testing.T) {
-	e, _, _, _ := closing(t)
+	e, _, _, _ := threadToClose(t)
 	e.ClaudeDir = t.TempDir()
 	e.Self = filepath.Join(t.TempDir(), "wvr")
 	if err := os.WriteFile(e.Self, []byte("#!/bin/sh\nexec /bin/sleep 20\n"), 0o755); err != nil {
@@ -223,12 +225,77 @@ func checkListedTargets(t *testing.T, e *Env) {
 	}
 }
 
+// adoptable is an agent weaver did not start, between turns in conversation
+// sid, with its review panel beside it (alt+v) and proc its process.
+func adoptable(t *testing.T) (e *Env, p, panel mux.PaneID, sid string, proc *exec.Cmd) {
+	t.Helper()
+	e, p, _, proc = threadToClose(t)
+	e.ClaudeDir, e.Self, sid = t.TempDir(), t.TempDir()+"/wvr", "aaaaaaaa-0000-4000-8000-000000000001"
+	if err := errors.Join(os.Remove(e.ThreadFile(p)), os.WriteFile(e.Self, []byte("#!/bin/sh\nexec /bin/sleep 20\n"), 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	put(t, e.ClaudeDir+"/projects/-demo/"+sid+".jsonl",
+		`{"type":"user","cwd":"`+t.TempDir()+`","sessionId":"`+sid+`","message":{"role":"user","content":"say hello"}}`)
+	store.UpdateState(e.StateFile(p), func(r *agent.Record) {
+		r.State, r.SessionID, r.TS = agent.StateDone, sid, time.Now().Add(-time.Minute).Unix()
+	})
+	panel, err := e.Mux().SplitLeft(p, mux.NewSplit{Spawn: mux.Spawn{Argv: []string{e.Self, "_panel", string(p)}, Dir: "/"}, Cols: 40, Of: 100, Title: "review", Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, p, panel, sid, proc
+}
+
+// An agent adopted takes the review opened beside it, as closing it does:
+// nothing of its window is left behind.
+func TestAdoptTakesItsReview(t *testing.T) {
+	e, p, panel, _, _ := adoptable(t)
+	store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.Pid = "" }) // it exits with its pane
+	if msg, err := e.adoptPane(p); err != nil {
+		t.Fatalf("adopt: %v, %q", err, msg)
+	}
+	ps, err := e.Mux().Panes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, x := range map[string]mux.PaneID{"its agent's pane": p, "its review panel": panel} {
+		if _, left := session.PaneIn(ps, x); left {
+			t.Error(what + " stays")
+		}
+	}
+	if files.Exists(e.StateFile(p)) {
+		t.Error("its state stays")
+	}
+}
+
+// An agent adopted that is slow to exit, its pane closed, is a lost thread:
+// on the board, and resumed once it has gone, never beside it.
+func TestAdoptKeepsAnAgentSlowToEnd(t *testing.T) {
+	e, p, _, sid, proc := adoptable(t)
+	for _, adopt := range []func() (string, error){
+		func() (string, error) { return e.adoptPane(p) },
+		func() (string, error) { return e.adoptConversation(sid) },
+	} {
+		if msg, err := adopt(); err == nil || !strings.Contains(err.Error(), "still running: resume it once that has exited") {
+			t.Fatalf("its agent runs on: %q, %v", msg, err)
+		}
+		if rows := e.LostRows(); len(rows) != 1 || rows[0].Sid != sid {
+			t.Fatalf("its pane is closed, and it is not listed as lost: %+v", rows)
+		}
+	}
+	_ = proc.Process.Kill()
+	_ = proc.Wait()
+	if _, err := e.adoptConversation(sid); err != nil {
+		t.Errorf("once it has gone: %v", err)
+	}
+}
+
 // An agent is adopted only between turns, with nothing running in the
 // background and with a directory to resume in: its pane closes, and what
 // runs in it would end with it. One you stopped with Esc is between turns,
 // though its state file, which no hook wrote since, says it works.
 func TestAdoptRefusesBeforeItEndsTheAgent(t *testing.T) {
-	e, p, _, _ := closing(t)
+	e, p, _, _ := threadToClose(t)
 	e.ClaudeDir = t.TempDir()
 	if err := os.Remove(e.ThreadFile(p)); err != nil { // one weaver did not start
 		t.Fatal(err)

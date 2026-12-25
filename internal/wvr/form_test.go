@@ -427,7 +427,7 @@ func TestFormLinkRepository(t *testing.T) {
 // in a worktree another works in.
 func TestFormBranchInUse(t *testing.T) {
 	t.Setenv("WEAVER_CLAUDE", "/usr/bin/true")
-	e, p, _, _ := closing(t)
+	e, p, _, _ := threadToClose(t)
 	repo, wt := ghRepo(t)
 	fm := form{Agent: agent.Claude, Where: WhereWorktree, Repo: repo, Here: repo, Branch: "feat"}
 	if why := e.checkForm("carry on", fm); why != "" {

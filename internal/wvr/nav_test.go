@@ -101,7 +101,7 @@ func messages(t *testing.T, sid string) string {
 // press made elsewhere than where the run left you starts afresh, and a
 // run an hour old is forgotten.
 func TestNextComesBack(t *testing.T) {
-	e, p, sid, _ := closing(t)
+	e, p, sid, _ := threadToClose(t)
 	home := e.RexHere
 	need := func(st agent.State) {
 		store.UpdateState(e.StateFile(p), func(r *agent.Record) { r.State, r.Since = st, json.Number(strconv.FormatInt(time.Now().Unix(), 10)) })
@@ -170,7 +170,7 @@ func TestNextComesBack(t *testing.T) {
 // alt+1 pressed in an unread thread you found yourself goes to who needs you
 // most, not to the one after it; pressed again, on from there.
 func TestNextStartsAtTheTop(t *testing.T) {
-	e, asks, _, _ := closing(t)
+	e, asks, _, _ := threadToClose(t)
 	since := time.Now().Unix() - 100
 	put := func(p mux.PaneID, st agent.State) {
 		since++

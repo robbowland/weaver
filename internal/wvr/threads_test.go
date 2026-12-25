@@ -344,7 +344,7 @@ func TestThreadsAtOnceOwnDirs(t *testing.T) {
 // Of the threads a session lost, home says which number did not come back:
 // the reason is in the log alone.
 func TestBootSaysWhatDidNotComeBack(t *testing.T) {
-	e, _, _, _ := closing(t)
+	e, _, _, _ := threadToClose(t)
 	gone := store.Thread{ID: store.NewThreadID(), Num: 2, Worktree: "/nowhere/demo", SessionID: "conv-2"}
 	if err := store.Write(e.LostDir+"/demo_thread-"+gone.ID+".json", store.Lost{SKey: e.SKey, Thread: gone, Lost: jsonx.Int(time.Now().Unix())}); err != nil {
 		t.Fatal(err)

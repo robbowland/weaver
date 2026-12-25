@@ -123,9 +123,10 @@ const sidPrefix = 4
 // start, a thread: its agent ends with its pane, between turns and with
 // nothing in the background (one process to a conversation), and its
 // conversation resumes in a thread's session of its own. What would stop
-// that is found while the agent still runs; past it, the conversation is a
-// lost thread until it is resumed. Typed into the agent (`! wvr adopt`),
-// this runs in the pane that goes: the rest is done from outside it.
+// that is found while the agent still runs. Its pane gone, the conversation
+// is a lost thread until it is resumed, which waits for an agent slow to exit.
+// Typed into the agent (`! wvr adopt`), this runs in the pane that goes: the
+// rest is done from outside it.
 func (e *Env) adoptPane(p mux.PaneID) (string, error) {
 	st, err := store.ReadState(e.StateFile(p))
 	if err != nil {
@@ -167,17 +168,18 @@ func (e *Env) adoptPane(p mux.PaneID) (string, error) {
 		}
 		return "weaver: its agent ends here, and its conversation resumes in a thread's session", nil
 	}
-	if err := e.Mux().Close(p); err != nil {
+	panes, ok := e.Panes()
+	if !ok {
+		return "", errors.New("could not list the panes: Rex did not answer")
+	}
+	if err := e.end(e.closingOf(p, panes)); err != nil {
 		return "", err
 	}
-	if !waitForAgentExit(pid, start) {
-		return "", fmt.Errorf("its agent (pid %s) is still running: adopt it once it has exited", pid)
-	}
+	lo.State.Pid, lo.State.ProcStart = st.Pid, st.ProcStart
 	lost, ok := e.KeepLost(lo)
 	if !ok {
 		return "", fmt.Errorf("could not save it as a thread: `wvr adopt %s` tries again", sid)
 	}
-	e.Forget(e.StateFile(p), pid)
 	msg, err := e.threadRestore(lost, false)
 	e.PushStatusAndLabels()
 	return msg, err
@@ -233,7 +235,8 @@ func (e *Env) adoptConversation(which string) (string, error) {
 		if err != nil || st.State == agent.StateEnded || !matchesSession(st.SessionID, which) {
 			continue
 		}
-		if pane != "" || lost.File != "" {
+		// The agent of a thread lost can run on after its pane.
+		if pane != "" || lost.File != "" && st.SessionID != lost.Sid {
 			return "", fmt.Errorf("%s names multiple agents: give a full ID", which)
 		}
 		pane, sid = session.PaneOfFile(f), st.SessionID
