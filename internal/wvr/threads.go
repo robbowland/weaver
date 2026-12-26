@@ -785,7 +785,7 @@ func (e *Env) Resume(args []string) error {
 			lost, _ := strconv.ParseInt(r.Lost, 10, 64)
 			held := ""
 			if r.Held != "" {
-				held = "  held: " + cmp.Or(r.Note, "-")
+				held = "  held: " + cmp.Or(r.Note, "—")
 			}
 			fmt.Printf("%3s  %-32s %-28s %4s ago  %s%s\n", r.Num, r.Name, wh, age(now-lost), r.Target, held)
 		}

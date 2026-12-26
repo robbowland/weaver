@@ -21,7 +21,7 @@ import (
 // FzfColors are the dashboards' fzf colours.
 const FzfColors = "fg:-1,bg:-1,hl:-1:underline,fg+:#000000:strip,bg+:#ffffff,hl+:#000000:underline,gutter:-1," +
 	"pointer:#000000,marker:#999999,header:-1,footer:#616161,border:#616161,preview-border:#616161,query:#ffffff," +
-	"prompt:#999999,info:#616161,ghost:#616161,spinner:#616161,separator:#616161,label:#999999,scrollbar:#616161"
+	"prompt:#999999,info:#616161,ghost:#999999,spinner:#616161,separator:#616161,label:#999999,scrollbar:#616161"
 
 // fzfCmd is fzf with args and weaver's settings only: yours
 // ($FZF_DEFAULT_OPTS, or its file) would change how weaver's lists look

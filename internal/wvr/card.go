@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/robbowland/weaver/internal/agent"
 	"github.com/robbowland/weaver/internal/cli"
@@ -37,13 +38,14 @@ var reTNR = regexp.MustCompile(`[\t\n\r]+`)
 func cardOne(s string) string { return reTNR.ReplaceAllString(s, " ") }
 
 // field is a card's field: its label, then the value wrapped under itself,
-// at most lines lines, in w columns.
+// at most lines lines, in w columns: what was said in ink (color ""), what
+// is looked up (files, git) in grey.
 func field(w int, label, text, color string, lines int) []string {
 	t := cardOne(text)
 	if t == "" {
 		return nil
 	}
-	ls := strings.Split(ansi.Wrap(t, max(w-11, 20), ""), "\n")
+	ls := strings.Split(lipgloss.Wrap(t, max(w-11, 20), ""), "\n")
 	var out []string
 	for i, l := range ls {
 		if i >= lines {
@@ -51,7 +53,7 @@ func field(w int, label, text, color string, lines int) []string {
 		}
 		lead := "           "
 		if i == 0 {
-			lead = CDim + oneline.Cut(label+"           ", 11) + COff
+			lead = CGrey + oneline.Cut(label+"           ", 11) + COff
 		}
 		s := lead + color + l + COff
 		if i == lines-1 && len(ls) > lines {
@@ -374,7 +376,7 @@ func card(s agent.Record, r session.Row, from string, w int, head, ab string, ch
 		add(field(w, "background", r.Bgtasks, "", 2))
 	}
 	if r.Last != "" && st != agent.StateWorking {
-		add(field(w, "said", r.Last, CGrey, 6))
+		add(field(w, "said", r.Last, "", 6))
 	}
 	if notes > 0 {
 		n := strconv.Itoa(notes) + " review comments"
@@ -389,11 +391,11 @@ func card(s agent.Record, r session.Row, from string, w int, head, ab string, ch
 		}
 		var ps []string
 		for _, t := range ts {
-			g := GIdle + " "
+			p := paint(GIdle, CDim, CDim, COff) + " " + cardOne(t.Subject)
 			if t.Done {
-				g = GSeen + " "
+				p = paint(GSeen, CDim, CDim, COff) + " " + CDim + cardOne(t.Subject) + COff
 			}
-			ps = append(ps, strings.ReplaceAll(cardOne(g+t.Subject), " ", nbsp))
+			ps = append(ps, strings.ReplaceAll(p, " ", nbsp))
 		}
 		add(field(w, "tasks", strings.Join(ps, nbsp+" "), "", 3))
 	}
@@ -438,10 +440,10 @@ func card(s agent.Record, r session.Row, from string, w int, head, ab string, ch
 				t += " · " + strconv.Itoa(nw) + " new"
 			}
 		}
-		add(field(w, "git", t, CDim, 1))
+		add(field(w, "git", t, CGrey, 1))
 	}
 	if shared > 0 {
-		add(field(w, "shared", strconv.Itoa(shared+1)+" agents work in this worktree", CDim, 2))
+		add(field(w, "shared", strconv.Itoa(shared+1)+" agents work in this worktree", CGrey, 2))
 	}
 	return strings.ReplaceAll(strings.Join(ls, "\n"), nbsp, " ") + "\n"
 }
@@ -481,11 +483,11 @@ func (e *Env) lostCard(target, title string) string {
 	}
 	ls = append(ls, field(w, "asked", lo.Task(), "", 4)...)
 	if l := st.LastMessage; l != "" {
-		ls = append(ls, field(w, "said", l, CGrey, 6)...)
+		ls = append(ls, field(w, "said", l, "", 6)...)
 	}
 	ls = append(ls, field(w, "in", dir, CGrey, 1)...)
-	ls = append(ls, field(w, "session", lo.Key()+" · "+st.SessionID, CDim, 2)...)
-	ls = append(ls, "", CDim+"⏎ resume it in a session of its own   x forget it"+COff)
+	ls = append(ls, field(w, "session", lo.Key()+" · "+st.SessionID, CGrey, 2)...)
+	ls = append(ls, "", hintLine([]choice{{"⏎", "RESUME"}, {"x", "FORGET"}}, formGap))
 	return out + strings.Join(ls, "\n") + "\n"
 }
 

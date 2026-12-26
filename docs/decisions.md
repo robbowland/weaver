@@ -691,6 +691,17 @@ can supersede an earlier one, and says so.
   closings run in turn from the card, the popup's own thread last from
   outside it, as one close does, rather than all in a detached process:
   one path for one and several.
+- 2026-12-26: Screens take the Micrographics theme's rules as they are now
+  (Rob: it "has been refined a bit ... make sure weaver's design language is
+  aesthetically aligned with it"). The palette was the same; its use had
+  drifted. One thing looks one way everywhere, so the card's labels are grey
+  as the form's are, its tasks take the board's cells, and keys on the empty
+  board are drawn as the help draws them. Faint is for what you can do
+  without, so git's line and a prompt's hint are grey. The agent's words are
+  ink: they are what a card is read for. No value is a faint `—`, and
+  selected text is ink on faint, as reverse video marks only where you are.
+  The review panel keeps its own darker greys and faint green and red, which
+  Rob chose from previews of it.
 
 ## Threads
 

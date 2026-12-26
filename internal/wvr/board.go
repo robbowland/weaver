@@ -42,6 +42,9 @@ const (
 	CBold  = "\033[1m"
 	CInk   = "\033[38;2;255;255;255m"
 	COff   = "\033[0m"
+
+	// noValue stands where there is no value.
+	noValue = CDim + "—" + COff
 )
 
 // palette is the colours a list paints with: weaver's, or none (plain).
@@ -531,7 +534,7 @@ func foldCard(key, title string) string {
 	if key == secHeld {
 		what = "the held threads past the newest " + strconv.Itoa(heldFold)
 	}
-	return titleLine(title) + CDim + "⏎ shows " + what + ", or folds them again" + COff + "\n"
+	return titleLine(title) + CGrey + "⏎" + COff + " shows " + what + ", or folds them again\n"
 }
 
 // inWords is secs, a whole number of days or hours, as a card says it: a
@@ -1348,7 +1351,7 @@ func welcome(cols, lines int, q string) (string, []string) {
 	acts := []string{"", "", ""}
 	w := max(ansi.StringWidth(about), ansi.StringWidth(note))
 	for _, r := range rows {
-		text = append(text, CInk+fmt.Sprintf("%-8s", r.key)+COff+CGrey+r.what+COff)
+		text = append(text, CGrey+fmt.Sprintf("%-8s", r.key)+COff+r.what)
 		acts = append(acts, r.act)
 		w = max(w, 8+ansi.StringWidth(r.what))
 	}

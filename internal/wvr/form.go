@@ -223,7 +223,7 @@ func (e *Env) formFields(fm form, task string) []formField {
 		// The rows stay, so nothing below moves: they say why they do not
 		// apply, and choosing one makes it a new worktree again.
 		add("branch", "branch", cur+"  "+CGrey+"the checkout's"+COff)
-		add("base", "base", CDim+"-"+COff+"  "+CGrey+"it works where it is"+COff)
+		add("base", "base", noValue+"  "+CGrey+"it works where it is"+COff)
 	} else {
 		add("where", "where", "new worktree")
 		br := branchFor(fm, task)
@@ -241,7 +241,7 @@ func (e *Env) formFields(fm form, task string) []formField {
 				return rm != "" && m.HasRemoteBranch(rm, br)
 			}()):
 			add("branch", "branch", br+"  "+CGrey+"exists: continue on it"+COff)
-			add("base", "base", CDim+"-"+COff+"  "+CGrey+"it carries on from the branch"+COff)
+			add("base", "base", noValue+"  "+CGrey+"it carries on from the branch"+COff)
 		default:
 			add("branch", "branch", br)
 			e.baseRow(fm, m, add)
@@ -291,7 +291,7 @@ func (e *Env) baseRow(fm form, m git.Refs, add func(id, l, c string)) {
 		return
 	}
 	if fm.Repo == "" {
-		add("base", "base", CDim+"-"+COff+"  "+CGrey+"no repository"+COff)
+		add("base", "base", noValue+"  "+CGrey+"no repository"+COff)
 		return
 	}
 	v, note := "", ""

@@ -103,8 +103,8 @@ func taskBox(ghost string) textarea.Model {
 	t.CharLimit, t.DynamicHeight, t.MaxContentHeight = 0, true, 10_000
 	t.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "ctrl+j"))
 	t.SetVirtualCursor(false)
-	plain := textarea.StyleState{Placeholder: lipgloss.NewStyle().Foreground(lipgloss.Color("#616161")),
-		Selection: lipgloss.NewStyle().Reverse(true)}
+	plain := textarea.StyleState{Placeholder: lipgloss.NewStyle().Foreground(lipgloss.Color("#999999")),
+		Selection: lipgloss.NewStyle().Foreground(lipgloss.Color("#ffffff")).Background(lipgloss.Color("#616161"))}
 	t.SetStyles(textarea.Styles{Focused: plain, Blurred: plain, Cursor: textarea.CursorStyle{Blink: true}})
 	t.Focus()
 	return t

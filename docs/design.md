@@ -929,6 +929,12 @@ thread whose agent has not reported shows its record (task, worktree).
 `s` swaps in the agent's screen (`Mux.Screen`) under
 `screen · name · repo/branch · turn`, as many lines as fit; `?` the keys.
 
+Its inks are the Micrographics theme's: labels grey, as the form's are; what was
+asked, waits or was said in ink; what you look up (files, git) grey; a task's
+cell as the board draws one, a done task faint, name and all. On every screen
+faint is for rules, brackets and notes, `—` in it stands for no value, and a
+prompt's hint is grey.
+
 ## The weaver session
 
 weaver runs on Rex alone. `wvr` outside weaver's session (`Start`) makes
