@@ -700,8 +700,9 @@ can supersede an earlier one, and says so.
   without, so git's line and a prompt's hint are grey. The agent's words are
   ink: they are what a card is read for. No value is a faint `—`, and
   selected text is ink on faint, as reverse video marks only where you are.
-  The review panel keeps its own darker greys and faint green and red, which
-  Rob chose from previews of it.
+  The review panel takes the same two greys, where it had four darker ones,
+  and keeps its faint green and red behind changes (Rob, from the three drawn
+  side by side).
 
 ## Threads
 

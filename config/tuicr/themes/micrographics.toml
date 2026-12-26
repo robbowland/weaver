@@ -3,7 +3,7 @@
 # stays. Remove the line, and the file is yours.
 #
 # Micrographics for tuicr, quiet: black, with ink for structure, interface
-# text in metadata grey, the dim tones below code's darkest, and green and
+# text in metadata grey, its frames, numbers and hints faint, and green and
 # red only for change, its tints faint. Code and diff tokens take their
 # colours from the TextMate theme beside it. Black as named, but the
 # panel's, which is hex: tuicr blends search matches into it.
@@ -11,7 +11,7 @@ panel_bg = "#000000"
 bg_highlight = "black"
 fg_primary = "#ffffff"
 fg_secondary = "#999999"
-fg_dim = "#444444"
+fg_dim = "#616161"
 
 syntax_theme = "Micrographics.tmTheme"
 
@@ -20,8 +20,8 @@ diff_add_bg = "#07110b"
 diff_del = "#ff3b2f"
 diff_del_bg = "#120807"
 diff_context = "#ffffff"
-diff_hunk_header = "#444444"
-expanded_context_fg = "#3a3a3a"
+diff_hunk_header = "#616161"
+expanded_context_fg = "#616161"
 
 syntax_add_bg = "#07110b"
 syntax_del_bg = "#120807"
@@ -33,7 +33,7 @@ file_renamed = "#616161"
 file_header = "#ffffff"
 
 reviewed = "#39d97a"
-pending = "#333333"
+pending = "#616161"
 
 comment_note = "#999999"
 comment_suggestion = "#ffffff"
@@ -41,12 +41,12 @@ comment_issue = "#ff3b2f"
 comment_praise = "#39d97a"
 
 border_focused = "#616161"
-border_unfocused = "#1f1f1f"
+border_unfocused = "#616161"
 status_bar_bg = "black"
 cursor_color = "#ffffff"
 cursor_line_bg = "black"
-branch_name = "#444444"
-help_indicator = "#444444"
+branch_name = "#616161"
+help_indicator = "#616161"
 
 message_info_fg = "#000000"
 message_info_bg = "#ffffff"
@@ -57,5 +57,5 @@ message_error_bg = "#ff3b2f"
 update_badge_fg = "#000000"
 update_badge_bg = "#ffffff"
 
-mode_fg = "#444444"
+mode_fg = "#616161"
 mode_bg = "black"
