@@ -894,14 +894,15 @@ to get back) and changes one thing at a time:
   (`click-header`, `wvr _click title`). weaver's fzf runs without
   `$FZF_DEFAULT_OPTS` (`fzfCmd`), so your settings change neither its look
   nor its keys.
-- **The form holds still:** its task box is as tall however little is typed; a
-  choice leaves the cursor where it was; its rows are always the same (where a
-  checkout is picked, branch and base stay, saying why they do not apply); the
-  line under the task stays when it says nothing, so a message never pushes the
-  rows; its footer says the same keys in the same places wherever the cursor is;
-  a picker keeps the form's grid (its prompt ending where the labels do, its
-  rows under the values, the same line between) and opens on the value chosen
-  now.
+- **The form holds still, but for its task:** the task's box is as tall as
+  what is in it, one line at first; the rows move down as it grows, until they
+  reach the footer and it scrolls. A choice leaves the cursor where it was; the
+  rows are always the same (where a checkout is picked, branch and base stay,
+  saying why they do not apply); the line under the task stays when it says
+  nothing, so a message never pushes the rows; its footer says the same keys in
+  the same places wherever the cursor is; a picker keeps the form's grid (its
+  prompt ending where the labels do, its rows under the values, the same line
+  between) and opens on the value chosen now.
 
 ### Mouse
 

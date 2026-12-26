@@ -18,8 +18,8 @@ import (
 	"github.com/robbowland/weaver/internal/items"
 )
 
-// The new-thread form on screen: the task, a box of text, above the
-// thread's choices (form.go). Enter in the box starts the
+// The new-thread form on screen: the task, a box of text as tall as what
+// is in it, above the thread's choices (form.go). Enter in the box starts the
 // thread, as it sends a prompt to an agent; on a choice it changes that.
 
 // formBox is the form as it shows. Its rows are made behind the typing,
@@ -100,7 +100,7 @@ const taskLines = 12
 func taskBox(ghost string) textarea.Model {
 	t := textarea.New()
 	t.Prompt, t.Placeholder, t.ShowLineNumbers = "", ghost, false
-	t.CharLimit, t.MaxHeight, t.MaxContentHeight = 0, taskLines, 10_000
+	t.CharLimit, t.DynamicHeight, t.MaxContentHeight = 0, true, 10_000
 	t.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "ctrl+j"))
 	t.SetVirtualCursor(false)
 	plain := textarea.StyleState{Placeholder: lipgloss.NewStyle().Foreground(lipgloss.Color("#616161")),
@@ -380,13 +380,13 @@ func (m *formBox) margins() (x, y int) {
 	return 0, 0
 }
 
-// fit gives the box the room its rows leave it, however little is typed, so
-// no row moves as you type.
+// fit sets how tall the box may grow with the task: to the room the rows
+// leave it, and taskLines at most.
 func (m *formBox) fit() {
 	x, y := m.margins()
-	m.task.SetWidth(max(m.w-4-2*x-formGrid, 10))
 	rest := 5 + len(m.rows) + m.gaps() // the notice, a blank line each side of it, one above the footer, and it
-	m.task.SetHeight(min(max(m.h-2-2*y-rest, 1), taskLines))
+	m.task.MaxHeight = min(max(m.h-2-2*y-rest, 1), taskLines)
+	m.task.SetWidth(max(m.w-4-2*x-formGrid, 10)) // takes the height anew
 }
 
 // gaps is how many blank lines part the rows' groups.

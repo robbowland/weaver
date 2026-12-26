@@ -917,6 +917,12 @@ can supersede an earlier one, and says so.
   `wvr view`, `WEAVER_VIEWS`, and tab on the board. alt+y on home goes back at
   once. The entries below on the views are superseded; those on starting a
   thread from an item stand.
+- 2026-12-26: The form's task box is one line at first and grows with the
+  task (Rob: it should "just expand as needed, not be a massive block by
+  default, similar to how it works in Claude Code"). It was as tall as the
+  form had room for, so that no row moved as you typed, which left ten blank
+  lines between a short task and the choices. The rows now move down by the
+  lines you add; the footer stays where it is.
 
 ## Work items and views
 

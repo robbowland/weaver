@@ -246,11 +246,44 @@ func TestFormTask(t *testing.T) {
 	}
 }
 
-// Nothing on the form moves as you type or go between its choices, and
-// enter, or a click, on a choice changes it with the task left alone.
+// The task's box is one line until you need more: it grows with the lines
+// you add or that wrap, the choices moving down by as many, and shrinks as
+// they go. It stops where the choices would leave the screen.
+func TestFormTaskGrows(t *testing.T) {
+	m := shownForm(t, &form{Agent: agent.Claude, Branch: "fix", Where: WhereWorktree}, 110, 28)
+	lastRow := func() (y int) {
+		for at := range m.layout().rowAt {
+			y = max(y, at)
+		}
+		return y
+	}
+	empty, footer := lastRow(), m.layout().footer
+	for _, c := range []struct {
+		what, task string
+		lines      int
+	}{
+		{"nothing", "", 1},
+		{"three lines", "a task\nof some lines\nand another", 3},
+		{"a line that wraps", strings.Repeat("word ", 30), 2},
+		{"one line again", "short", 1},
+	} {
+		m.Update(formEdited{task: c.task})
+		if h, down := m.task.Height(), lastRow()-empty; h != c.lines || down != c.lines-1 {
+			t.Errorf("%s: a box of %d lines, the choices %d down; want %d and %d", c.what, h, down, c.lines, c.lines-1)
+		}
+	}
+	m.Update(formEdited{task: strings.Repeat("line\n", 40)})
+	if s := m.layout(); len(s.rowAt) != len(m.rows) || lastRow() >= footer-1 || s.footer != footer {
+		t.Errorf("41 lines: %d of %d choices shown, the last on %d, the footer on %d (was %d)", len(s.rowAt), len(m.rows), lastRow(), s.footer, footer)
+	}
+}
+
+// Nothing on the form moves as you go between its choices, and enter, or a
+// click, on a choice changes it with the task left alone.
 func TestFormHoldsStill(t *testing.T) {
 	fm := &form{Agent: agent.Claude, Branch: "fix", Where: WhereWorktree}
 	m := shownForm(t, fm, 110, 28)
+	m.typeText("a task\nof some lines\nand another")
 	where := func() string {
 		s := m.layout()
 		agentLine := 0
@@ -262,7 +295,6 @@ func TestFormHoldsStill(t *testing.T) {
 		return fmt.Sprint(agentLine, s.footer, strings.Index(ansi.Strip(hintLine(m.hints(), formGap)), "esc"))
 	}
 	before := where()
-	m.typeText("a task\nof some lines\nand another")
 	for m.at == inTask || m.rows[m.at].id != "agent" {
 		m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	}
