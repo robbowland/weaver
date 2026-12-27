@@ -656,7 +656,7 @@ in Rex's settings. `wvr doctor --fix` does what it can: Homebrew installs
 what is missing or too old, weaver sets up its hooks, brings tuicr's files
 and its skill and has Rex load its keys, and each sign-in is offered.
 
-The review panel needs Rob's fork of tuicr (`robbowland/kegs/tuicr`,
+The review panel needs weaver's fork of tuicr (`robbowland/kegs/tuicr`,
 0.28.0-rb2 or later; its version ends in `-rbN`): upstream's drops a
 branch's first commits out of a review opened before them, where the fork
 keeps every change since the branch started, and lets a base merged into

@@ -115,14 +115,14 @@ func TestCommentsUsername(t *testing.T) {
 	if err := os.MkdirAll(cfg+"/tuicr", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	conf := "theme = \"x\"\nusername = \"Rob\"\n\n[forge]\nusername = \"nope\"\n"
+	conf := "theme = \"x\"\nusername = \"Sam\"\n\n[forge]\nusername = \"nope\"\n"
 	if err := os.WriteFile(cfg+"/tuicr/config.toml", []byte(conf), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	r := reviews(t, dir, map[string]string{"a": strings.ReplaceAll(sessionA, `"author": "Claude Opus"`, `"author": "Rob"`)})
+	r := reviews(t, dir, map[string]string{"a": strings.ReplaceAll(sessionA, `"author": "Claude Opus"`, `"author": "Sam"`)})
 	if cs := Comments(r, 0, dir); len(cs) != 5 {
-		t.Errorf("%d comments, want 5 (Rob's too)", len(cs))
+		t.Errorf("%d comments, want 5 (Sam's too)", len(cs))
 	}
 }
 

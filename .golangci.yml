@@ -12,7 +12,7 @@ linters:
     - revive
     - staticcheck
     - unused
-    # Rob's rules, from jig's catalog (jig rules golangci-lint), each right on at least 9 in
+    # jig's rules (jig rules golangci-lint prints them), each right on at least 9 in
     # 10 of its judged hits.
     - intrange
     - modernize

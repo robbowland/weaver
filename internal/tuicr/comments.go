@@ -1,5 +1,5 @@
 // Package tuicr reads the review comments you write in tuicr, the review
-// panel (Rob's fork, 0.28): its own files, read-only, as a hook can afford
+// panel (weaver's fork, 0.28): its own files, read-only, as a hook can afford
 // on every prompt (no tuicr process). What a thread's agent has been given
 // of them is weaver's, kept per thread.
 package tuicr

@@ -119,7 +119,7 @@ func tool(name, cmd, formula string, w weight, versionArg string, least ...int) 
 	return c
 }
 
-// tuicrFork is the formula of Rob's fork of tuicr, which the review panel
+// tuicrFork is the formula of weaver's fork of tuicr, which the review panel
 // needs: upstream's lets a merged base into a range's diff, and reviews a
 // range with no commits against HEAD, so a commit made while it is open
 // drops out of it.
@@ -129,7 +129,7 @@ const tuicrFork = "robbowland/kegs/tuicr"
 // with -rbN after it (0.28.0-rb2).
 var reTuicrFork = regexp.MustCompile(`(\d+(?:\.\d+)+)-rb(\d+)`)
 
-// tuicrCheck is tuicr as the review panel needs it: Rob's fork, at
+// tuicrCheck is tuicr as the review panel needs it: weaver's fork, at
 // 0.28.0-rb2 or later (one rebased onto a newer upstream starts at rb1
 // again). Upstream's tuicr is replaced, by hand: the fork installs a tuicr
 // of the same name.

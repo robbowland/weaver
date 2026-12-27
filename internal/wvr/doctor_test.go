@@ -52,7 +52,7 @@ func TestBroughtCheckOwnTuicrConfig(t *testing.T) {
 	}
 }
 
-// tuicr is Rob's fork or not good enough: missing, it is installed;
+// tuicr is weaver's fork or not good enough: missing, it is installed;
 // upstream's, it is replaced by hand (the fork's tuicr has its name); a
 // fork older than 0.28.0-rb2, upgraded.
 func TestTuicrCheck(t *testing.T) {

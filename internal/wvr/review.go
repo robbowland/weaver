@@ -370,7 +370,7 @@ func untilRewritten(c *exec.Cmd, moved func() bool) (bool, error) {
 
 // reviewArgs are tuicr's arguments for the branch in dir as it is now: its
 // commits since it left base, with what is not committed yet (`-r
-// FORK..HEAD -w`, FORK the fork point's SHA: git.ForkPoint), which Rob's
+// FORK..HEAD -w`, FORK the fork point's SHA: git.ForkPoint), which weaver's
 // fork of tuicr opens on the work tree while the branch has no commits of
 // its own; with no base, what is not committed (`-w`), else tuicr's own
 // pick of a commit. nil with nothing at all, no commits since the fork

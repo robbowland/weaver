@@ -192,7 +192,7 @@ conversations.
 
 ## Review
 
-Each thread's review is [tuicr](https://github.com/agavra/tuicr) (Rob's
+Each thread's review is [tuicr](https://github.com/agavra/tuicr) (weaver's
 fork of it), in its worktree: the branch since it left its base, commits and uncommitted edits
 together, following the agent's edits as it makes them.
 

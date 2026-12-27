@@ -8,7 +8,7 @@ diff_watch_interval_ms = 500
 # again on the branch as it is then.
 q_quits = true
 
-# The quiet look (Rob's fork of tuicr has the last three): the terminal's own
+# The quiet look (weaver's fork of tuicr has the last three): the terminal's own
 # background behind the panels, no highlight on the cursor's line, a chain of
 # single-child folders as one row, no commit pane at the start (:set commits!
 # shows it), no tuicr label in the header, hunk headers as dim rules, and the

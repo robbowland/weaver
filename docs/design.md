@@ -145,7 +145,7 @@ commit list at the next round). Each round it picks what to show
   `-r <fork>..HEAD -w`, the fork point as a SHA (`git.ForkPoint`: the merge
   base of HEAD and the review base, never the base's name, since tuicr
   diffs a range's two ends and with `main..HEAD` a file main gained after
-  the fork showed as deleted). Rob's fork of tuicr opens this on the work
+  the fork showed as deleted). weaver's fork of tuicr opens this on the work
   tree while the branch has no commits of its own, keeping the fork point
   as its base when commits come, and opens one whose
   commits change nothing in all (a commit and its revert) on its empty diff;
